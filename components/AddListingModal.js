@@ -1,0 +1,338 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { useStore } from '@/lib/store'
+import { REGIONS } from '@/lib/data'
+import { localize } from '@/lib/translit'
+import { beautifyDescription } from '@/lib/ai'
+import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const maxW = 1000
+        const scale = Math.min(1, maxW / (img.width || maxW))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round((img.width || maxW) * scale)
+        canvas.height = Math.round((img.height || maxW) * scale)
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+        try { resolve(canvas.toDataURL('image/jpeg', 0.75)) } catch (e) { resolve(reader.result) }
+      }
+      img.onerror = reject
+      img.src = reader.result
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+
+const TYPES = [
+  { key: 'work', icon: '🛠️', cls: 'work' },
+  { key: 'employer', icon: '🧑‍💼', cls: 'employer' },
+  { key: 'house', icon: '🏠', cls: 'house' },
+]
+
+export default function AddListingModal({ open, initialType = 'work', onClose }) {
+  const { t, lang, account, addListing, professions } = useStore()
+  const [type, setType] = useState(initialType)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [telegram, setTelegram] = useState('')
+  const [profession, setProfession] = useState('')
+  const [region, setRegion] = useState('')
+  const [district, setDistrict] = useState('')
+  const [rentType, setRentType] = useState('monthly')
+  const [salaryUnit, setSalaryUnit] = useState('daily')
+  const [rooms, setRooms] = useState('2')
+  const [price, setPrice] = useState('')
+  const [currency, setCurrency] = useState("so'm")
+  const [desc, setDesc] = useState('')
+  const [urgent, setUrgent] = useState(false)
+  const [images, setImages] = useState([])
+  const [aiLoading, setAiLoading] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    setType(initialType === 'employer' || initialType === 'house' ? initialType : 'work')
+    setName(account?.name || '')
+    setPhone(account?.phone || '')
+    setTelegram(account?.telegram || '')
+    setProfession('')
+    setRegion('')
+    setDistrict('')
+    setRentType('monthly')
+    setSalaryUnit('daily')
+    setRooms('2')
+    setPrice('')
+    setCurrency("so'm")
+    setDesc('')
+    setUrgent(false)
+    setImages([])
+    setError('')
+    setBusy(false)
+  }, [open, initialType, account])
+
+  if (!open) return null
+
+  const ds = region ? (REGIONS.find((r) => r.name === region)?.districts || []) : []
+  const isHouse = type === 'house'
+  const isEmployer = type === 'employer'
+  const needsProfession = type === 'work' || isEmployer
+
+  const addFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'))
+    const urls = await Promise.all(files.slice(0, 8).map(fileToDataUrl).map((p) => p.catch(() => null)))
+    setImages((prev) => [...prev, ...urls.filter(Boolean)].slice(0, 8))
+  }
+
+  const runAI = () => {
+    setAiLoading(true)
+    setTimeout(() => {
+      setDesc(beautifyDescription(desc, { type, profession, rooms: Number(rooms), region, district, rentType }))
+      setAiLoading(false)
+    }, 500)
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (busy) return
+
+    // 1) Мажбурий майдонлар
+    if (!name.trim() || !phone.trim()) { setError('errRequired'); return }
+
+    // 2) Телефон: фақат тўғри ўзбек рақами (+998 ...)
+    if (!isValidPhone(phone)) { setError('errPhone'); return }
+
+    // 3) Бемаъни (мазмунсиз) исм
+    if (isNonsense(name.replace(/\s+/g, ''))) { setError('errName'); return }
+
+    // 4) Ҳақоратли сўзлар текшируви
+    const texts = [['name', name], ['desc', desc], ['profession', profession]]
+    for (const [, v] of texts) {
+      if (v && hasProfanity(v)) { setError('errProfanity'); return }
+    }
+
+    // 5) Турга қараб мажбурий майдонлар
+    if (needsProfession && !profession.trim()) { setError('errProfession'); return }
+    if ((isEmployer || isHouse) && (!region || !district)) { setError('errRegion'); return }
+    if (!price) { setError('errPrice'); return }
+
+    const { value: phoneClean } = normalizePhone(phone)
+
+    setError('')
+    setBusy(true)
+    try {
+      const ok = await addListing({
+        type,
+        urgent,
+        name: name.trim(),
+        phone: phoneClean,
+        telegram: telegram.trim(),
+        profession: needsProfession ? profession.trim() : '',
+        region,
+        district,
+        rentType: isHouse ? rentType : '',
+        salaryUnit: isEmployer ? salaryUnit : '',
+        rooms: isHouse ? Number(rooms) : 0,
+        price: Number(price),
+        currency,
+        unit: isEmployer ? salaryUnit : (isHouse ? rentType : 'kun'),
+        desc: desc.trim(),
+        images: isHouse ? images : [],
+      })
+      if (!ok) { setError('errSubmit'); return }
+      onClose(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="modal-overlay" onClick={() => onClose(false)}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>{t('addTitle')}</h2>
+          <button className="modal-close" onClick={() => onClose(false)} aria-label="close">×</button>
+        </div>
+
+        <form className="modal-body" onSubmit={submit}>
+          <span className="field-label">{t('listingType')}</span>
+          <div className="type-toggle three">
+            {TYPES.map((tp) => (
+              <button
+                key={tp.key}
+                type="button"
+                className={'type-btn ' + tp.cls + (type === tp.key ? ' on' : '')}
+                onClick={() => setType(tp.key)}
+              >
+                <span className="type-ic">{tp.icon}</span>
+                <span className="type-label">{t(tp.key === 'work' ? 'typeWork' : tp.key === 'employer' ? 'typeEmployer' : 'typeHouse')}</span>
+                <span className="type-hint">
+                  {t(tp.key === 'work' ? 'typeWorkHint' : tp.key === 'employer' ? 'typeEmployerHint' : 'typeHouseHint')}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {account && <p className="autofill-note">✨ {t('autoFillNote')}</p>}
+
+          <div className="form-grid">
+            <label className="field">
+              <span className="field-label">{isEmployer ? t('employerNameLabel') : t('nameLabel')} *</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isEmployer ? 'MChJ / Alisher aka' : 'Ali Valiyev'} />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('phoneLabel')} *</span>
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t('phonePlaceholder')} inputMode="tel" />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('telegramLabel')}</span>
+              <input value={telegram} onChange={(e) => setTelegram(e.target.value)} placeholder="@username" />
+            </label>
+
+            <label className="field">
+              <span className="field-label">{t('regionLabel')} {(isHouse || isEmployer) ? '*' : ''}</span>
+              <select value={region} onChange={(e) => { setRegion(e.target.value); setDistrict('') }}>
+                <option value="">— {t('allRegions')} —</option>
+                {REGIONS.map((r) => <option key={r.name} value={r.name}>{localize(r.name, lang)}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">{t('districtLabel')} {(isHouse || isEmployer) ? '*' : ''}</span>
+              <select value={district} onChange={(e) => setDistrict(e.target.value)} disabled={!region}>
+                <option value="">— {t('allDistricts')} —</option>
+                {ds.map((d) => <option key={d} value={d}>{localize(d, lang)}</option>)}
+              </select>
+            </label>
+
+            {needsProfession && (
+              <label className="field">
+                <span className="field-label">{isEmployer ? t('employerProfLabel') : t('professionLabel')} *</span>
+                <input
+                  list="profession-list"
+                  value={profession}
+                  onChange={(e) => setProfession(e.target.value)}
+                  placeholder={t('professionPlaceholder')}
+                />
+                <datalist id="profession-list">
+                  {professions.map((p) => <option key={p} value={p} />)}
+                </datalist>
+              </label>
+            )}
+
+            {isHouse && (
+              <>
+                <label className="field">
+                  <span className="field-label">{t('rentTypeLabel')}</span>
+                  <select value={rentType} onChange={(e) => setRentType(e.target.value)}>
+                    <option value="daily">{t('filterDaily')}</option>
+                    <option value="monthly">{t('filterMonthly')}</option>
+                    <option value="sale">{t('filterSale')}</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('roomsLabel')}</span>
+                  <input type="number" min="1" max="20" value={rooms} onChange={(e) => setRooms(e.target.value)} />
+                </label>
+              </>
+            )}
+
+            {isEmployer && (
+              <label className="field">
+                <span className="field-label">{t('salaryUnitLabel')}</span>
+                <select value={salaryUnit} onChange={(e) => setSalaryUnit(e.target.value)}>
+                  <option value="daily">{t('salaryDaily')}</option>
+                  <option value="monthly">{t('salaryMonthly')}</option>
+                </select>
+              </label>
+            )}
+
+            <label className="field">
+              <span className="field-label">{isEmployer ? t('salaryLabel') : t('priceLabel')} *</span>
+              <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="1000000" />
+            </label>
+            <label className="field">
+              <span className="field-label">{t('currencyLabel')}</span>
+              <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                <option value="so'm">so&apos;m</option>
+                <option value="$">$</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="field desc-field">
+            <span className="field-label">
+              {isHouse ? t('descLabelHouse') : isEmployer ? t('descLabelEmployer') : t('descLabelWork')}
+            </span>
+            <textarea
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              placeholder={t('descPlaceholder')}
+              rows={3}
+            />
+            <button type="button" className="btn btn-ai" onClick={runAI} disabled={aiLoading}>
+              {aiLoading ? '⏳ ' + t('aiWriting') : '✨ ' + t('aiWrite')}
+            </button>
+          </div>
+
+          {isHouse && (
+            <div className="field">
+              <span className="field-label">{t('photosLabel')}</span>
+              <div
+                className={'dropzone' + (dragOver ? ' over' : '')}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}
+                onClick={() => fileRef.current?.click()}
+              >
+                <div className="dropzone-inner">
+                  <span className="dropzone-icon">🖼️</span>
+                  <span>{t('dropHint')}</span>
+                  <span className="btn btn-ghost">{t('choosePhotos')}</span>
+                </div>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
+                />
+              </div>
+              {images.length > 0 && (
+                <div className="thumbs">
+                  {images.map((src, i) => (
+                    <div className="thumb" key={i}>
+                      <img src={src} alt="" />
+                      <button type="button" className="thumb-del" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} aria-label="delete">×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <label className={'urgent-toggle' + (urgent ? ' on' : '')}>
+            <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
+            <span>🔥 {t('urgentToggle')}</span>
+          </label>
+
+          {error && <p className="form-error">{t(error)}</p>}
+
+          <div className="modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => onClose(false)}>{t('cancel')}</button>
+            <button type="submit" className={'btn btn-primary ' + (isHouse ? 'btn-house' : isEmployer ? 'btn-employer' : 'btn-work')} disabled={busy}>
+              {t('submit')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,143 @@
+-- ============================================================
+--  MISH — Supabase ma'lumotlar bazasi sxemasi
+--  Supabase → SQL Editor ga shu faylni to'liq nusxalab, "Run" bosing.
+--  1 soniyada barcha jadvallar, indekslar va xavfsizlik qoidalari yaratiladi.
+-- ============================================================
+
+-- ---------- 1) FOYDALANUVCHILAR PROFILI (profiles) ----------
+create table if not exists public.profiles (
+  id          uuid primary key default gen_random_uuid(),
+  auth_id     uuid,                              -- Supabase Auth foydalanuvchi id
+  name        text,
+  phone       text,
+  telegram    text,
+  photo_url   text,
+  provider    text default 'local',              -- google | telegram | phone | local
+  blocked     boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+-- ---------- 2) E'LONLAR (listings) ----------
+create table if not exists public.listings (
+  id             text primary key,               -- 'u-1699...' yoki uuid
+  type           text not null,                  -- work | employer | house
+  urgent         boolean not null default false,
+  verified       boolean not null default false,
+  hidden         boolean not null default false,
+  name           text not null,
+  phone          text not null,
+  telegram       text,
+  profession     text,                           -- ustalar uchun kasb / ish beruvchi izlagan kasb
+  region         text,
+  district       text,
+  rent_type      text,                           -- daily | monthly | sale
+  salary_unit    text,                           -- daily | monthly  (employer uchun)
+  rooms          integer default 0,
+  price          numeric default 0,
+  currency       text default 'so''m',
+  unit           text,
+  description    text,
+  images         text[] default '{}',
+  owner_auth_id  uuid,                           -- e'lon egasining auth id si
+  created_at     timestamptz not null default now()
+);
+create index if not exists listings_type_idx       on public.listings (type);
+create index if not exists listings_hidden_idx     on public.listings (hidden);
+create index if not exists listings_region_idx     on public.listings (region);
+create index if not exists listings_created_at_idx on public.listings (created_at desc);
+
+-- ---------- 3) UY RASMLARI (house_images) ----------
+--  (listings.images massiv bilan ishlash yetarli, lekin alohida saqlash ham mumkin)
+create table if not exists public.house_images (
+  id          uuid primary key default gen_random_uuid(),
+  listing_id  text references public.listings(id) on delete cascade,
+  url         text not null,
+  position    integer default 0,
+  created_at  timestamptz not null default now()
+);
+create index if not exists house_images_listing_idx on public.house_images (listing_id);
+
+-- ---------- 4) IZOHLAR VA YULDUZCHALAR (reviews) ----------
+create table if not exists public.reviews (
+  id          uuid primary key default gen_random_uuid(),
+  listing_id  text references public.listings(id) on delete cascade,
+  name        text,
+  stars       integer not null default 5 check (stars between 1 and 5),
+  text        text,
+  author_id   uuid,
+  created_at  timestamptz not null default now()
+);
+create index if not exists reviews_listing_idx on public.reviews (listing_id);
+
+-- ---------- 5) SHIKOYATLAR (reports) ----------
+create table if not exists public.reports (
+  id          uuid primary key default gen_random_uuid(),
+  listing_id  text references public.listings(id) on delete cascade,
+  reason      text default 'shikoyat',
+  author_id   uuid,
+  created_at  timestamptz not null default now()
+);
+create index if not exists reports_listing_idx on public.reports (listing_id);
+
+-- ---------- 6) STATISTIKA (stats) ----------
+create table if not exists public.stats (
+  listing_id  text primary key references public.listings(id) on delete cascade,
+  views       integer not null default 0,
+  calls       integer not null default 0
+);
+
+-- ============================================================
+--  XAVFSIZLIK (Row Level Security)
+-- ============================================================
+alter table public.profiles     enable row level security;
+alter table public.listings     enable row level security;
+alter table public.house_images enable row level security;
+alter table public.reviews      enable row level security;
+alter table public.reports      enable row level security;
+alter table public.stats        enable row level security;
+
+-- --- E'lonlar: hamma ko'ra oladi, lekin faqat tizimga kirganlar qo'shadi ---
+drop policy if exists "listings_read_all"   on public.listings;
+drop policy if exists "listings_insert_auth" on public.listings;
+drop policy if exists "listings_update_own" on public.listings;
+drop policy if exists "listings_delete_own" on public.listings;
+
+create policy "listings_read_all"    on public.listings for select using (true);
+create policy "listings_insert_auth" on public.listings for insert to authenticated with check (true);
+create policy "listings_update_own"  on public.listings for update to authenticated using (true);
+create policy "listings_delete_own"  on public.listings for delete to authenticated using (true);
+
+-- --- Izohlar: hamma ko'radi, tizimga kirganlar yozadi ---
+drop policy if exists "reviews_read_all"   on public.reviews;
+drop policy if exists "reviews_insert_auth" on public.reviews;
+create policy "reviews_read_all"    on public.reviews for select using (true);
+create policy "reviews_insert_auth" on public.reviews for insert to authenticated with check (true);
+
+-- --- Shikoyatlar: istalgan foydalanuvchi yuboradi ---
+drop policy if exists "reports_read_all"   on public.reports;
+drop policy if exists "reports_insert_all" on public.reports;
+create policy "reports_read_all"   on public.reports for select using (true);
+create policy "reports_insert_all" on public.reports for insert with check (true);
+
+-- --- Profil va statistika ---
+drop policy if exists "profiles_read_all"  on public.profiles;
+drop policy if exists "profiles_upsert"    on public.profiles;
+drop policy if exists "stats_read_all"     on public.stats;
+drop policy if exists "stats_upsert"       on public.stats;
+create policy "profiles_read_all" on public.profiles for select using (true);
+create policy "profiles_upsert"   on public.profiles for insert with check (true);
+create policy "stats_read_all"    on public.stats    for select using (true);
+create policy "stats_upsert"      on public.stats    for insert with check (true);
+
+-- --- Uy rasmlari ---
+drop policy if exists "house_images_read_all"   on public.house_images;
+drop policy if exists "house_images_insert_auth" on public.house_images;
+create policy "house_images_read_all"    on public.house_images for select using (true);
+create policy "house_images_insert_auth" on public.house_images for insert to authenticated with check (true);
+
+-- ============================================================
+--  Tayyor. Endi .env.local ichiga quyidagilarni to'ldiring:
+--    NEXT_PUBLIC_SUPABASE_URL=...
+--    NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+--    SUPABASE_SERVICE_ROLE_KEY=...
+-- ============================================================
