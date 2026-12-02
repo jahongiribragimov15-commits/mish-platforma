@@ -1,4 +1,4 @@
-// MISH PWA Service Worker
+// MIŞ PWA Service Worker
 const CACHE = 'mish-cache-v1'
 const PRECACHE = [
   '/',

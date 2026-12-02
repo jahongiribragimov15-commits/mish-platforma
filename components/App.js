@@ -96,7 +96,7 @@ function Shell() {
       </main>
 
       <footer className="app-footer">
-        <span className="footer-brand">MISH</span>
+        <span className="footer-brand">MIŞ</span>
         <span>{t('brandTagline')} · © {new Date().getFullYear()}</span>
       </footer>
 

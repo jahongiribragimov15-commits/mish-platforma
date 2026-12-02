@@ -1,7 +1,7 @@
 {
-  "name": "MISH — Ish va Uy bozori",
-  "short_name": "MISH",
-  "description": "MISH — ustalar, ishchilar va uy ijarasi/oldi-sotdi uchun yagona platforma.",
+  "name": "MIŞ — Ish va Uy bozori",
+  "short_name": "MIŞ",
+  "description": "MIŞ — ustalar, ishchilar va uy ijarasi/oldi-sotdi uchun yagona platforma.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -20,7 +20,7 @@
     { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "MISH Ish", "short_name": "Ish", "url": "/?tab=work", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "MISH Uy", "short_name": "Uy", "url": "/?tab=house", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "MIŞ Ish", "short_name": "Ish", "url": "/?tab=work", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "MIŞ Uy", "short_name": "Uy", "url": "/?tab=house", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

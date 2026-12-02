@@ -2,15 +2,15 @@ import './globals.css'
 import { StoreProvider } from '@/lib/store'
 
 export const metadata = {
-  title: 'MISH — Ish va Uy bozori',
+  title: 'MIŞ — Ish va Uy bozori',
   description:
-    "MISH — ustalar, ishchilar va uy ijarasi/oldi-sotdi uchun yagona zamonaviy platforma. Hududingizni tanlang, filtrlang va to'g'ridan-to'g'ri bog'laning.",
-  applicationName: 'MISH',
+    "MIŞ — ustalar, ishchilar va uy ijarasi/oldi-sotdi uchun yagona zamonaviy platforma. Hududingizni tanlang, filtrlang va to'g'ridan-to'g'ri bog'laning.",
+  applicationName: 'MIŞ',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'MISH',
+    title: 'MIŞ',
   },
   icons: {
     icon: [

@@ -47,8 +47,37 @@ export async function POST(req) {
   }
 
   const name = [fields.first_name, fields.last_name].filter(Boolean).join(' ') || fields.username || 'Telegram'
+  const username = fields.username || ''
+  const photo = fields.photo_url || ''
+
+  // Тасдиқланган Telegram фойдаланувчисини Supabase базасига ёзамиз.
+  const supaUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '')
+  const supaKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (supaUrl && supaKey) {
+    const headers = { apikey: supaKey, Authorization: 'Bearer ' + supaKey }
+    try {
+      // Такрор ёзилмаслиги учун аввал мавжудлигини текширамиз.
+      let exists = false
+      if (username) {
+        const r = await fetch(
+          `${supaUrl}/rest/v1/profiles?telegram=eq.${encodeURIComponent(username)}&select=id&limit=1`,
+          { headers }
+        )
+        const arr = await r.json().catch(() => [])
+        exists = Array.isArray(arr) && arr.length > 0
+      }
+      if (!exists) {
+        await fetch(`${supaUrl}/rest/v1/profiles`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ name, telegram: username, photo_url: photo, provider: 'telegram' }),
+        })
+      }
+    } catch {}
+  }
+
   return Response.json({
     ok: true,
-    user: { id: fields.id, name, username: fields.username || '', photo: fields.photo_url || '' },
+    user: { id: fields.id, name, username, photo },
   })
 }

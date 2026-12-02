@@ -99,13 +99,13 @@ export function PWAProvider({ children }) {
                   <>
                     <p>1. Safari&apos;да <b>Ulashish</b> (⬆️) tugmasini bosing.</p>
                     <p>2. <b>Bosh ekranga qo&apos;shish</b> (Add to Home Screen) ni tanlang.</p>
-                    <p>3. <b>Qo&apos;shish</b> ni bosing — MISH ilovasi bosh ekranda paydo bo&apos;ladi.</p>
+                    <p>3. <b>Qo&apos;shish</b> ni bosing — MIŞ ilovasi bosh ekranda paydo bo&apos;ladi.</p>
                   </>
                 ) : (
                   <>
                     <p>1. Brauzer menyusini (⋮) oching.</p>
                     <p>2. <b>Ilovani o&apos;rnatish</b> yoki <b>Bosh ekranga qo&apos;shish</b> ni tanlang.</p>
-                    <p>3. Tasdiqlang — MISH ilovasi bosh ekranda paydo bo&apos;ladi.</p>
+                    <p>3. Tasdiqlang — MIŞ ilovasi bosh ekranda paydo bo&apos;ladi.</p>
                   </>
                 )}
               </div>

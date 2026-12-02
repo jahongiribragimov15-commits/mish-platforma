@@ -1,5 +1,5 @@
 -- ============================================================
---  MISH — Supabase ma'lumotlar bazasi sxemasi
+--  MIŞ — Supabase ma'lumotlar bazasi sxemasi
 --  Supabase → SQL Editor ga shu faylni to'liq nusxalab, "Run" bosing.
 --  1 soniyada barcha jadvallar, indekslar va xavfsizlik qoidalari yaratiladi.
 -- ============================================================

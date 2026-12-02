@@ -13,7 +13,7 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
         <div className="brand">
           <Logo size={46} className="brand-logo" />
           <div className="brand-text">
-            <span className="brand-name">MISH</span>
+            <span className="brand-name">MIŞ</span>
             <span className="brand-tagline">{t('brandTagline')}</span>
           </div>
         </div>

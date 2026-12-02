@@ -6,7 +6,7 @@ export default function Logo({ size = 44, className = '' }) {
       height={size}
       className={className}
       role="img"
-      aria-label="MISH"
+      aria-label="MIŞ"
     >
       <defs>
         <linearGradient id="mishGrad" x1="0" y1="0" x2="1" y2="1">

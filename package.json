@@ -2,7 +2,7 @@
   "name": "mish",
   "version": "1.0.0",
   "private": true,
-  "description": "MISH — ish va uy bozori uchun yagona platforma (PWA)",
+  "description": "MIŞ — ish va uy bozori uchun yagona platforma (PWA)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

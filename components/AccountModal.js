@@ -40,7 +40,13 @@ export default function AccountModal({ open, onClose }) {
         })
         const j = await res.json()
         if (j.ok) {
-          finish({ provider: 'telegram', name: j.user.name || j.user.username || 'Telegram', telegram: j.user.username || '', phone: '' })
+          finish({
+            provider: 'telegram',
+            name: j.user.name || j.user.username || 'Telegram',
+            telegram: j.user.username || '',
+            photo: j.user.photo || '',
+            phone: '',
+          })
         } else {
           setMsg(t('authError'))
         }

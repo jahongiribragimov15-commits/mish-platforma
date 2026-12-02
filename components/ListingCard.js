@@ -72,7 +72,7 @@ export default function ListingCard({ listing, onOpenReviews }) {
 
   const telegramUrl = listing.telegram
     ? `https://t.me/${String(listing.telegram).replace(/^@/, '')}`
-    : `https://t.me/share/url?url=${encodeURIComponent('MISH')}&text=${encodeURIComponent(listing.name || '')}`
+    : `https://t.me/share/url?url=${encodeURIComponent('MIŞ')}&text=${encodeURIComponent(listing.name || '')}`
 
   const handleCall = () => {
     incCall(listing.id)
