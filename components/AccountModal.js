@@ -32,7 +32,7 @@ export default function AccountModal({ open, onClose }) {
 
   // Ботда тасдиқлашни текшириш — сайт орқа фонда ҳар 2 сонияда текшириб туради.
   useEffect(() => {
-    if (step !== 'telegram' || !tgCode) return
+    if (!open || step !== 'telegram' || !tgCode) return
     let alive = true
 
     const check = async () => {
@@ -63,7 +63,7 @@ export default function AccountModal({ open, onClose }) {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [step, tgCode])
+  }, [open, step, tgCode])
 
   if (!open) return null
 
