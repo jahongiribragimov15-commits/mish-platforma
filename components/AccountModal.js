@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME, SMS_ENABLED } from '@/lib/supabase'
 import { isValidPhone, normalizePhone } from '@/lib/validation'
@@ -11,7 +11,8 @@ export default function AccountModal({ open, onClose }) {
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const tgRef = useRef(null)
+  const [tgCode, setTgCode] = useState('')
+  const [tgLink, setTgLink] = useState('')
 
   const finish = (account) => {
     login(account)
@@ -25,50 +26,44 @@ export default function AccountModal({ open, onClose }) {
     setCode('')
     setMsg('')
     setBusy(false)
+    setTgCode('')
+    setTgLink('')
   }, [open])
 
-  // Telegram Login Widget ни юклаш
+  // Ботда тасдиқлашни текшириш — сайт орқа фонда ҳар 2 сонияда текшириб туради.
   useEffect(() => {
-    if (step !== 'telegram' || !isSupabaseEnabled || !TELEGRAM_BOT_NAME) return
-    window.onTelegramAuth = async (user) => {
+    if (step !== 'telegram' || !tgCode) return
+    let alive = true
+
+    const check = async () => {
       try {
-        setBusy(true)
-        const res = await fetch('/api/auth/telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(user),
-        })
+        const res = await fetch(`/api/telegram/poll?code=${encodeURIComponent(tgCode)}`, { cache: 'no-store' })
         const j = await res.json()
-        if (j.ok) {
+        if (!alive || !j.ok) return
+        if (j.status === 'confirmed') {
+          alive = false
           finish({
             provider: 'telegram',
-            name: j.user.name || j.user.username || 'Telegram',
-            telegram: j.user.username || '',
-            photo: j.user.photo || '',
+            name: j.user?.name || j.user?.username || 'Telegram',
+            telegram: j.user?.username || '',
+            photo: j.user?.photo || '',
             phone: '',
           })
-        } else {
-          setMsg(t('authError'))
         }
-      } catch {
-        setMsg(t('authError'))
-      } finally {
-        setBusy(false)
-      }
+      } catch {}
     }
-    const el = tgRef.current
-    if (el) {
-      el.innerHTML = ''
-      const s = document.createElement('script')
-      s.src = 'https://telegram.org/js/telegram-widget.js?22'
-      s.async = true
-      s.setAttribute('data-telegram-login', TELEGRAM_BOT_NAME)
-      s.setAttribute('data-size', 'large')
-      s.setAttribute('data-onauth', 'onTelegramAuth(user)')
-      s.setAttribute('data-request-access', 'write')
-      el.appendChild(s)
+
+    const id = setInterval(check, 2000)
+    check()
+    // Фойдаланувчи сайтга қайтган заҳоти дарҳол текширамиз.
+    const onVisible = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      alive = false
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [step])
+  }, [step, tgCode])
 
   if (!open) return null
 
@@ -93,11 +88,27 @@ export default function AccountModal({ open, onClose }) {
     }
   }
 
-  const openTelegram = () => {
+  // Тугма босилганда махсус код яратиб, тўғридан-тўғри @mish_authbot га йўналтирамиз.
+  const openTelegram = async () => {
     if (requireSupabase()) return
     if (!TELEGRAM_BOT_NAME) { setMsg(t('telegramNotConfigured')); return }
     setMsg('')
-    setStep('telegram')
+    setBusy(true)
+    try {
+      const res = await fetch('/api/telegram/start', { method: 'POST' })
+      const j = await res.json()
+      if (!j.ok || !j.code) { setMsg(t('authError')); return }
+      const link = j.deepLink || `https://t.me/${TELEGRAM_BOT_NAME}?start=login_${j.code}`
+      setTgCode(j.code)
+      setTgLink(link)
+      setStep('telegram')
+      // Ботни автоматик очишга уринамиз (мобилда Telegram иловаси очилади).
+      try { window.open(link, '_blank', 'noopener') } catch {}
+    } catch {
+      setMsg(t('authError'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const openPhone = () => {
@@ -161,7 +172,7 @@ export default function AccountModal({ open, onClose }) {
                   <span className="provider-ic">G</span> {t('loginGoogle')}
                 </button>
                 {TELEGRAM_BOT_NAME && (
-                  <button type="button" className="login-provider telegram" onClick={openTelegram}>
+                  <button type="button" className="login-provider telegram" onClick={openTelegram} disabled={busy}>
                     <span className="provider-ic">✈</span> {t('loginTelegram')}
                   </button>
                 )}
@@ -176,11 +187,25 @@ export default function AccountModal({ open, onClose }) {
           )}
 
           {step === 'telegram' && (
-            <div className="tg-widget-wrap">
-              <p className="modal-sub">{t('loginTelegram')}</p>
-              <div ref={tgRef} className="tg-widget" />
+            <div className="tg-bot-wrap">
+              <p className="modal-sub">{t('tgBotWaiting')}</p>
+              <a
+                className="btn btn-primary tg-open-btn"
+                href={tgLink}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="provider-ic">✈</span> {t('tgBotOpen')}
+              </a>
+              <p className="field-note">{t('tgBotHint')}</p>
               <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => setStep('choose')}>{t('cancel')}</button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => { setStep('choose'); setTgCode(''); setTgLink('') }}
+                >
+                  {t('cancel')}
+                </button>
               </div>
             </div>
           )}

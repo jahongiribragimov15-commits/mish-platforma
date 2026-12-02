@@ -86,15 +86,29 @@ create table if not exists public.stats (
   calls       integer not null default 0
 );
 
+-- ---------- 7) TEZKOR TELEGRAM KIRISH SESSIYALARI (login_sessions) ----------
+--  Bot orqali "1 soniyada" kirish uchun vaqtinchalik kod saqlaydi.
+create table if not exists public.login_sessions (
+  code         text primary key,                 -- login_КЕЙИНГИ махсус код
+  telegram_id  bigint,
+  name         text,
+  username     text,
+  photo_url    text,
+  status       text not null default 'pending',  -- pending | confirmed
+  created_at   timestamptz not null default now()
+);
+create index if not exists login_sessions_status_idx on public.login_sessions (status);
+
 -- ============================================================
 --  XAVFSIZLIK (Row Level Security)
 -- ============================================================
-alter table public.profiles     enable row level security;
-alter table public.listings     enable row level security;
-alter table public.house_images enable row level security;
-alter table public.reviews      enable row level security;
-alter table public.reports      enable row level security;
-alter table public.stats        enable row level security;
+alter table public.profiles       enable row level security;
+alter table public.listings       enable row level security;
+alter table public.house_images   enable row level security;
+alter table public.reviews        enable row level security;
+alter table public.reports        enable row level security;
+alter table public.stats          enable row level security;
+alter table public.login_sessions enable row level security;
 
 -- --- E'lonlar: hamma ko'ra oladi, lekin faqat tizimga kirganlar qo'shadi ---
 drop policy if exists "listings_read_all"   on public.listings;
@@ -122,10 +136,12 @@ create policy "reports_insert_all" on public.reports for insert with check (true
 -- --- Profil va statistika ---
 drop policy if exists "profiles_read_all"  on public.profiles;
 drop policy if exists "profiles_upsert"    on public.profiles;
+drop policy if exists "profiles_update"    on public.profiles;
 drop policy if exists "stats_read_all"     on public.stats;
 drop policy if exists "stats_upsert"       on public.stats;
 create policy "profiles_read_all" on public.profiles for select using (true);
 create policy "profiles_upsert"   on public.profiles for insert with check (true);
+create policy "profiles_update"   on public.profiles for update using (true) with check (true);
 create policy "stats_read_all"    on public.stats    for select using (true);
 create policy "stats_upsert"      on public.stats    for insert with check (true);
 
@@ -134,6 +150,16 @@ drop policy if exists "house_images_read_all"   on public.house_images;
 drop policy if exists "house_images_insert_auth" on public.house_images;
 create policy "house_images_read_all"    on public.house_images for select using (true);
 create policy "house_images_insert_auth" on public.house_images for insert to authenticated with check (true);
+
+-- --- Tezkor Telegram kirish sessiyalari (server anon kaliti bilan ishlaydi) ---
+drop policy if exists "login_sessions_read_all"   on public.login_sessions;
+drop policy if exists "login_sessions_insert_all" on public.login_sessions;
+drop policy if exists "login_sessions_update_all" on public.login_sessions;
+drop policy if exists "login_sessions_delete_all" on public.login_sessions;
+create policy "login_sessions_read_all"   on public.login_sessions for select using (true);
+create policy "login_sessions_insert_all" on public.login_sessions for insert with check (true);
+create policy "login_sessions_update_all" on public.login_sessions for update using (true) with check (true);
+create policy "login_sessions_delete_all" on public.login_sessions for delete using (true);
 
 -- ============================================================
 --  Tayyor. Endi .env.local ichiga quyidagilarni to'ldiring:
