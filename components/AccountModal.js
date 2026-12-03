@@ -1,13 +1,14 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
-import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME, SMS_ENABLED } from '@/lib/supabase'
+import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import { isValidPhone, normalizePhone } from '@/lib/validation'
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
-  const [step, setStep] = useState('choose')      // choose | telegram | phone | otp
+  const [step, setStep] = useState('choose')      // choose | otp | telegram
   const [phone, setPhone] = useState('+998 ')
+  const [otpPhone, setOtpPhone] = useState('')
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -23,6 +24,7 @@ export default function AccountModal({ open, onClose }) {
     if (!open) return
     setStep('choose')
     setPhone('+998 ')
+    setOtpPhone('')
     setCode('')
     setMsg('')
     setBusy(false)
@@ -67,15 +69,8 @@ export default function AccountModal({ open, onClose }) {
 
   if (!open) return null
 
-  // Supabase уланмаган бўлса — сохта киришга йўл қўймаймиз.
-  const requireSupabase = () => {
-    if (isSupabaseEnabled) return false
-    setMsg(t('authError'))
-    return true
-  }
-
   const doGoogle = async () => {
-    if (requireSupabase()) return
+    if (!isSupabaseEnabled) { setMsg(t('authError')); return }
     try {
       setBusy(true)
       await supabase.auth.signInWithOAuth({
@@ -88,9 +83,56 @@ export default function AccountModal({ open, onClose }) {
     }
   }
 
+  // Телефон рақамга 5 хонали код юбориш (Telegram Gateway / захира SMS).
+  const sendCode = async (e) => {
+    e.preventDefault()
+    if (!isValidPhone(phone)) { setMsg(t('phoneInvalid')); return }
+    const { value } = normalizePhone(phone)
+    try {
+      setBusy(true)
+      setMsg('')
+      const res = await fetch('/api/auth/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: value }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!j.ok) { setMsg(t('authError')); return }
+      setOtpPhone(value)
+      setCode('')
+      setStep('otp')
+    } catch {
+      setMsg(t('authError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // 5 хонали кодни тасдиқлаш.
+  const verifyCode = async (e) => {
+    e.preventDefault()
+    if (code.trim().length !== 5) { setMsg(t('codeInvalid')); return }
+    try {
+      setBusy(true)
+      setMsg('')
+      const res = await fetch('/api/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: otpPhone || normalizePhone(phone).value, code: code.trim() }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!j.ok) { setMsg(t('codeInvalid')); return }
+      finish({ provider: 'phone', name: '', phone: otpPhone || normalizePhone(phone).value, telegram: '', photo: '' })
+    } catch {
+      setMsg(t('codeInvalid'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // Тугма босилганда махсус код яратиб, тўғридан-тўғри @mish_authbot га йўналтирамиз.
   const openTelegram = async () => {
-    if (requireSupabase()) return
+    if (!isSupabaseEnabled) { setMsg(t('authError')); return }
     if (!TELEGRAM_BOT_NAME) { setMsg(t('telegramNotConfigured')); return }
     setMsg('')
     setBusy(true)
@@ -111,50 +153,6 @@ export default function AccountModal({ open, onClose }) {
     }
   }
 
-  const openPhone = () => {
-    if (requireSupabase()) return
-    setMsg('')
-    setStep('phone')
-  }
-
-  const sendOtp = async (e) => {
-    e.preventDefault()
-    if (requireSupabase()) return
-    if (!isValidPhone(phone)) { setMsg(t('phoneInvalid')); return }
-    const { value } = normalizePhone(phone)
-    try {
-      setBusy(true)
-      setMsg('')
-      const { error } = await supabase.auth.signInWithOtp({ phone: value })
-      if (error) { setMsg(t('authError')); return }
-      setStep('otp')
-      setMsg(t('otpSent'))
-    } catch {
-      setMsg(t('authError'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const verifyOtp = async (e) => {
-    e.preventDefault()
-    if (requireSupabase()) return
-    if (code.trim().length !== 6) { setMsg(t('otpInvalid')); return }
-    const { value } = normalizePhone(phone)
-    try {
-      setBusy(true)
-      setMsg('')
-      const { data, error } = await supabase.auth.verifyOtp({ phone: value, token: code.trim(), type: 'sms' })
-      if (error) { setMsg(t('otpInvalid')); return }
-      const u = data?.user
-      finish({ provider: 'phone', name: u?.user_metadata?.name || '', phone: value, telegram: '', authId: u?.id })
-    } catch {
-      setMsg(t('otpInvalid'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
@@ -167,23 +165,61 @@ export default function AccountModal({ open, onClose }) {
 
           {step === 'choose' && (
             <>
-              <div className="login-options">
-                <button type="button" className="login-provider google" onClick={doGoogle} disabled={busy}>
-                  <span className="provider-ic">G</span> {t('loginGoogle')}
+              {/* Телефон рақам + «Код олиш» — энг юқорида. */}
+              <form className="phone-form" onSubmit={sendCode}>
+                <label className="field">
+                  <span className="field-label">{t('phoneLabel')}</span>
+                  <input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder={t('phonePlaceholder')}
+                    inputMode="tel"
+                  />
+                </label>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  📩 {t('phoneCodeBtn')}
                 </button>
+              </form>
+
+              <p className="auth-or"><span>{t('or')}</span></p>
+
+              <div className="login-options">
                 {TELEGRAM_BOT_NAME && (
-                  <button type="button" className="login-provider telegram" onClick={openTelegram} disabled={busy}>
-                    <span className="provider-ic">✈</span> {t('loginTelegram')}
+                  <button type="button" className="login-provider telegram recommended" onClick={openTelegram} disabled={busy}>
+                    <span className="provider-ic">✈</span>
+                    <span className="provider-label">{t('loginTelegram')}</span>
+                    <span className="rec-badge">⭐ {t('recommended')}</span>
                   </button>
                 )}
-                {SMS_ENABLED && (
-                  <button type="button" className="login-provider phone" onClick={openPhone}>
-                    <span className="provider-ic">📱</span> {t('loginPhone')}
-                  </button>
-                )}
+                <button type="button" className="login-provider google" onClick={doGoogle} disabled={busy}>
+                  <span className="provider-ic">G</span>
+                  <span className="provider-label">{t('loginGoogle')}</span>
+                </button>
               </div>
               {msg && <p className="form-error">{msg}</p>}
             </>
+          )}
+
+          {step === 'otp' && (
+            <form onSubmit={verifyCode}>
+              <p className="modal-sub">{t('phoneCodeSent')}</p>
+              <label className="field">
+                <span className="field-label">{t('codeLabel')}</span>
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                  inputMode="numeric"
+                  maxLength={5}
+                  placeholder="00000"
+                  autoFocus
+                />
+              </label>
+              {msg && <p className="form-error">{msg}</p>}
+              <div className="modal-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => { setStep('choose'); setCode(''); setMsg('') }}>{t('cancel')}</button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>{t('codeVerify')}</button>
+              </div>
+            </form>
           )}
 
           {step === 'telegram' && (
@@ -208,35 +244,6 @@ export default function AccountModal({ open, onClose }) {
                 </button>
               </div>
             </div>
-          )}
-
-          {step === 'phone' && (
-            <form onSubmit={sendOtp}>
-              <label className="field">
-                <span className="field-label">{t('phoneLabel')}</span>
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t('phonePlaceholder')} inputMode="tel" autoFocus />
-              </label>
-              <p className="field-note">{t('otpSend')}</p>
-              {msg && <p className="form-error">{msg}</p>}
-              <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => setStep('choose')}>{t('cancel')}</button>
-                <button type="submit" className="btn btn-primary" disabled={busy}>{t('otpSend')}</button>
-              </div>
-            </form>
-          )}
-
-          {step === 'otp' && (
-            <form onSubmit={verifyOtp}>
-              <label className="field">
-                <span className="field-label">{t('otpLabel')}</span>
-                <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} placeholder="000000" autoFocus />
-              </label>
-              {msg && <p className="field-note">{msg}</p>}
-              <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => setStep('phone')}>{t('cancel')}</button>
-                <button type="submit" className="btn btn-primary" disabled={busy}>{t('otpVerify')}</button>
-              </div>
-            </form>
           )}
 
         </div>

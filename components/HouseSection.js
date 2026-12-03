@@ -4,13 +4,23 @@ import { useStore } from '@/lib/store'
 import ListingCard from './ListingCard'
 import RegionSelect from './RegionSelect'
 
+const SORTS = [
+  { key: 'new', label: 'sortNew' },
+  { key: 'cheap', label: 'sortCheap' },
+  { key: 'expensive', label: 'sortExpensive' },
+]
+
 export default function HouseSection({ onAdd, onOpenReviews }) {
-  const { t, listings, getRating } = useStore()
+  const { t, listings, getRating, favorites } = useStore()
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
   const [district, setDistrict] = useState('')
   const [rentType, setRentType] = useState('')
   const [urgentOnly, setUrgentOnly] = useState(false)
+  const [priceMin, setPriceMin] = useState('')
+  const [priceMax, setPriceMax] = useState('')
+  const [sort, setSort] = useState('new')
+  const [favOnly, setFavOnly] = useState(false)
 
   const items = useMemo(() => {
     const ql = q.trim().toLowerCase()
@@ -20,6 +30,9 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
       .filter((l) => (region ? l.region === region : true))
       .filter((l) => (district ? l.district === district : true))
       .filter((l) => (urgentOnly ? l.urgent : true))
+      .filter((l) => (favOnly ? (favorites || []).includes(l.id) : true))
+      .filter((l) => (priceMin ? Number(l.price) >= Number(priceMin) : true))
+      .filter((l) => (priceMax ? Number(l.price) <= Number(priceMax) : true))
       .filter((l) => {
         if (!ql) return true
         return (
@@ -30,13 +43,15 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
         )
       })
       .sort((a, b) => {
+        if (sort === 'cheap') return (a.price || 0) - (b.price || 0)
+        if (sort === 'expensive') return (b.price || 0) - (a.price || 0)
         if (a.urgent !== b.urgent) return a.urgent ? -1 : 1
         const ra = getRating(a.id).avg
         const rb = getRating(b.id).avg
         if (rb !== ra) return rb - ra
         return (b.createdAt || 0) - (a.createdAt || 0)
       })
-  }, [listings, q, region, district, rentType, urgentOnly, getRating])
+  }, [listings, q, region, district, rentType, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating])
 
   const chips = [
     { key: '', label: t('filterAll') },
@@ -70,6 +85,30 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
           </label>
           <RegionSelect region={region} district={district} onChange={(r, d) => { setRegion(r); setDistrict(d) }} />
         </div>
+        <div className="filter-row price-row">
+          <label className="field">
+            <span className="field-label">{t('priceMin')}</span>
+            <input type="number" min="0" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} placeholder="0" />
+          </label>
+          <label className="field">
+            <span className="field-label">{t('priceMax')}</span>
+            <input type="number" min="0" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} placeholder="10000000" />
+          </label>
+          <div className="sort-wrap">
+            <span className="field-label">⇅ {t('sortLabel')}</span>
+            <div className="sort-chips">
+              {SORTS.map((s) => (
+                <button
+                  key={s.key}
+                  className={'chip chip-sort' + (sort === s.key ? ' on' : '')}
+                  onClick={() => setSort(s.key)}
+                >
+                  {t(s.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
         <div className="filter-row chips-row">
           {chips.map((c) => (
             <button
@@ -85,6 +124,12 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
             onClick={() => setUrgentOnly((v) => !v)}
           >
             🔥 {t('urgentOnly')}
+          </button>
+          <button
+            className={'chip chip-fav' + (favOnly ? ' on' : '')}
+            onClick={() => setFavOnly((v) => !v)}
+          >
+            ❤️ {t('favoritesOnly')}
           </button>
           <span className="count-note">{items.length} {t('resultsCount')}</span>
         </div>

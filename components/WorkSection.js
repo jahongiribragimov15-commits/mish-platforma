@@ -11,14 +11,24 @@ const SCOPES = [
   { key: 'employer', label: 'scopeEmployer' },
 ]
 
+const SORTS = [
+  { key: 'new', label: 'sortNew' },
+  { key: 'cheap', label: 'sortCheap' },
+  { key: 'expensive', label: 'sortExpensive' },
+]
+
 export default function WorkSection({ onAdd, onOpenReviews }) {
-  const { t, lang, listings, professions, getRating } = useStore()
+  const { t, lang, listings, professions, getRating, favorites } = useStore()
   const [scope, setScope] = useState('all')
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
   const [district, setDistrict] = useState('')
   const [profession, setProfession] = useState('')
   const [urgentOnly, setUrgentOnly] = useState(false)
+  const [priceMin, setPriceMin] = useState('')
+  const [priceMax, setPriceMax] = useState('')
+  const [sort, setSort] = useState('new')
+  const [favOnly, setFavOnly] = useState(false)
 
   const items = useMemo(() => {
     const ql = q.trim().toLowerCase()
@@ -29,6 +39,9 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
       .filter((l) => (district ? l.district === district : true))
       .filter((l) => (profession ? l.profession === profession : true))
       .filter((l) => (urgentOnly ? l.urgent : true))
+      .filter((l) => (favOnly ? (favorites || []).includes(l.id) : true))
+      .filter((l) => (priceMin ? Number(l.price) >= Number(priceMin) : true))
+      .filter((l) => (priceMax ? Number(l.price) <= Number(priceMax) : true))
       .filter((l) => {
         if (!ql) return true
         return (
@@ -40,13 +53,15 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
         )
       })
       .sort((a, b) => {
+        if (sort === 'cheap') return (a.price || 0) - (b.price || 0)
+        if (sort === 'expensive') return (b.price || 0) - (a.price || 0)
         if (a.urgent !== b.urgent) return a.urgent ? -1 : 1
         const ra = getRating(a.id).avg
         const rb = getRating(b.id).avg
         if (rb !== ra) return rb - ra
         return (b.createdAt || 0) - (a.createdAt || 0)
       })
-  }, [listings, scope, q, region, district, profession, urgentOnly, getRating])
+  }, [listings, scope, q, region, district, profession, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating])
 
   return (
     <section className="section accent-work">
@@ -94,12 +109,42 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
             </select>
           </label>
         </div>
+        <div className="filter-row price-row">
+          <label className="field">
+            <span className="field-label">{t('priceMin')}</span>
+            <input type="number" min="0" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} placeholder="0" />
+          </label>
+          <label className="field">
+            <span className="field-label">{t('priceMax')}</span>
+            <input type="number" min="0" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} placeholder="10000000" />
+          </label>
+          <div className="sort-wrap">
+            <span className="field-label">⇅ {t('sortLabel')}</span>
+            <div className="sort-chips">
+              {SORTS.map((s) => (
+                <button
+                  key={s.key}
+                  className={'chip chip-sort' + (sort === s.key ? ' on' : '')}
+                  onClick={() => setSort(s.key)}
+                >
+                  {t(s.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
         <div className="filter-row chips-row">
           <button
             className={'chip chip-urgent' + (urgentOnly ? ' on' : '')}
             onClick={() => setUrgentOnly((v) => !v)}
           >
             🔥 {t('urgentOnly')}
+          </button>
+          <button
+            className={'chip chip-fav' + (favOnly ? ' on' : '')}
+            onClick={() => setFavOnly((v) => !v)}
+          >
+            ❤️ {t('favoritesOnly')}
           </button>
           <span className="count-note">{items.length} {t('resultsCount')}</span>
         </div>

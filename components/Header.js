@@ -6,6 +6,12 @@ import Logo from './Logo'
 export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
   const { t, lang, setLang, tab, setTab, account, logout } = useStore()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [langMenu, setLangMenu] = useState(false)
+
+  // Ўзбекча — Крил/Лотин алмаштиргичи ишлайдиган режим.
+  const isUz = lang === 'cyr' || lang === 'lat'
+  const pickUz = () => { setLang(isUz ? lang : 'lat'); setLangMenu(false) }
+  const pickLang = (l) => { setLang(l); setLangMenu(false) }
 
   return (
     <header className="app-header">
@@ -19,19 +25,44 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
         </div>
 
         <div className="header-controls">
-          <div className="lang-switch" role="group" aria-label="Language">
+          <div className="lang-wrap">
+            <div className="lang-switch" role="group" aria-label="Language">
+              <button
+                className={lang === 'cyr' ? 'active' : ''}
+                onClick={() => setLang('cyr')}
+              >
+                Ўзб <span className="lang-sub">(Кирилл)</span>
+              </button>
+              <button
+                className={lang === 'lat' ? 'active' : ''}
+                onClick={() => setLang('lat')}
+              >
+                O&apos;zb <span className="lang-sub">(Lotin)</span>
+              </button>
+            </div>
             <button
-              className={lang === 'cyr' ? 'active' : ''}
-              onClick={() => setLang('cyr')}
+              className={'btn-icon lang-globe' + (langMenu ? ' on' : '')}
+              onClick={() => setLangMenu((v) => !v)}
+              title={t('langUz')}
+              aria-label="Language"
+              aria-haspopup="menu"
+              aria-expanded={langMenu}
             >
-              Ўзб <span className="lang-sub">(Кирилл)</span>
+              🌐
             </button>
-            <button
-              className={lang === 'lat' ? 'active' : ''}
-              onClick={() => setLang('lat')}
-            >
-              O&apos;zb <span className="lang-sub">(Lotin)</span>
-            </button>
+            {langMenu && (
+              <>
+                <div className="menu-backdrop" onClick={() => setLangMenu(false)} />
+                <div className="lang-menu">
+                  <button className={isUz ? 'active' : ''} onClick={pickUz}>
+                    {t('langUz')}
+                    <span className="lang-menu-sub">{lang === 'cyr' ? 'Кирилл' : 'Lotin'}</span>
+                  </button>
+                  <button className={lang === 'ru' ? 'active' : ''} onClick={() => pickLang('ru')}>{t('langRu')}</button>
+                  <button className={lang === 'en' ? 'active' : ''} onClick={() => pickLang('en')}>{t('langEn')}</button>
+                </div>
+              </>
+            )}
           </div>
 
           <button className="btn-icon install-mini" onClick={onInstall} title={t('install')} aria-label={t('install')}>
@@ -47,15 +78,15 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
                 <button className="btn-account" onClick={() => setMenuOpen((v) => !v)}>
                   {account.photo
                     ? <img className="avatar avatar-img" src={account.photo} alt="" referrerPolicy="no-referrer" />
-                    : <span className="avatar">{account.name ? account.name.charAt(0).toUpperCase() : 'M'}</span>}
-                  <span className="account-name">{account.name}</span>
+                    : <span className="avatar">{(account.name || account.phone || 'M').charAt(0).toUpperCase()}</span>}
+                  <span className="account-name">{account.name || account.phone}</span>
                 </button>
                 {menuOpen && (
                   <>
                     <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
                     <div className="account-menu">
                       <div className="account-menu-head">
-                        <strong>{account.name}</strong>
+                        <strong>{account.name || account.phone}</strong>
                         {account.phone && <span>{account.phone}</span>}
                       </div>
                       <button onClick={() => { setMenuOpen(false); onOpenMyListings() }}>{t('myListings')}</button>

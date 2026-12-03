@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
-import { REGIONS } from '@/lib/data'
+import { REGIONS, OTHER_PROFESSION } from '@/lib/data'
 import { localize } from '@/lib/translit'
 import { beautifyDescription } from '@/lib/ai'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
@@ -41,11 +41,15 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const [phone, setPhone] = useState('')
   const [telegram, setTelegram] = useState('')
   const [profession, setProfession] = useState('')
+  const [professionOther, setProfessionOther] = useState('')
   const [region, setRegion] = useState('')
   const [district, setDistrict] = useState('')
   const [rentType, setRentType] = useState('monthly')
   const [salaryUnit, setSalaryUnit] = useState('daily')
   const [rooms, setRooms] = useState('2')
+  const [area, setArea] = useState('')
+  const [floor, setFloor] = useState('')
+  const [useProfilePhoto, setUseProfilePhoto] = useState(true)
   const [price, setPrice] = useState('')
   const [currency, setCurrency] = useState("so'm")
   const [desc, setDesc] = useState('')
@@ -64,11 +68,15 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
     setPhone(account?.phone || '')
     setTelegram(account?.telegram || '')
     setProfession('')
+    setProfessionOther('')
     setRegion('')
     setDistrict('')
     setRentType('monthly')
     setSalaryUnit('daily')
     setRooms('2')
+    setArea('')
+    setFloor('')
+    setUseProfilePhoto(true)
     setPrice('')
     setCurrency("so'm")
     setDesc('')
@@ -84,6 +92,8 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const isHouse = type === 'house'
   const isEmployer = type === 'employer'
   const needsProfession = type === 'work' || isEmployer
+  // «Бошқа» танланганда қўлда ёзилган ном ишлатилади.
+  const effProfession = profession === OTHER_PROFESSION ? professionOther.trim() : profession.trim()
 
   const addFiles = async (fileList) => {
     const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'))
@@ -94,7 +104,7 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const runAI = () => {
     setAiLoading(true)
     setTimeout(() => {
-      setDesc(beautifyDescription(desc, { type, profession, rooms: Number(rooms), region, district, rentType }))
+      setDesc(beautifyDescription(desc, { type, profession: effProfession, rooms: Number(rooms), region, district, rentType }))
       setAiLoading(false)
     }, 500)
   }
@@ -113,15 +123,23 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
     if (isNonsense(name.replace(/\s+/g, ''))) { setError('errName'); return }
 
     // 4) Ҳақоратли сўзлар текшируви
-    const texts = [['name', name], ['desc', desc], ['profession', profession]]
+    const texts = [['name', name], ['desc', desc], ['profession', effProfession]]
     for (const [, v] of texts) {
       if (v && hasProfanity(v)) { setError('errProfanity'); return }
     }
 
     // 5) Турга қараб мажбурий майдонлар
-    if (needsProfession && !profession.trim()) { setError('errProfession'); return }
+    if (needsProfession && !effProfession) { setError('errProfession'); return }
     if ((isEmployer || isHouse) && (!region || !district)) { setError('errRegion'); return }
     if (!price) { setError('errPrice'); return }
+
+    // 6) MIŞ Уй — расм юклаш 100% МАЖБУРИЙ.
+    if (isHouse && images.length === 0) { setError('errHouseImage'); return }
+
+    // MIŞ Иш — расм ихтиёрий. Юкланмаган бўлса ва белгича ёниқ бўлса, профил расми олинади.
+    const finalImages = images.length
+      ? images
+      : (useProfilePhoto && account?.photo ? [account.photo] : [])
 
     const { value: phoneClean } = normalizePhone(phone)
 
@@ -134,17 +152,19 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
         name: name.trim(),
         phone: phoneClean,
         telegram: telegram.trim(),
-        profession: needsProfession ? profession.trim() : '',
+        profession: needsProfession ? effProfession : '',
         region,
         district,
         rentType: isHouse ? rentType : '',
         salaryUnit: isEmployer ? salaryUnit : '',
         rooms: isHouse ? Number(rooms) : 0,
+        area: isHouse ? (Number(area) || 0) : 0,
+        floor: isHouse ? floor.trim() : '',
         price: Number(price),
         currency,
         unit: isEmployer ? salaryUnit : (isHouse ? rentType : 'kun'),
         desc: desc.trim(),
-        images: isHouse ? images : [],
+        images: finalImages,
       })
       if (!ok) { setError('errSubmit'); return }
       onClose(true)
@@ -214,15 +234,25 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
             {needsProfession && (
               <label className="field">
                 <span className="field-label">{isEmployer ? t('employerProfLabel') : t('professionLabel')} *</span>
+                <select value={profession} onChange={(e) => setProfession(e.target.value)}>
+                  <option value="">— {t('professionPlaceholder')} —</option>
+                  {professions.map((p) => (
+                    <option key={p} value={p}>{localize(p, lang)}</option>
+                  ))}
+                  <option value={OTHER_PROFESSION}>+ {t('profOther')}</option>
+                </select>
+              </label>
+            )}
+
+            {needsProfession && profession === OTHER_PROFESSION && (
+              <label className="field">
+                <span className="field-label">{t('profOther')} *</span>
                 <input
-                  list="profession-list"
-                  value={profession}
-                  onChange={(e) => setProfession(e.target.value)}
-                  placeholder={t('professionPlaceholder')}
+                  value={professionOther}
+                  onChange={(e) => setProfessionOther(e.target.value)}
+                  placeholder={t('profOtherPlaceholder')}
+                  autoFocus
                 />
-                <datalist id="profession-list">
-                  {professions.map((p) => <option key={p} value={p} />)}
-                </datalist>
               </label>
             )}
 
@@ -239,6 +269,14 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
                 <label className="field">
                   <span className="field-label">{t('roomsLabel')}</span>
                   <input type="number" min="1" max="20" value={rooms} onChange={(e) => setRooms(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('areaLabel')}</span>
+                  <input type="number" min="1" value={area} onChange={(e) => setArea(e.target.value)} placeholder="65" />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('floorLabel')}</span>
+                  <input value={floor} onChange={(e) => setFloor(e.target.value)} placeholder="3/5" />
                 </label>
               </>
             )}
@@ -281,9 +319,8 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
             </button>
           </div>
 
-          {isHouse && (
-            <div className="field">
-              <span className="field-label">{t('photosLabel')}</span>
+          <div className="field">
+              <span className="field-label">{isHouse ? t('photosRequired') : t('photosOptional')}</span>
               <div
                 className={'dropzone' + (dragOver ? ' over' : '')}
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
@@ -315,8 +352,13 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
                   ))}
                 </div>
               )}
-            </div>
-          )}
+              {!isHouse && (
+                <label className={'profile-photo-check' + (useProfilePhoto ? ' on' : '')}>
+                  <input type="checkbox" checked={useProfilePhoto} onChange={(e) => setUseProfilePhoto(e.target.checked)} />
+                  <span>🙍 {t('profilePhotoAuto')}</span>
+                </label>
+              )}
+          </div>
 
           <label className={'urgent-toggle' + (urgent ? ' on' : '')}>
             <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />

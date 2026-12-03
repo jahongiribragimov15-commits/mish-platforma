@@ -4,13 +4,19 @@ import { useStore } from '@/lib/store'
 
 const PWAContext = createContext(null)
 
+// Ўрнатиш баннерини фақат 1 марта кўрсатамиз — ёпилгандан кейин localStorage'да сақланади.
+const DISMISS_KEY = 'mish_install_dismissed'
+
 export function PWAProvider({ children }) {
   const { t } = useStore()
   const [deferred, setDeferred] = useState(null)
   const [installed, setInstalled] = useState(false)
   const [isIOS, setIsIOS] = useState(false)
   const [showModal, setShowModal] = useState(false)
-  const [bannerDismissed, setBannerDismissed] = useState(false)
+  const [bannerDismissed, setBannerDismissed] = useState(() => {
+    if (typeof window === 'undefined') return false
+    try { return localStorage.getItem(DISMISS_KEY) === '1' } catch { return false }
+  })
   const [showBanner, setShowBanner] = useState(false)
   const deferredRef = useRef(null)
 
@@ -66,6 +72,11 @@ export function PWAProvider({ children }) {
     setShowModal(true)
   }, [])
 
+  const dismissBanner = useCallback(() => {
+    setBannerDismissed(true)
+    try { localStorage.setItem(DISMISS_KEY, '1') } catch {}
+  }, [])
+
   const value = { installed, showInstall, isIOS }
 
   return (
@@ -75,14 +86,9 @@ export function PWAProvider({ children }) {
       {showBanner && !installed && !bannerDismissed && (
         <div className="install-banner">
           <span className="install-banner-ic">📲</span>
-          <div className="install-banner-text">
-            <strong>{t('installTitle')}</strong>
-            <span>{t('installText')}</span>
-          </div>
-          <div className="install-banner-actions">
-            <button className="btn btn-primary sm" onClick={showInstall}>{t('install')}</button>
-            <button className="btn btn-ghost sm" onClick={() => setBannerDismissed(true)}>✕</button>
-          </div>
+          <span className="install-banner-text">{t('installShort')}</span>
+          <button className="btn btn-primary install-banner-btn" onClick={showInstall}>{t('install')}</button>
+          <button className="install-banner-x" onClick={dismissBanner} aria-label="close">✕</button>
         </div>
       )}
 

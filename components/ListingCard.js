@@ -4,8 +4,12 @@ import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { normalizePhone } from '@/lib/validation'
 import { StarsDisplay } from './Stars'
+import ProfessionIcon from './ProfessionIcon'
 
 const viewedOnce = new Set()
+
+// Тўғридан-тўғри улашиш ҳаволаси учун расмий домен.
+const SITE_URL = 'https://mish.uz'
 
 const HOUSE_PLACEHOLDER =
   "data:image/svg+xml," +
@@ -30,6 +34,21 @@ function formatPrice(price, currency) {
   return currency === '$' ? `$${s}` : `${s} so'm`
 }
 
+// Эълон мавзуси — карточка сарлавҳаси (одам исми эмас).
+function listingTitle(listing, t) {
+  if (listing.type === 'house') {
+    const rooms = listing.rooms ? `${listing.rooms} ${t('roomsWord')} ` : ''
+    const suffix =
+      listing.rentType === 'daily' ? t('titleHouseDaily')
+        : listing.rentType === 'monthly' ? t('titleHouseMonthly')
+          : listing.rentType === 'sale' ? t('titleHouseSale')
+            : ''
+    return `${rooms}${t('houseWord')}${suffix ? ' — ' + suffix : ''}`
+  }
+  const prof = listing.profession || t('noProfession')
+  return listing.type === 'employer' ? `${prof} — ${t('titleNeeded')}` : prof
+}
+
 function useOnceView(id, incView) {
   const ref = useRef(null)
   useEffect(() => {
@@ -52,12 +71,13 @@ function useOnceView(id, incView) {
 }
 
 export default function ListingCard({ listing, onOpenReviews }) {
-  const { t, lang, incView, incCall, getRating, getStats, reportListing } = useStore()
+  const { t, lang, incView, incCall, getRating, getStats, reportListing, favorites, toggleFavorite } = useStore()
   const ref = useOnceView(listing.id, incView)
   const rating = getRating(listing.id)
   const stats = getStats(listing.id)
   const isHouse = listing.type === 'house'
   const isEmployer = listing.type === 'employer'
+  const fav = (favorites || []).includes(listing.id)
 
   const images = (listing.images && listing.images.length ? listing.images : [])
   const [idx, setIdx] = useState(0)
@@ -65,14 +85,18 @@ export default function ListingCard({ listing, onOpenReviews }) {
   const [reported, setReported] = useState(false)
   const [revealed, setRevealed] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [shared, setShared] = useState(false)
 
   const pn = normalizePhone(listing.phone)
   const phoneDisplay = pn.ok ? pn.value : (listing.phone || '')
   const phoneDial = pn.ok ? '+' + pn.digits : String(listing.phone || '').replace(/[^\d+]/g, '')
 
+  const titleText = localize(listingTitle(listing, t), lang)
+  const shareUrl = `${SITE_URL}/${listing.type}/${listing.id}`
+
   const telegramUrl = listing.telegram
     ? `https://t.me/${String(listing.telegram).replace(/^@/, '')}`
-    : `https://t.me/share/url?url=${encodeURIComponent('MIŞ')}&text=${encodeURIComponent(listing.name || '')}`
+    : `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(titleText)}`
 
   const handleCall = () => {
     incCall(listing.id)
@@ -104,6 +128,25 @@ export default function ListingCard({ listing, onOpenReviews }) {
     }
   }
 
+  // Улашиш: мобилда тизим менюси, акс ҳолда ҳаволани нусхалаш.
+  const shareListing = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: titleText, text: titleText, url: shareUrl })
+        return
+      }
+    } catch {
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setShared(true)
+      setTimeout(() => setShared(false), 2000)
+    } catch {
+      /* нусхалаш имконсиз */
+    }
+  }
+
   const handleReport = () => {
     if (reported) return
     reportListing(listing.id)
@@ -116,45 +159,53 @@ export default function ListingCard({ listing, onOpenReviews }) {
       ? listing.salaryUnit === 'monthly' ? t('perMonth') : t('perDay')
       : t('perDay')
 
+  const areaFloor = []
+  if (isHouse) {
+    if (listing.area) areaFloor.push(`${listing.area} m²`)
+    if (listing.floor) areaFloor.push(`${listing.floor} ${t('floorWord')}`)
+  }
+
   return (
     <article className="card" ref={ref}>
       <div className="card-media">
-        {isHouse ? (
-          images.length > 0 ? (
-            <>
-              <img
-                src={imgErr ? HOUSE_PLACEHOLDER : images[idx]}
-                alt={listing.name}
-                className="card-img"
-                loading="lazy"
-                onError={() => setImgErr(true)}
-              />
-              {images.length > 1 && (
-                <>
-                  <button className="slide-nav prev" onClick={() => { setImgErr(false); setIdx((i) => (i - 1 + images.length) % images.length) }} aria-label="prev">‹</button>
-                  <button className="slide-nav next" onClick={() => { setImgErr(false); setIdx((i) => (i + 1) % images.length) }} aria-label="next">›</button>
-                  <div className="slide-dots">
-                    {images.map((_, i) => (
-                      <button key={i} className={'dot' + (i === idx ? ' on' : '')} onClick={() => { setImgErr(false); setIdx(i) }} aria-label={`photo ${i + 1}`} />
-                    ))}
-                  </div>
-                </>
-              )}
-            </>
-          ) : (
-            <img src={HOUSE_PLACEHOLDER} alt="" className="card-img" />
-          )
+        {images.length > 0 ? (
+          <>
+            <img
+              src={imgErr ? HOUSE_PLACEHOLDER : images[idx]}
+              alt={titleText}
+              className="card-img"
+              loading="lazy"
+              onError={() => setImgErr(true)}
+            />
+            {images.length > 1 && (
+              <>
+                <button className="slide-nav prev" onClick={() => { setImgErr(false); setIdx((i) => (i - 1 + images.length) % images.length) }} aria-label="prev">‹</button>
+                <button className="slide-nav next" onClick={() => { setImgErr(false); setIdx((i) => (i + 1) % images.length) }} aria-label="next">›</button>
+                <div className="slide-dots">
+                  {images.map((_, i) => (
+                    <button key={i} className={'dot' + (i === idx ? ' on' : '')} onClick={() => { setImgErr(false); setIdx(i) }} aria-label={`photo ${i + 1}`} />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        ) : isHouse ? (
+          <img src={HOUSE_PLACEHOLDER} alt="" className="card-img" />
         ) : (
           <div className={'card-avatar-wrap' + (isEmployer ? ' employer' : '')}>
-            <div className="card-avatar">{isEmployer ? '🧑‍💼' : (listing.name || 'M').charAt(0).toUpperCase()}</div>
+            <div className="card-avatar">
+              <ProfessionIcon profession={listing.profession} size={40} />
+            </div>
             <span className={'card-prof-badge' + (isEmployer ? ' employer' : '')}>
-              {isEmployer ? `🧑‍💼 ${t('lookingFor')}: ${localize(listing.profession || t('noProfession'), lang)}` : localize(listing.profession || t('noProfession'), lang)}
+              <ProfessionIcon profession={listing.profession} size={15} />
+              {isEmployer
+                ? `${t('lookingFor')}: ${localize(listing.profession || t('noProfession'), lang)}`
+                : localize(listing.profession || t('noProfession'), lang)}
             </span>
           </div>
         )}
 
         {listing.urgent && <span className="badge badge-urgent">🔥 {t('badgeUrgent')}</span>}
-        {listing.verified && <span className="badge badge-verified">✓ {t('verifiedBadge')}</span>}
         <span className="badge badge-views">👁 {stats.views}</span>
       </div>
 
@@ -162,7 +213,7 @@ export default function ListingCard({ listing, onOpenReviews }) {
         <div className="card-head">
           <h3 className="card-title">
             {isEmployer && <span className="title-tag">{t('hiring')}</span>}
-            {localize(listing.name, lang)}
+            {titleText}
           </h3>
           {rating.count > 0 ? (
             <div className="card-rating">
@@ -174,20 +225,26 @@ export default function ListingCard({ listing, onOpenReviews }) {
           )}
         </div>
 
-        <div className="card-meta">
-          <span className="meta-pill">📍 {localize(listing.district, lang)}, {localize(listing.region, lang)}</span>
-          {isHouse && listing.rooms ? <span className="meta-pill">🛏️ {listing.rooms} {t('roomsWord')}</span> : null}
-          {(listing.type === 'work' || isEmployer) && listing.profession ? (
-            <span className="meta-pill">🛠️ {localize(listing.profession, lang)}</span>
-          ) : null}
+        <div className="card-author-row">
+          <span className="author-avatar">{localize(listing.name, lang)?.charAt(0).toUpperCase() || '•'}</span>
+          <div className="author-info">
+            <strong className="author-name">{localize(listing.name, lang)}</strong>
+            <span className="author-loc">📍 {localize(listing.district, lang)}, {localize(listing.region, lang)}</span>
+          </div>
+          {listing.verified && <span className="verified-chip">✓ {t('verifiedBadge')}</span>}
         </div>
+
+        {(isHouse && (areaFloor.length > 0 || listing.rooms)) ? (
+          <div className="card-meta">
+            {areaFloor.length > 0 ? (
+              <span className="meta-pill">📐 {areaFloor.join(' • ')}</span>
+            ) : (
+              <span className="meta-pill">🛏️ {listing.rooms} {t('roomsWord')}</span>
+            )}
+          </div>
+        ) : null}
 
         {listing.desc && <p className="card-desc">{localize(listing.desc, lang)}</p>}
-
-        <div className="card-stats-row">
-          <span className="stat-chip">👁 {stats.views} <em>{t('viewsWord')}</em></span>
-          <span className="stat-chip">📞 {stats.calls} <em>{t('callsWord')}</em></span>
-        </div>
 
         <div className="card-price-row">
           <div className="card-price">
@@ -225,9 +282,23 @@ export default function ListingCard({ listing, onOpenReviews }) {
           <button className="btn-link reviews-link" onClick={() => onOpenReviews(listing)}>
             ⭐ {t('reviewsBtn')} {rating.count > 0 ? `· ${rating.count}` : ''}
           </button>
-          <button className={'btn-link report-link' + (reported ? ' done' : '')} onClick={handleReport} disabled={reported}>
-            {reported ? `✓ ${t('reported')}` : `⚠️ ${t('report')}`}
-          </button>
+          <div className="foot-actions">
+            <button
+              className={'icon-btn fav' + (fav ? ' on' : '')}
+              onClick={() => toggleFavorite(listing.id)}
+              title={t('favorite')}
+              aria-label={t('favorite')}
+              aria-pressed={fav}
+            >
+              {fav ? '❤️' : '🤍'}
+            </button>
+            <button className="icon-btn" onClick={shareListing} title={t('share')} aria-label={t('share')}>
+              {shared ? '✓' : '🔗'}
+            </button>
+            <button className={'icon-btn report' + (reported ? ' done' : '')} onClick={handleReport} disabled={reported} title={t('report')} aria-label={t('report')}>
+              {reported ? '✓' : '⚠️'}
+            </button>
+          </div>
         </div>
       </div>
     </article>

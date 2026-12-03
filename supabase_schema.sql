@@ -33,6 +33,8 @@ create table if not exists public.listings (
   rent_type      text,                           -- daily | monthly | sale
   salary_unit    text,                           -- daily | monthly  (employer uchun)
   rooms          integer default 0,
+  area           integer default 0,              -- uy maydoni (m²)
+  floor          text,                           -- qavat, masalan '3/5'
   price          numeric default 0,
   currency       text default 'so''m',
   unit           text,
@@ -41,6 +43,9 @@ create table if not exists public.listings (
   owner_auth_id  uuid,                           -- e'lon egasining auth id si
   created_at     timestamptz not null default now()
 );
+-- Mavjud bazaga yangi ustunlarni xavfsiz qo'shish (v2).
+alter table public.listings add column if not exists area  integer default 0;
+alter table public.listings add column if not exists floor text;
 create index if not exists listings_type_idx       on public.listings (type);
 create index if not exists listings_hidden_idx     on public.listings (hidden);
 create index if not exists listings_region_idx     on public.listings (region);
@@ -98,6 +103,17 @@ create table if not exists public.login_sessions (
   created_at   timestamptz not null default now()
 );
 create index if not exists login_sessions_status_idx on public.login_sessions (status);
+
+-- ---------- 8) TELEFON OTP (phone_otp) ----------
+--  Telefon raqamga yuborilgan 5 xonali kodni saqlaydi.
+--  Telegram Gateway ishlatilsa request_id saqlanadi (kodni Gateway o'zi tekshiradi),
+--  zaxira Eskiz SMS ishlatilsa code saqlanadi.
+create table if not exists public.phone_otp (
+  phone       text primary key,                  -- +998XXXXXXXXX
+  request_id  text,                              -- Telegram Gateway request_id
+  code        text,                              -- zaxira SMS kodi
+  created_at  timestamptz not null default now()
+);
 
 -- ============================================================
 --  XAVFSIZLIK (Row Level Security)
@@ -160,6 +176,17 @@ create policy "login_sessions_read_all"   on public.login_sessions for select us
 create policy "login_sessions_insert_all" on public.login_sessions for insert with check (true);
 create policy "login_sessions_update_all" on public.login_sessions for update using (true) with check (true);
 create policy "login_sessions_delete_all" on public.login_sessions for delete using (true);
+
+-- --- Telefon OTP (server anon kaliti bilan ishlaydi) ---
+alter table public.phone_otp enable row level security;
+drop policy if exists "phone_otp_read_all"   on public.phone_otp;
+drop policy if exists "phone_otp_insert_all" on public.phone_otp;
+drop policy if exists "phone_otp_update_all" on public.phone_otp;
+drop policy if exists "phone_otp_delete_all" on public.phone_otp;
+create policy "phone_otp_read_all"   on public.phone_otp for select using (true);
+create policy "phone_otp_insert_all" on public.phone_otp for insert with check (true);
+create policy "phone_otp_update_all" on public.phone_otp for update using (true) with check (true);
+create policy "phone_otp_delete_all" on public.phone_otp for delete using (true);
 
 -- ============================================================
 --  Tayyor. Endi .env.local ichiga quyidagilarni to'ldiring:
