@@ -18,7 +18,7 @@ const SORTS = [
 ]
 
 export default function WorkSection({ onAdd, onOpenReviews }) {
-  const { t, lang, listings, professions, getRating, favorites } = useStore()
+  const { t, lang, listings, professions, getRating, favorites, myRegion, setMyRegion } = useStore()
   const [scope, setScope] = useState('all')
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
@@ -29,6 +29,9 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
   const [priceMax, setPriceMax] = useState('')
   const [sort, setSort] = useState('new')
   const [favOnly, setFavOnly] = useState(false)
+  const [nearMe, setNearMe] = useState(false)
+
+  const activeRegion = myRegion || region
 
   const items = useMemo(() => {
     const ql = q.trim().toLowerCase()
@@ -37,6 +40,7 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
       .filter((l) => (scope === 'worker' ? l.type === 'work' : scope === 'employer' ? l.type === 'employer' : true))
       .filter((l) => (region ? l.region === region : true))
       .filter((l) => (district ? l.district === district : true))
+      .filter((l) => (nearMe && activeRegion ? l.region === activeRegion : true))
       .filter((l) => (profession ? l.profession === profession : true))
       .filter((l) => (urgentOnly ? l.urgent : true))
       .filter((l) => (favOnly ? (favorites || []).includes(l.id) : true))
@@ -61,7 +65,7 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
         if (rb !== ra) return rb - ra
         return (b.createdAt || 0) - (a.createdAt || 0)
       })
-  }, [listings, scope, q, region, district, profession, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating])
+  }, [listings, scope, q, region, district, profession, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating, nearMe, activeRegion])
 
   return (
     <section className="section accent-work">
@@ -98,7 +102,7 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
               onChange={(e) => setQ(e.target.value)}
             />
           </label>
-          <RegionSelect region={region} district={district} onChange={(r, d) => { setRegion(r); setDistrict(d) }} />
+          <RegionSelect region={region} district={district} onChange={(r, d) => { setRegion(r); setDistrict(d); if (r) setMyRegion(r) }} />
           <label className="field">
             <span className="field-label">{t('professionLabel')}</span>
             <select value={profession} onChange={(e) => setProfession(e.target.value)}>
@@ -134,6 +138,14 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
           </div>
         </div>
         <div className="filter-row chips-row">
+          <button
+            className={'chip chip-near' + (nearMe ? ' on' : '')}
+            onClick={() => setNearMe((v) => !v)}
+            title={!activeRegion ? t('nearMeHint') : ''}
+          >
+            📍 {t('nearMe')}
+          </button>
+          {nearMe && !activeRegion && <span className="near-hint">{t('nearMeHint')}</span>}
           <button
             className={'chip chip-urgent' + (urgentOnly ? ' on' : '')}
             onClick={() => setUrgentOnly((v) => !v)}

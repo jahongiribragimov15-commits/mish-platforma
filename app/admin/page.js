@@ -9,8 +9,8 @@ const ADMIN_KEY = 'mish_admin_ok'
 
 export default function AdminPage() {
   const {
-    t, lang, allListings, users, blocked,
-    deleteListing, setVerified, setHidden, blockUser, unblockUser,
+    t, lang, allListings, users, blocked, verifiedUsers,
+    deleteListing, setVerified, setHidden, blockUser, unblockUser, setUserVerified,
   } = useStore()
 
   const [authed, setAuthed] = useState(false)
@@ -183,26 +183,38 @@ export default function AdminPage() {
       {tab === 'users' && (
         <div className="admin-list">
           {allUsers.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {allUsers.map((u) => (
-            <div className={'admin-row' + (blocked.includes(u.phone) ? ' is-hidden' : '')} key={(u.phone || u.name) + (u.provider || '')}>
-              <div className="admin-row-main">
-                <div className="admin-row-title">
-                  <span className="admin-avatar">{(u.name || 'U').charAt(0).toUpperCase()}</span>
-                  {localize(u.name, lang)}
-                  {u.provider && <span className="admin-tag">{u.provider}</span>}
-                  {blocked.includes(u.phone) && <span className="admin-badge red">{t('adminBlocked')}</span>}
+          {allUsers.map((u) => {
+            const isVerified = !!(u.phone && (verifiedUsers || []).includes(u.phone))
+            return (
+              <div className={'admin-row' + (blocked.includes(u.phone) ? ' is-hidden' : '')} key={(u.phone || u.name) + (u.provider || '')}>
+                <div className="admin-row-main">
+                  <div className="admin-row-title">
+                    <span className="admin-avatar">{(u.name || 'U').charAt(0).toUpperCase()}</span>
+                    {localize(u.name, lang)}
+                    {u.provider && <span className="admin-tag">{u.provider}</span>}
+                    {isVerified && <span className="admin-badge green">{t('adminVerifyUser')}</span>}
+                    {blocked.includes(u.phone) && <span className="admin-badge red">{t('adminBlocked')}</span>}
+                  </div>
+                  <div className="admin-row-meta">{u.phone || '—'}</div>
                 </div>
-                <div className="admin-row-meta">{u.phone || '—'}</div>
+                <div className="admin-row-actions">
+                  {u.phone && (
+                    <>
+                      <button
+                        className={'btn sm ' + (isVerified ? 'btn-ghost' : 'btn-verify')}
+                        onClick={() => setUserVerified(u.phone, !isVerified)}
+                      >
+                        {isVerified ? t('adminUnverifyUser') : t('adminVerifyUser')}
+                      </button>
+                      <button className="btn btn-ghost sm" onClick={() => (blocked.includes(u.phone) ? unblockUser(u.phone) : blockUser(u.phone))}>
+                        {blocked.includes(u.phone) ? t('adminUnblock') : t('adminBlock')}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="admin-row-actions">
-                {u.phone && (
-                  <button className="btn btn-ghost sm" onClick={() => (blocked.includes(u.phone) ? unblockUser(u.phone) : blockUser(u.phone))}>
-                    {blocked.includes(u.phone) ? t('adminUnblock') : t('adminBlock')}
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

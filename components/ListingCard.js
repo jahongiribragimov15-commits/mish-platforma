@@ -86,6 +86,7 @@ export default function ListingCard({ listing, onOpenReviews }) {
   const [revealed, setRevealed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [shared, setShared] = useState(false)
+  const [mapOpen, setMapOpen] = useState(false)
 
   const pn = normalizePhone(listing.phone)
   const phoneDisplay = pn.ok ? pn.value : (listing.phone || '')
@@ -93,6 +94,14 @@ export default function ListingCard({ listing, onOpenReviews }) {
 
   const titleText = localize(listingTitle(listing, t), lang)
   const shareUrl = `${SITE_URL}/${listing.type}/${listing.id}`
+
+  // Муддат: яна неча кун фаол.
+  const daysLeft = Math.max(0, Math.ceil(((listing.expiresAt || 0) - Date.now()) / 86400000))
+
+  // Харитада кўриш учун манзил сўрови (туман, вилоят).
+  const mapQuery = [listing.district, listing.region, 'Uzbekistan'].filter(Boolean).join(', ')
+  const mapYandex = `https://yandex.com/maps/?text=${encodeURIComponent(mapQuery)}`
+  const mapGoogle = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
 
   const telegramUrl = listing.telegram
     ? `https://t.me/${String(listing.telegram).replace(/^@/, '')}`
@@ -207,6 +216,9 @@ export default function ListingCard({ listing, onOpenReviews }) {
 
         {listing.urgent && <span className="badge badge-urgent">🔥 {t('badgeUrgent')}</span>}
         <span className="badge badge-views">👁 {stats.views}</span>
+        <span className={'card-days' + (daysLeft <= 0 ? ' expired' : daysLeft <= 5 ? ' soon' : '')}>
+          {daysLeft > 0 ? `📅 ${t('daysActive', { n: daysLeft })}` : `⌛ ${t('expired')}`}
+        </span>
       </div>
 
       <div className="card-body">
@@ -277,6 +289,26 @@ export default function ListingCard({ listing, onOpenReviews }) {
             </div>
           </div>
         )}
+
+        <div className="card-map-row">
+          <button
+            className={'btn-map' + (mapOpen ? ' on' : '')}
+            onClick={() => setMapOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={mapOpen}
+          >
+            🗺 {t('viewOnMap')}
+          </button>
+          {mapOpen && (
+            <>
+              <div className="menu-backdrop" onClick={() => setMapOpen(false)} />
+              <div className="map-menu" role="menu">
+                <a href={mapYandex} target="_blank" rel="noreferrer" role="menuitem">🟡 Yandex Maps</a>
+                <a href={mapGoogle} target="_blank" rel="noreferrer" role="menuitem">🔵 Google Maps</a>
+              </div>
+            </>
+          )}
+        </div>
 
         <div className="card-foot-row">
           <button className="btn-link reviews-link" onClick={() => onOpenReviews(listing)}>

@@ -4,7 +4,7 @@ import { localize } from '@/lib/translit'
 import { StarsDisplay } from './Stars'
 
 export default function MyListingsModal({ open, onClose }) {
-  const { t, lang, userListings, getStats, getRating, deleteListing, account } = useStore()
+  const { t, lang, userListings, getStats, getRating, deleteListing, renewListing, account } = useStore()
   if (!open) return null
 
   // Фақат жорий фойдаланувчининг ўз эълонлари (auth id ёки телефон бўйича).
@@ -31,6 +31,8 @@ export default function MyListingsModal({ open, onClose }) {
               {mine.map((l) => {
                 const s = getStats(l.id)
                 const r = getRating(l.id)
+                const daysLeft = Math.max(0, Math.ceil(((l.expiresAt || 0) - Date.now()) / 86400000))
+                const expired = daysLeft <= 0
                 return (
                   <div className="mylist-item" key={l.id}>
                     <div className="mylist-main">
@@ -50,9 +52,17 @@ export default function MyListingsModal({ open, onClose }) {
                         <span className="mylist-rating">
                           {r.count > 0 ? <><StarsDisplay value={r.avg} size={13} /> {r.avg}</> : <em>{t('badgeNew')}</em>}
                         </span>
+                        <span className={'mylist-days' + (expired ? ' expired' : daysLeft <= 5 ? ' soon' : '')}>
+                          {expired ? `⌛ ${t('expired')}` : `📅 ${t('daysActive', { n: daysLeft })}`}
+                        </span>
                       </div>
                     </div>
-                    <button className="btn-delete" onClick={() => deleteListing(l.id)} title={t('delete')}>🗑️</button>
+                    <div className="mylist-actions">
+                      <button className={'btn-renew' + (expired ? ' urgent' : '')} onClick={() => renewListing(l.id)} title={t('renew')}>
+                        ♻️ {t('renew')}
+                      </button>
+                      <button className="btn-delete" onClick={() => deleteListing(l.id)} title={t('delete')}>🗑️</button>
+                    </div>
                   </div>
                 )
               })}

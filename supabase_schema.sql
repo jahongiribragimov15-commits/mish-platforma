@@ -1,7 +1,9 @@
 -- ============================================================
---  MIŞ — Supabase ma'lumotlar bazasi sxemasi
+--  MIŞ — Supabase ma'lumotlar bazasi sxemasi (v3)
 --  Supabase → SQL Editor ga shu faylni to'liq nusxalab, "Run" bosing.
---  1 soniyada barcha jadvallar, indekslar va xavfsizlik qoidalari yaratiladi.
+--  Bir marta ishga tushirish yetarli: barcha jadval, ustun, indeks
+--  va xavfsizlik qoidalari xavfsiz (idempotent) yaratiladi.
+--  Qamrov: phone_verifications, expires_at, is_verified (+ verifiedUsers).
 -- ============================================================
 
 -- ---------- 1) FOYDALANUVCHILAR PROFILI (profiles) ----------
@@ -9,13 +11,19 @@ create table if not exists public.profiles (
   id          uuid primary key default gen_random_uuid(),
   auth_id     uuid,                              -- Supabase Auth foydalanuvchi id
   name        text,
-  phone       text,
+  phone       text,                              -- +998XXXXXXXXX (yagona)
   telegram    text,
   photo_url   text,
   provider    text default 'local',              -- google | telegram | phone | local
   blocked     boolean not null default false,
+  is_verified boolean not null default false,    -- admin "Tasdiqlangan profil ✓"
   created_at  timestamptz not null default now()
 );
+-- v3: mavjud bazaga yangi ustunlarni xavfsiz qo'shish.
+alter table public.profiles add column if not exists is_verified boolean not null default false;
+-- Telefon bo'yicha upsert (merge-duplicates) ishlashi uchun yagona indeks.
+-- (Postgres'da NULL qiymatlar takrorlanishi mumkin — google/telegram uchun muammo yo'q.)
+create unique index if not exists profiles_phone_key on public.profiles (phone);
 
 -- ---------- 2) E'LONLAR (listings) ----------
 create table if not exists public.listings (
@@ -41,18 +49,22 @@ create table if not exists public.listings (
   description    text,
   images         text[] default '{}',
   owner_auth_id  uuid,                           -- e'lon egasining auth id si
-  created_at     timestamptz not null default now()
+  created_at     timestamptz not null default now(),
+  expires_at     timestamptz default (now() + interval '30 days')  -- 30 kunlik amal muddati
 );
--- Mavjud bazaga yangi ustunlarni xavfsiz qo'shish (v2).
-alter table public.listings add column if not exists area  integer default 0;
-alter table public.listings add column if not exists floor text;
+-- v3: mavjud bazaga yangi ustunlarni xavfsiz qo'shish.
+alter table public.listings add column if not exists area       integer default 0;
+alter table public.listings add column if not exists floor      text;
+alter table public.listings add column if not exists expires_at timestamptz default (now() + interval '30 days');
+-- Mavjud e'lonlarga expiry to'ldirib qo'yamiz (yo'q bo'lsa).
+update public.listings set expires_at = created_at + interval '30 days' where expires_at is null;
 create index if not exists listings_type_idx       on public.listings (type);
 create index if not exists listings_hidden_idx     on public.listings (hidden);
 create index if not exists listings_region_idx     on public.listings (region);
 create index if not exists listings_created_at_idx on public.listings (created_at desc);
+create index if not exists listings_expires_at_idx on public.listings (expires_at);
 
 -- ---------- 3) UY RASMLARI (house_images) ----------
---  (listings.images massiv bilan ishlash yetarli, lekin alohida saqlash ham mumkin)
 create table if not exists public.house_images (
   id          uuid primary key default gen_random_uuid(),
   listing_id  text references public.listings(id) on delete cascade,
@@ -92,7 +104,6 @@ create table if not exists public.stats (
 );
 
 -- ---------- 7) TEZKOR TELEGRAM KIRISH SESSIYALARI (login_sessions) ----------
---  Bot orqali "1 soniyada" kirish uchun vaqtinchalik kod saqlaydi.
 create table if not exists public.login_sessions (
   code         text primary key,                 -- login_КЕЙИНГИ махсус код
   telegram_id  bigint,
@@ -104,34 +115,43 @@ create table if not exists public.login_sessions (
 );
 create index if not exists login_sessions_status_idx on public.login_sessions (status);
 
--- ---------- 8) TELEFON OTP (phone_otp) ----------
+-- ---------- 8) TELEFON TASDIQLASH KODLARI (phone_verifications) ----------
 --  Telefon raqamga yuborilgan 5 xonali kodni saqlaydi.
 --  Telegram Gateway ishlatilsa request_id saqlanadi (kodni Gateway o'zi tekshiradi),
 --  zaxira Eskiz SMS ishlatilsa code saqlanadi.
-create table if not exists public.phone_otp (
-  phone       text primary key,                  -- +998XXXXXXXXX
+create table if not exists public.phone_verifications (
+  phone       text primary key,                  -- +998XXXXXXXXX (normalizatsiya qilingan)
   request_id  text,                              -- Telegram Gateway request_id
   code        text,                              -- zaxira SMS kodi
   created_at  timestamptz not null default now()
 );
+-- Eski nom (phone_otp) bo'lsa — ma'lumotlarni ko'chirib, moslikni saqlaymiz.
+do $$
+begin
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'phone_otp') then
+    insert into public.phone_verifications (phone, request_id, code, created_at)
+      select phone, request_id, code, created_at from public.phone_otp
+      on conflict (phone) do nothing;
+  end if;
+end $$;
 
 -- ============================================================
 --  XAVFSIZLIK (Row Level Security)
 -- ============================================================
-alter table public.profiles       enable row level security;
-alter table public.listings       enable row level security;
-alter table public.house_images   enable row level security;
-alter table public.reviews        enable row level security;
-alter table public.reports        enable row level security;
-alter table public.stats          enable row level security;
-alter table public.login_sessions enable row level security;
+alter table public.profiles            enable row level security;
+alter table public.listings            enable row level security;
+alter table public.house_images        enable row level security;
+alter table public.reviews             enable row level security;
+alter table public.reports             enable row level security;
+alter table public.stats               enable row level security;
+alter table public.login_sessions      enable row level security;
+alter table public.phone_verifications enable row level security;
 
 -- --- E'lonlar: hamma ko'ra oladi, lekin faqat tizimga kirganlar qo'shadi ---
 drop policy if exists "listings_read_all"   on public.listings;
 drop policy if exists "listings_insert_auth" on public.listings;
 drop policy if exists "listings_update_own" on public.listings;
 drop policy if exists "listings_delete_own" on public.listings;
-
 create policy "listings_read_all"    on public.listings for select using (true);
 create policy "listings_insert_auth" on public.listings for insert to authenticated with check (true);
 create policy "listings_update_own"  on public.listings for update to authenticated using (true);
@@ -177,20 +197,22 @@ create policy "login_sessions_insert_all" on public.login_sessions for insert wi
 create policy "login_sessions_update_all" on public.login_sessions for update using (true) with check (true);
 create policy "login_sessions_delete_all" on public.login_sessions for delete using (true);
 
--- --- Telefon OTP (server anon kaliti bilan ishlaydi) ---
-alter table public.phone_otp enable row level security;
-drop policy if exists "phone_otp_read_all"   on public.phone_otp;
-drop policy if exists "phone_otp_insert_all" on public.phone_otp;
-drop policy if exists "phone_otp_update_all" on public.phone_otp;
-drop policy if exists "phone_otp_delete_all" on public.phone_otp;
-create policy "phone_otp_read_all"   on public.phone_otp for select using (true);
-create policy "phone_otp_insert_all" on public.phone_otp for insert with check (true);
-create policy "phone_otp_update_all" on public.phone_otp for update using (true) with check (true);
-create policy "phone_otp_delete_all" on public.phone_otp for delete using (true);
+-- --- Telefon tasdiqlash kodlari (server anon kaliti bilan ishlaydi) ---
+drop policy if exists "phone_verifications_read_all"   on public.phone_verifications;
+drop policy if exists "phone_verifications_insert_all" on public.phone_verifications;
+drop policy if exists "phone_verifications_update_all" on public.phone_verifications;
+drop policy if exists "phone_verifications_delete_all" on public.phone_verifications;
+create policy "phone_verifications_read_all"   on public.phone_verifications for select using (true);
+create policy "phone_verifications_insert_all" on public.phone_verifications for insert with check (true);
+create policy "phone_verifications_update_all" on public.phone_verifications for update using (true) with check (true);
+create policy "phone_verifications_delete_all" on public.phone_verifications for delete using (true);
 
 -- ============================================================
 --  Tayyor. Endi .env.local ichiga quyidagilarni to'ldiring:
 --    NEXT_PUBLIC_SUPABASE_URL=...
 --    NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 --    SUPABASE_SERVICE_ROLE_KEY=...
+--    TELEGRAM_GATEWAY_TOKEN=...   (Telegram Gateway uchun)
+--              yoki
+--    ESKIZ_EMAIL / ESKIZ_PASSWORD (zaxira SMS uchun)
 -- ============================================================

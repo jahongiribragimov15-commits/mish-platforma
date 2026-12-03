@@ -1,7 +1,9 @@
 // MIŞ PWA Service Worker
-const CACHE = 'mish-cache-v1'
+const CACHE = 'mish-cache-v2'
+const OFFLINE_URL = '/offline'
 const PRECACHE = [
   '/',
+  '/offline',
   '/manifest.json',
   '/logo.svg',
   '/icons/icon-192.png',
@@ -29,9 +31,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
 
-  // Саҳифани очиш (navigation) — тармоқ, интернет йўқ бўлса кэшдан
+  // Саҳифани очиш (navigation) — тармоқ, интернет йўқ бўлса офлайн саҳифа
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(() => caches.match('/')))
+    event.respondWith(
+      fetch(req).catch(() =>
+        caches.match(OFFLINE_URL).then((r) => r || caches.match('/'))
+      )
+    )
     return
   }
 

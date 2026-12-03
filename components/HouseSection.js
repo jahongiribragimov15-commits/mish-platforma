@@ -11,7 +11,7 @@ const SORTS = [
 ]
 
 export default function HouseSection({ onAdd, onOpenReviews }) {
-  const { t, listings, getRating, favorites } = useStore()
+  const { t, listings, getRating, favorites, myRegion, setMyRegion } = useStore()
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
   const [district, setDistrict] = useState('')
@@ -21,6 +21,9 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
   const [priceMax, setPriceMax] = useState('')
   const [sort, setSort] = useState('new')
   const [favOnly, setFavOnly] = useState(false)
+  const [nearMe, setNearMe] = useState(false)
+
+  const activeRegion = myRegion || region
 
   const items = useMemo(() => {
     const ql = q.trim().toLowerCase()
@@ -29,6 +32,7 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
       .filter((l) => (rentType ? l.rentType === rentType : true))
       .filter((l) => (region ? l.region === region : true))
       .filter((l) => (district ? l.district === district : true))
+      .filter((l) => (nearMe && activeRegion ? l.region === activeRegion : true))
       .filter((l) => (urgentOnly ? l.urgent : true))
       .filter((l) => (favOnly ? (favorites || []).includes(l.id) : true))
       .filter((l) => (priceMin ? Number(l.price) >= Number(priceMin) : true))
@@ -51,7 +55,7 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
         if (rb !== ra) return rb - ra
         return (b.createdAt || 0) - (a.createdAt || 0)
       })
-  }, [listings, q, region, district, rentType, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating])
+  }, [listings, q, region, district, rentType, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating, nearMe, activeRegion])
 
   const chips = [
     { key: '', label: t('filterAll') },
@@ -83,7 +87,7 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
               onChange={(e) => setQ(e.target.value)}
             />
           </label>
-          <RegionSelect region={region} district={district} onChange={(r, d) => { setRegion(r); setDistrict(d) }} />
+          <RegionSelect region={region} district={district} onChange={(r, d) => { setRegion(r); setDistrict(d); if (r) setMyRegion(r) }} />
         </div>
         <div className="filter-row price-row">
           <label className="field">
@@ -110,6 +114,14 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
           </div>
         </div>
         <div className="filter-row chips-row">
+          <button
+            className={'chip chip-near' + (nearMe ? ' on' : '')}
+            onClick={() => setNearMe((v) => !v)}
+            title={!activeRegion ? t('nearMeHint') : ''}
+          >
+            📍 {t('nearMe')}
+          </button>
+          {nearMe && !activeRegion && <span className="near-hint">{t('nearMeHint')}</span>}
           {chips.map((c) => (
             <button
               key={c.key || 'all'}

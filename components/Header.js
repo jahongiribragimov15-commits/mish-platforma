@@ -1,10 +1,11 @@
 'use client'
 import { useState } from 'react'
+import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
 
 export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
-  const { t, lang, setLang, tab, setTab, account, logout } = useStore()
+  const { t, lang, setLang, tab, setTab, account, logout, notify, setNotify } = useStore()
   const [menuOpen, setMenuOpen] = useState(false)
   const [langMenu, setLangMenu] = useState(false)
 
@@ -90,6 +91,10 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
                         {account.phone && <span>{account.phone}</span>}
                       </div>
                       <button onClick={() => { setMenuOpen(false); onOpenMyListings() }}>{t('myListings')}</button>
+                      <button className={'account-toggle' + (notify ? ' on' : '')} onClick={() => setNotify(!notify)}>
+                        {notify ? t('notifyOnShort') : t('notifyOn')}
+                      </button>
+                      <Link className="account-link" href="/admin" onClick={() => setMenuOpen(false)}>🛡️ {t('adminTitle')}</Link>
                       <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
                     </div>
                   </>

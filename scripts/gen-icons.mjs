@@ -7,37 +7,37 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const outDir = join(__dirname, '..', 'public', 'icons')
 await mkdir(outDir, { recursive: true })
 
-const monogram = `<g stroke="#ffffff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" fill="none">
-  <path d="M146 348 V164 L256 300 L366 164 V348"/>
-  <path d="M256 176 V352"/>
+// Расмий MIŞ белгиси: тилларанг уйча + тўқ кўк "M".
+const GOLD = '#B8924A'
+const NAVY = '#0F1E3D'
+
+const mark = `<g transform="translate(256 262) scale(SCALE) translate(-256 -262)">
+  <path d="M256 70 L452 236 L452 424 Q452 448 428 448 L84 448 Q60 448 60 424 L60 236 Z" fill="${GOLD}"/>
+  <path d="M170 388 V262 L256 348 L342 262 V388" fill="none" stroke="${NAVY}" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
 </g>`
 
-const grad = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-  <stop offset="0" stop-color="#10b981"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>`
-
-function badgeSvg(whiteBg) {
+// Бурчаги юмалоқ, тўқ кўк фондаги белги (оддий иконка).
+function badgeSvg(scale, radius) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  ${whiteBg ? '<rect width="512" height="512" fill="#ffffff"/>' : ''}
-  ${grad}
-  <rect x="36" y="36" width="440" height="440" rx="126" fill="url(#g)"/>
-  ${monogram}
+  <rect x="0" y="0" width="512" height="512" rx="${radius}" fill="${NAVY}"/>
+  ${mark.replace('SCALE', scale)}
 </svg>`
 }
 
-function maskableSvg() {
+// Тўлиқ квадрат фон — maskable/Apple учун (химоя зонасига риоя).
+function fullSvg(scale) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  ${grad}
-  <rect width="512" height="512" fill="url(#g)"/>
-  <g transform="translate(256 256) scale(0.6) translate(-256 -256)">${monogram}</g>
+  <rect x="0" y="0" width="512" height="512" fill="${NAVY}"/>
+  ${mark.replace('SCALE', scale)}
 </svg>`
 }
 
 const jobs = [
-  ['icon-192.png', 192, badgeSvg(false)],
-  ['icon-512.png', 512, badgeSvg(false)],
-  ['apple-touch-icon.png', 180, badgeSvg(true)],
-  ['maskable-192.png', 192, maskableSvg()],
-  ['maskable-512.png', 512, maskableSvg()],
+  ['icon-192.png', 192, badgeSvg(0.78, 116)],
+  ['icon-512.png', 512, badgeSvg(0.78, 116)],
+  ['apple-touch-icon.png', 180, fullSvg(0.82)],
+  ['maskable-192.png', 192, fullSvg(0.7)],
+  ['maskable-512.png', 512, fullSvg(0.7)],
 ]
 
 for (const [name, size, svg] of jobs) {

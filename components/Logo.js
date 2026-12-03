@@ -1,4 +1,5 @@
-export default function Logo({ size = 44, className = '' }) {
+// Расмий MIŞ логотипи: тилларанг (#B8924A) уйча ичида тўқ кўк (#0F1E3D) "M" ҳарфи.
+export default function Logo({ size = 44, className = '', withBg = false }) {
   return (
     <svg
       viewBox="0 0 512 512"
@@ -8,25 +9,21 @@ export default function Logo({ size = 44, className = '' }) {
       role="img"
       aria-label="MIŞ"
     >
-      <defs>
-        <linearGradient id="mishGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#10b981" />
-          <stop offset="1" stopColor="#2563eb" />
-        </linearGradient>
-      </defs>
-      <rect x="36" y="36" width="440" height="440" rx="126" fill="url(#mishGrad)" />
-      <g
-        stroke="#ffffff"
-        strokeWidth="40"
+      {withBg && <rect width="512" height="512" fill="#0F1E3D" />}
+      {/* Тилларанг уйча */}
+      <path
+        d="M256 70 L452 236 L452 424 Q452 448 428 448 L84 448 Q60 448 60 424 L60 236 Z"
+        fill="#B8924A"
+      />
+      {/* Тўқ кўк "M" ҳарфи */}
+      <path
+        d="M170 388 V262 L256 348 L342 262 V388"
+        fill="none"
+        stroke="#0F1E3D"
+        strokeWidth="42"
         strokeLinecap="round"
         strokeLinejoin="round"
-        fill="none"
-      >
-        {/* "M" ҳарфи */}
-        <path d="M146 348 V164 L256 300 L366 164 V348" />
-        {/* "I" ҳарфи — M нинг марказий ўқи билан уйғун */}
-        <path d="M256 176 V352" />
-      </g>
+      />
     </svg>
   )
 }

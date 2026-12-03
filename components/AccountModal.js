@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import { isValidPhone, normalizePhone } from '@/lib/validation'
+import Logo from './Logo'
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
@@ -122,7 +123,15 @@ export default function AccountModal({ open, onClose }) {
       })
       const j = await res.json().catch(() => ({}))
       if (!j.ok) { setMsg(t('codeInvalid')); return }
-      finish({ provider: 'phone', name: '', phone: otpPhone || normalizePhone(phone).value, telegram: '', photo: '' })
+      const p = j.profile || {}
+      finish({
+        provider: 'phone',
+        authId: p.authId || '',
+        name: p.name || '',
+        phone: p.phone || otpPhone || normalizePhone(phone).value,
+        telegram: '',
+        photo: p.photo_url || '',
+      })
     } catch {
       setMsg(t('codeInvalid'))
     } finally {
@@ -161,6 +170,13 @@ export default function AccountModal({ open, onClose }) {
           <button className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <div className="modal-body">
+          <div className="auth-logo">
+            <Logo size={54} className="auth-logo-mark" />
+            <div className="auth-logo-text">
+              <span className="auth-logo-name">MIŞ</span>
+              <span className="auth-logo-sub">{t('brandTagline')}</span>
+            </div>
+          </div>
           <p className="modal-sub">{t('loginSubtitle')}</p>
 
           {step === 'choose' && (
