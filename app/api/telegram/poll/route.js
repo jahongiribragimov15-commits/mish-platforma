@@ -14,7 +14,7 @@ export async function GET(req) {
 
   if (!row) return Response.json({ ok: true, status: 'none' })
 
-  if (row.status === 'confirmed') {
+  if (row.status === 'verified' || row.status === 'confirmed') {
     // Бир марталик сессия — ўқилгач ўчирамиз.
     supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' }).catch(() => {})
     return Response.json({

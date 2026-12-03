@@ -21,6 +21,7 @@ export async function POST(req) {
   }
 
   // 1) Расмий Telegram Gateway орқали (кодни Gateway ўзи яратади, 5 хонали).
+  let gatewayError = ''
   if (process.env.TELEGRAM_GATEWAY_TOKEN) {
     const r = await gatewaySend(phone)
     const requestId = r?.result?.request_id
@@ -28,6 +29,7 @@ export async function POST(req) {
       await save({ phone, request_id: requestId, code: null })
       return Response.json({ ok: true, via: 'telegram_gateway' })
     }
+    gatewayError = String(r?.error || r?.description || 'gateway_failed')
   }
 
   // 2) Захира: Eskiz SMS (кодни ўзимиз яратамиз ва текширамиз).
@@ -38,5 +40,11 @@ export async function POST(req) {
     return Response.json({ ok: true, via: 'eskiz' })
   }
 
-  return Response.json({ ok: false, error: 'send_failed' }, { status: 502 })
+  // Ҳеч қайси канал ишламади. Gateway баланси етмаган бўлса — аниқ хато коди
+  // қайтарамиз, фронт эса «кодни Telegram ботимиз орқали бепул олинг» деб йўналтиради.
+  const balanceIssue = /balance|fund|credit|insufficient|not_enough/i.test(gatewayError)
+  return Response.json(
+    { ok: false, error: balanceIssue ? 'gateway_no_balance' : 'send_failed' },
+    { status: 502 }
+  )
 }

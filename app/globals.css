@@ -548,6 +548,13 @@ a { color: inherit; text-decoration: none; }
 .chip-near.on { background: #0F1E3D; border-color: #0F1E3D; color: #fff; }
 .near-hint { color: #b45309; font-size: 12.5px; font-weight: 700; }
 
+.free-cta {
+  margin: 10px 0 0; padding: 14px; border-radius: 14px;
+  background: #fff7ed; border: 1.5px solid #fdba74; text-align: center;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.free-cta-text { margin: 0; font-weight: 800; color: #b45309; font-size: 14px; line-height: 1.4; }
+
 .mylist-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: 0 0 auto; }
 .mylist-days { color: #0F1E3D; font-weight: 800; }
 .mylist-days.soon { color: #b45309; }

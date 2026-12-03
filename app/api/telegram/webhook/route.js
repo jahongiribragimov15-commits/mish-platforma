@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import { supaFetch, supaConfig, tg, getUserPhoto, webhookSecret } from '@/lib/telegramServer'
+import { supaFetch, supaConfig, tg, getUserPhoto, webhookSecret, siteOrigin } from '@/lib/telegramServer'
 
 function safeEqual(a, b) {
   const A = Buffer.from(String(a || ''))
@@ -82,12 +82,12 @@ export async function POST(req) {
     }
   } catch {}
 
-  // Сессияни «confirmed» қилиб, фойдаланувчи маълумотларини ёзамиз.
+  // Сессияни «verified» қилиб, фойдаланувчи маълумотларини ёзамиз.
   await supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}`, {
     method: 'PATCH',
     headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({
-      status: 'confirmed',
+      status: 'verified',
       telegram_id: from.id || null,
       name,
       username,
@@ -95,9 +95,20 @@ export async function POST(req) {
     }),
   })
 
+  // Фойдаланувчини сайтга қайтариш ҳаволаси (браузерда ?tg_session=... орқали ўқилади).
+  const origin = siteOrigin(req)
+  const backUrl = origin ? `${origin}/?tg_session=${encodeURIComponent(code)}` : ''
+
   await tg('sendMessage', {
     chat_id: chatId,
-    text: 'Муваффақиятли кирдингиз! Сайтга қайтинг ✅',
+    text: '✅ Муваффақиятли тасдиқланди! Энди браузерга (Safari / Chrome) қайтинг — саҳифа автоматик очилади.',
+    ...(backUrl
+      ? {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🌐 MIŞ сайтига қайтиш', url: backUrl }]],
+          },
+        }
+      : {}),
   })
 
   return Response.json({ ok: true })

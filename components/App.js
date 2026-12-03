@@ -4,6 +4,7 @@ import { useStore } from '@/lib/store'
 import { supabase, isSupabaseEnabled } from '@/lib/supabase'
 import { normalizePhone } from '@/lib/validation'
 import { PWAProvider, usePWA } from './PWA'
+import ErrorBoundary from './ErrorBoundary'
 import Header from './Header'
 import WorkSection from './WorkSection'
 import HouseSection from './HouseSection'
@@ -66,6 +67,76 @@ function Shell() {
     return () => sub?.subscription?.unsubscribe()
   }, [login])
 
+  // Telegram бот орқали кириш: ?tg_session=... ёки localStorage'даги session_id ни текшириб,
+  // тасдиқланган бўлса автоматик тизимга киритамиз. Ҳеч қачон crash/оппоқ экран бўлмайди.
+  useEffect(() => {
+    let sid = ''
+    try {
+      const params = new URLSearchParams(window.location.search)
+      sid = params.get('tg_session') || ''
+      if (!sid) sid = localStorage.getItem('mish_tg_session') || ''
+    } catch {}
+    if (!sid) return
+
+    let alive = true
+    let timer = null
+    const stop = () => { if (timer) { clearInterval(timer); timer = null } }
+
+    const clearSession = () => {
+      try { localStorage.removeItem('mish_tg_session') } catch {}
+      try {
+        const url = new URL(window.location.href)
+        if (url.searchParams.has('tg_session')) {
+          url.searchParams.delete('tg_session')
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+        }
+      } catch {}
+    }
+
+    const check = async () => {
+      if (!alive) return
+      try {
+        const res = await fetch(`/api/telegram/poll?code=${encodeURIComponent(sid)}`, { cache: 'no-store' })
+        const j = await res.json().catch(() => null)
+        if (!alive || !j || !j.ok) return
+        if (j.status === 'confirmed') {
+          alive = false
+          stop()
+          clearSession()
+          try {
+            login({
+              provider: 'telegram',
+              name: j.user?.name || j.user?.username || 'Telegram',
+              telegram: j.user?.username || '',
+              photo: j.user?.photo || '',
+              phone: '',
+            })
+          } catch {}
+        } else if (j.status === 'none') {
+          // Сессия топилмади (муддати ўтган) — тозалаб тўхтаймиз.
+          alive = false
+          stop()
+          clearSession()
+        }
+      } catch {}
+    }
+
+    check()
+    timer = setInterval(check, 1500)
+    // Фойдаланувчи Telegram'дан браузерга қайтган заҳоти дарҳол текширамиз.
+    const onWake = () => { try { if (document.visibilityState === 'visible') check() } catch {} }
+    document.addEventListener('visibilitychange', onWake)
+    window.addEventListener('focus', onWake)
+    window.addEventListener('pageshow', onWake)
+    return () => {
+      alive = false
+      stop()
+      document.removeEventListener('visibilitychange', onWake)
+      window.removeEventListener('focus', onWake)
+      window.removeEventListener('pageshow', onWake)
+    }
+  }, [login])
+
   const openAdd = (type) => {
     if (!account) {
       setAccountModal(true)
@@ -119,7 +190,9 @@ function Shell() {
 export default function App() {
   return (
     <PWAProvider>
-      <Shell />
+      <ErrorBoundary>
+        <Shell />
+      </ErrorBoundary>
     </PWAProvider>
   )
 }
