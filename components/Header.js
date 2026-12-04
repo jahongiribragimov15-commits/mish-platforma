@@ -3,10 +3,12 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
-import { SECTION_TABS } from '@/lib/categories'
 
-export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
-  const { t, lang, setLang, tab, setTab, account, logout, notify, setNotify, isOwner } = useStore()
+export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyListings, onInstall }) {
+  const { t, lang, setLang, account, profile, logout, notify, setNotify, isOwner, inbox, openChat } = useStore()
+  const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account?.name || account?.phone || ''
+  const photo = profile?.photo || account?.photo || ''
+  const phone = profile?.phone || account?.phone || ''
   const [menuOpen, setMenuOpen] = useState(false)
   const [langMenu, setLangMenu] = useState(false)
 
@@ -18,13 +20,13 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
   return (
     <header className="app-header">
       <div className="header-top">
-        <div className="brand">
+        <button type="button" className="brand" onClick={onHome} aria-label="MIŞ">
           <Logo size={46} className="brand-logo" />
           <div className="brand-text">
             <span className="brand-name">MIŞ</span>
             <span className="brand-tagline">{t('brandTagline')}</span>
           </div>
-        </div>
+        </button>
 
         <div className="header-controls">
           <div className="lang-wrap">
@@ -78,19 +80,24 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
             {account ? (
               <>
                 <button className="btn-account" onClick={() => setMenuOpen((v) => !v)}>
-                  {account.photo
-                    ? <img className="avatar avatar-img" src={account.photo} alt="" referrerPolicy="no-referrer" />
-                    : <span className="avatar">{(account.name || account.phone || 'M').charAt(0).toUpperCase()}</span>}
-                  <span className="account-name">{account.name || account.phone}</span>
+                  {photo
+                    ? <img className="avatar avatar-img" src={photo} alt="" referrerPolicy="no-referrer" />
+                    : <span className="avatar">{(fullName || 'M').charAt(0).toUpperCase()}</span>}
+                  <span className="account-name">{fullName}</span>
+                  {inbox.unread > 0 && <b className="count-badge avatar-badge">{inbox.unread}</b>}
                 </button>
                 {menuOpen && (
                   <>
                     <div className="menu-backdrop" onClick={() => setMenuOpen(false)} />
                     <div className="account-menu">
                       <div className="account-menu-head">
-                        <strong>{account.name || account.phone}</strong>
-                        {account.phone && <span>{account.phone}</span>}
+                        <strong>{fullName}</strong>
+                        {phone && <span>{phone}</span>}
                       </div>
+                      <button onClick={() => { setMenuOpen(false); onOpenProfile() }}>👤 {t('profileMenu')}</button>
+                      <button onClick={() => { setMenuOpen(false); openChat({}) }}>
+                        💬 {t('myMessages')} {inbox.unread > 0 && <b className="count-badge">{inbox.unread}</b>}
+                      </button>
                       <button onClick={() => { setMenuOpen(false); onOpenMyListings() }}>{t('myListings')}</button>
                       <button className={'account-toggle' + (notify ? ' on' : '')} onClick={() => setNotify(!notify)}>
                         {notify ? t('notifyOnShort') : t('notifyOn')}
@@ -115,20 +122,6 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
         </div>
       </div>
 
-      <nav className="tabs">
-        {SECTION_TABS.map((s) => (
-          <button
-            key={s.key}
-            className={'tab' + (tab === s.key ? ' active' : '')}
-            onClick={() => {
-              setTab(s.key)
-              setTimeout(() => document.getElementById('mish-section')?.scrollIntoView({ behavior: 'smooth' }), 60)
-            }}
-          >
-            <span>{s.icon}</span> {t(s.label)}
-          </button>
-        ))}
-      </nav>
     </header>
   )
 }

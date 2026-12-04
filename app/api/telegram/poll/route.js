@@ -1,4 +1,5 @@
 import { supaFetch, supaConfig } from '@/lib/telegramServer'
+import { uidFor, issueSession, safeImage } from '@/lib/server/session'
 
 // Сайт ҳар 2 сонияда шу манзилдан кириш тасдиқланганини текшириб туради.
 export async function GET(req) {
@@ -17,13 +18,16 @@ export async function GET(req) {
   if (row.status === 'verified' || row.status === 'confirmed') {
     // Бир марталик сессия — ўқилгач ўчирамиз.
     supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' }).catch(() => {})
+    const uid = row.telegram_id ? uidFor('tg', row.telegram_id) : ''
     return Response.json({
       ok: true,
       status: 'confirmed',
+      uid,
+      session: uid ? issueSession({ uid, tgId: row.telegram_id, provider: 'telegram' }) : '',
       user: {
         name: row.name || '',
         username: row.username || '',
-        photo: row.photo_url || '',
+        photo: safeImage(row.photo_url),
       },
     })
   }

@@ -6,29 +6,8 @@ import { localize } from '@/lib/translit'
 import { beautifyDescription } from '@/lib/ai'
 import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import MapPicker from './MapPicker'
+import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
-
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const img = new Image()
-      img.onload = () => {
-        const maxW = 1000
-        const scale = Math.min(1, maxW / (img.width || maxW))
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round((img.width || maxW) * scale)
-        canvas.height = Math.round((img.height || maxW) * scale)
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-        try { resolve(canvas.toDataURL('image/jpeg', 0.75)) } catch (e) { resolve(reader.result) }
-      }
-      img.onerror = reject
-      img.src = reader.result
-    }
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-}
 
 const TYPES = [
   { key: 'work', label: 'typeWork', hint: 'typeWorkHint' },
@@ -41,8 +20,12 @@ const TYPES = [
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
-export default function AddListingModal({ open, initialType = 'work', onClose }) {
-  const { t, lang, account, addListing, professions } = useStore()
+const SAVE_ERRORS = { not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
+
+export default function AddListingModal({ open, initialType = '', initialRent = '', onClose }) {
+  const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()
+  const [urgentDays, setUrgentDays] = useState(3)
+  const [errorCode, setErrorCode] = useState('')
   const [type, setType] = useState(initialType)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -74,18 +57,24 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
 
   useEffect(() => {
     if (!open) return
-    setType(TYPES.some((x) => x.key === initialType) ? initialType : 'work')
+    setType(TYPES.some((x) => x.key === initialType) ? initialType : '')
     setItemTitle('')
     setCar(NO_CAR)
     setPoint(null)
-    setName(account?.name || '')
-    setPhone(account?.phone || '')
-    setTelegram(account?.telegram || '')
+    // Профилдаги маълумотлар автоматик тўлдирилади.
+    const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')
+    const accountName = String(account?.name || '').includes('@') ? '' : account?.name || ''
+    const tgName = profile?.telegram || account?.telegram || ''
+    setName(fullName || accountName)
+    setPhone(profile?.phone || account?.phone || '')
+    setTelegram(tgName ? '@' + tgName.replace(/^@/, '') : '')
+    setUrgentDays(3)
+    setErrorCode('')
     setProfession('')
     setProfessionOther('')
-    setRegion('')
-    setDistrict('')
-    setRentType('monthly')
+    setRegion(profile?.region || '')
+    setDistrict(profile?.district || '')
+    setRentType(initialRent || 'monthly')
     setSalaryUnit('daily')
     setRooms('2')
     setArea('')
@@ -98,7 +87,8 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
     setImages([])
     setError('')
     setBusy(false)
-  }, [open, initialType, account])
+    // account/profile ўзгариши (масалан, токен янгиланиши) ёзилаётган формани тозаламаслиги керак.
+  }, [open, initialType]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null
 
@@ -130,6 +120,9 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
+
+    setErrorCode('')
+    if (!type) { setError('errType'); return }
 
     // 1) Мажбурий майдонлар
     if (!name.trim() || !phone.trim()) { setError('errRequired'); return }
@@ -170,9 +163,10 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
     setError('')
     setBusy(true)
     try {
-      const ok = await addListing({
+      const result = await addListing({
         type,
         urgent,
+        urgentDays: urgent ? urgentDays : 0,
         name: name.trim(),
         phone: phoneClean,
         telegram: telegram.trim(),
@@ -199,8 +193,13 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
         desc: desc.trim(),
         images: finalImages,
       })
-      if (!ok) { setError('errSubmit'); return }
-      onClose(true)
+      if (!result.ok) {
+        if (result.error === 'auth') { askRelogin(); return }
+        setError(SAVE_ERRORS[result.error] || 'errSubmit')
+        setErrorCode(SAVE_ERRORS[result.error] ? '' : [result.error, result.code].filter(Boolean).join(' · '))
+        return
+      }
+      onClose(true, type)
     } finally {
       setBusy(false)
     }
@@ -231,7 +230,8 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
             ))}
           </div>
 
-          {account && <p className="autofill-note">✨ {t('autoFillNote')}</p>}
+          {!type && <p className="autofill-note">👆 {t('errType')}</p>}
+          {type && account && <p className="autofill-note">✨ {t('autoFillNote')}</p>}
 
           <div className="form-grid">
             <label className="field">
@@ -437,8 +437,20 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
             <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
             <span>🔥 {t('urgentToggle')}</span>
           </label>
+          {urgent && (
+            <div className="urgent-box">
+              <p>ℹ️ {t('urgentInfo')}</p>
+              <div className="urgent-days">
+                {[1, 2, 3].map((d) => (
+                  <button key={d} type="button" className={'chip' + (urgentDays === d ? ' on' : '')} onClick={() => setUrgentDays(d)}>
+                    {t('nDays', { n: d })}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-          {error && <p className="form-error">{t(error)}</p>}
+          {error && <p className="form-error">{t(error)}{errorCode ? ` (${errorCode})` : ''}</p>}
 
           <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={() => onClose(false)}>{t('cancel')}</button>

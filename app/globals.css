@@ -661,3 +661,46 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 360px) { .brand-text { display: none; } }
 
 .phone-form .field, .map-field { flex: 0 0 auto; }
+
+/* ---------- v6: бош саҳифа, бўлим панели, профил, чат ---------- */
+button.brand { border: 0; background: transparent; padding: 0; text-align: left; }
+.hub-about { margin-top: 28px; text-align: center; background: #fff; border: 1px solid rgba(184, 146, 74, .45); border-radius: 20px; padding: 20px 18px; }
+.hub-about strong { color: #0F1E3D; font-size: 16px; }
+.hub-about p { margin: 8px auto 10px; max-width: 520px; color: #475569; font-size: 14.5px; line-height: 1.6; }
+.hub-about span { color: var(--muted); font-size: 12px; }
+.section-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.section-bar .btn { flex: 1 1 150px; white-space: normal; text-align: center; font-size: 13.5px; padding: 12px 10px; }
+.btn-chat { width: 100%; background: #fffbeb; border: 1.5px solid #B8924A; color: #7a530b; font-size: 14px; }
+.btn-chat:hover { background: #fef3c7; }
+.urgent-box { margin-top: 10px; padding: 12px 14px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; }
+.urgent-box p { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: #991b1b; line-height: 1.5; }
+.urgent-days { display: flex; gap: 8px; }
+.urgent-days .chip { flex: 1; }
+.urgent-days .chip.on { background: #ef4444; border-color: #ef4444; color: #fff; }
+.count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 11.5px; font-weight: 800; }
+.btn-account { position: relative; }
+.avatar-badge { position: absolute; top: -6px; right: -4px; }
+.profile-form { display: flex; flex-direction: column; gap: 12px; }
+.profile-form .field, .profile-form .form-grid { flex: 0 0 auto; }
+.profile-form .form-grid { grid-template-columns: 1fr; }
+.profile-photo { display: flex; align-items: center; gap: 14px; }
+.profile-photo img, .profile-photo > span { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
+.profile-photo > span { display: grid; place-items: center; background: linear-gradient(120deg, var(--green), var(--blue)); color: #fff; font-weight: 800; font-size: 30px; }
+.chat-head { background: #0F1E3D; }
+.chat-head-title { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; }
+.chat-head-title strong, .chat-head-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head-title strong { font-size: 14px; }
+.chat-head-title span { font-size: 11.5px; opacity: .8; }
+.chat-note { margin: 20px 10px; text-align: center; color: var(--muted); font-weight: 600; font-size: 14px; }
+.chat-panel .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg small { display: block; margin-top: 3px; font-size: 10.5px; opacity: .65; text-align: right; }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.typing { color: var(--muted); }
+.ai-body > * { flex-shrink: 0; }
+.thread { display: flex; gap: 10px; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; color: var(--text); }
+.thread-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.thread-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-main em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--blue-d); }
+.thread-main span { font-size: 13px; color: var(--muted); }
+.thread-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 11.5px; color: var(--muted); }

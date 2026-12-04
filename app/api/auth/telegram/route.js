@@ -1,4 +1,6 @@
 import crypto from 'crypto'
+import { uidFor } from '@/lib/server/session'
+import { linkTelegramProfile } from '@/lib/server/profiles'
 
 // Telegram Login Widget дан келган маълумотнинг HMAC-SHA256 имзосини текширади.
 // Расмий алгоритм: secret = SHA256(bot_token), hash = HMAC_SHA256(data_check_string, secret)
@@ -50,31 +52,7 @@ export async function POST(req) {
   const username = fields.username || ''
   const photo = fields.photo_url || ''
 
-  // Тасдиқланган Telegram фойдаланувчисини Supabase базасига ёзамиз.
-  const supaUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '')
-  const supaKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (supaUrl && supaKey) {
-    const headers = { apikey: supaKey, Authorization: 'Bearer ' + supaKey }
-    try {
-      // Такрор ёзилмаслиги учун аввал мавжудлигини текширамиз.
-      let exists = false
-      if (username) {
-        const r = await fetch(
-          `${supaUrl}/rest/v1/profiles?telegram=eq.${encodeURIComponent(username)}&select=id&limit=1`,
-          { headers }
-        )
-        const arr = await r.json().catch(() => [])
-        exists = Array.isArray(arr) && arr.length > 0
-      }
-      if (!exists) {
-        await fetch(`${supaUrl}/rest/v1/profiles`, {
-          method: 'POST',
-          headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ name, telegram: username, photo_url: photo, provider: 'telegram' }),
-        })
-      }
-    } catch {}
-  }
+  await linkTelegramProfile(uidFor('tg', fields.id), { telegramId: Number(fields.id), name, username, photo }).catch(() => {})
 
   return Response.json({
     ok: true,

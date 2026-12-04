@@ -1,0 +1,135 @@
+'use client'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useStore } from '@/lib/store'
+import { api } from '@/lib/api'
+import { useFullScreen } from '@/lib/useFullScreen'
+
+const ERRORS = { not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany' }
+
+const when = (v) => {
+  const d = new Date(v)
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
+}
+
+// Ички чат: суҳбатлар рўйхати ва харидор ↔ сотувчи ёзишмаси.
+export default function ChatModal() {
+  const { t, account, profile, chat, openChat, closeChat, inbox, refreshInbox } = useStore()
+  const panelRef = useRef(null)
+  const bodyRef = useRef(null)
+  const countRef = useRef(0)
+  const [messages, setMessages] = useState(null)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const open = !!chat && !!account
+  const listingId = chat?.listingId || ''
+  const peer = chat?.peer || ''
+  const inThread = !!listingId
+
+  useFullScreen(panelRef, open)
+
+  const load = useCallback(async () => {
+    if (!listingId || !peer) return
+    const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}`, { account })
+    if (r.ok) { setMessages(r.messages); setError('') }
+    else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
+  }, [listingId, peer, account])
+
+  useEffect(() => {
+    if (!open) return
+    setMessages(null)
+    setText('')
+    setError(inThread && !peer ? 'chatNoOwner' : '')
+    countRef.current = 0
+    if (!inThread) {
+      refreshInbox().then((r) => { if (r && !r.ok) setError(ERRORS[r.error] || 'chatError') })
+      return
+    }
+    load().then(() => refreshInbox())
+    const id = setInterval(() => { if (document.visibilityState === 'visible') load() }, 4000)
+    return () => clearInterval(id)
+  }, [open, listingId, peer]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const n = messages?.length || 0
+    if (n !== countRef.current && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+    countRef.current = n
+  }, [messages])
+
+  if (!open) return null
+
+  const send = async (e) => {
+    e.preventDefault()
+    const body = text.trim()
+    if (!body || busy || !peer) return
+    setBusy(true)
+    const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
+    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, body, senderName } })
+    setBusy(false)
+    if (!r.ok) { setError(ERRORS[r.error] || 'chatError'); return }
+    setText('')
+    await load()
+    refreshInbox()
+  }
+
+  return (
+    <div className="ai-panel chat-panel" ref={panelRef} role="dialog" aria-modal="true">
+      <div className="ai-head chat-head">
+        <button type="button" className="full-back" onClick={() => (inThread && chat.fromList ? openChat({}) : closeChat())}>← {t('back')}</button>
+        <div className="chat-head-title">
+          <strong>{inThread ? chat.peerName || t('chatSeller') : '💬 ' + t('myMessages')}</strong>
+          {inThread && <span>{chat.title}</span>}
+        </div>
+        <button type="button" className="full-close" onClick={closeChat} aria-label={t('close')}>✕</button>
+      </div>
+
+      <div className="ai-body" ref={bodyRef}>
+        {error && <p className="chat-note">{t(error)}</p>}
+        {!inThread && !error && inbox.threads.length === 0 && <p className="chat-note">{t('chatEmpty')}</p>}
+        {!inThread && inbox.threads.map((th) => (
+          <button
+            key={th.listingId + th.peer}
+            type="button"
+            className="thread"
+            onClick={() => openChat({ listingId: th.listingId, peer: th.peer, title: th.title, peerName: th.peerName, fromList: true })}
+          >
+            <span className="thread-main">
+              <strong>{th.peerName || 'MIŞ'}</strong>
+              <em>{th.title}</em>
+              <span>{th.last}</span>
+            </span>
+            <span className="thread-side">
+              <span>{when(th.at)}</span>
+              {th.unread > 0 && <b className="count-badge">{th.unread}</b>}
+            </span>
+          </button>
+        ))}
+        {inThread && peer && messages && messages.length === 0 && <p className="chat-note">{t('chatStart')}</p>}
+        {inThread && (messages || []).map((m) => (
+          <div key={m.id} className={'msg ' + (m.mine ? 'user' : 'ai')}>
+            {m.body}
+            <small>{when(m.at)}{m.mine ? (m.read ? ' ✓✓' : ' ✓') : ''}</small>
+          </div>
+        ))}
+      </div>
+
+      {inThread && peer && (
+        <>
+          {messages && messages.length === 0 && (
+            <div className="ai-quick">
+              {[t('chatQuick1'), t('chatQuick2'), t('chatQuick3')].map((q) => (
+                <button key={q} type="button" className="quick-btn" onClick={() => setText(q)}>{q}</button>
+              ))}
+            </div>
+          )}
+          <form className="ai-input" onSubmit={send}>
+            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} placeholder={t('chatPlaceholder')} enterKeyHint="send" />
+            <button type="submit" className="send-btn" disabled={busy} aria-label={t('aiSend')}>➤</button>
+          </form>
+        </>
+      )}
+    </div>
+  )
+}

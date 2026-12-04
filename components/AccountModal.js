@@ -74,6 +74,8 @@ export default function AccountModal({ open, onClose }) {
         if (j.status === 'confirmed') {
           finish({
             provider: 'telegram',
+            uid: j.uid || '',
+            session: j.session || '',
             name: j.user?.name || j.user?.username || 'Telegram',
             telegram: j.user?.username || '',
             photo: j.user?.photo || '',
@@ -170,6 +172,8 @@ export default function AccountModal({ open, onClose }) {
         telegram: '',
         photo: p.photo_url || '',
         ownerProof: j.ownerProof || '',
+        uid: j.uid || '',
+        session: j.session || '',
       })
     } catch {
       setMsg(t('codeInvalid'))

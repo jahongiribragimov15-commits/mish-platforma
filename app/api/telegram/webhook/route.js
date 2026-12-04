@@ -1,4 +1,6 @@
 import crypto from 'crypto'
+import { uidFor, isId } from '@/lib/server/session'
+import { linkTelegramProfile, upsertProfile } from '@/lib/server/profiles'
 import { supaFetch, supaConfig, tg, getUserPhoto, webhookSecret, siteOrigin } from '@/lib/telegramServer'
 
 function safeEqual(a, b) {
@@ -28,6 +30,18 @@ export async function POST(req) {
 
   if (!text.startsWith('/start')) return Response.json({ ok: true })
 
+  // Хабарномани улаш: /start link_КОД
+  if (text.startsWith('/start link_')) {
+    const link = text.slice('/start link_'.length).trim()
+    const r = isId(link) ? await supaFetch(`/login_sessions?code=eq.${link}&status=eq.link&select=*&limit=1`) : null
+    const row = r?.ok ? (await r.json())[0] : null
+    const fresh = row && Date.now() - new Date(row.created_at).getTime() < 30 * 60000
+    const saved = fresh && row.uid ? await upsertProfile({ uid: row.uid, telegram_id: from.id }) : null
+    if (saved) await supaFetch(`/login_sessions?code=eq.${link}`, { method: 'DELETE' })
+    await tg('sendMessage', { chat_id: chatId, text: saved ? '✅ Билдиришномалар уланди. Янги хабарлар ҳақида шу ерга ёзамиз.' : 'Ҳавола эскирган. Сайтдаги профил созламаларидан қайта уланинг.' })
+    return Response.json({ ok: true })
+  }
+
   const code = text.startsWith('/start login_') ? text.slice('/start login_'.length).trim() : ''
   if (!code) {
     await tg('sendMessage', {
@@ -44,7 +58,7 @@ export async function POST(req) {
   }
 
   // Сессия мавжудлигини текширамиз.
-  const r = await supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}&select=code&limit=1`)
+  const r = await supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}&status=eq.pending&select=code&limit=1`)
   const rows = r ? await r.json().catch(() => []) : []
   if (!Array.isArray(rows) || !rows.length) {
     await tg('sendMessage', {
@@ -58,29 +72,8 @@ export async function POST(req) {
   const username = from.username || ''
   const photo = await getUserPhoto(from.id)
 
-  // Профилни базага ёзамиз (такрор бўлса янгилаймиз).
-  try {
-    let exists = false
-    if (username) {
-      const pr = await supaFetch(`/profiles?telegram=eq.${encodeURIComponent(username)}&select=id&limit=1`)
-      const parr = pr ? await pr.json().catch(() => []) : []
-      exists = Array.isArray(parr) && parr.length > 0
-    }
-    const body = JSON.stringify({ name, telegram: username, photo_url: photo, provider: 'telegram' })
-    if (exists) {
-      await supaFetch(`/profiles?telegram=eq.${encodeURIComponent(username)}`, {
-        method: 'PATCH',
-        headers: { Prefer: 'return=minimal' },
-        body,
-      })
-    } else {
-      await supaFetch('/profiles', {
-        method: 'POST',
-        headers: { Prefer: 'return=minimal' },
-        body,
-      })
-    }
-  } catch {}
+  // Профилни базага ёзамиз (фойдаланувчи ўзгартирган маълумот сақланиб қолади).
+  await linkTelegramProfile(uidFor('tg', from.id), { telegramId: from.id, name, username, photo }).catch(() => {})
 
   // Сессияни «verified» қилиб, фойдаланувчи маълумотларини ёзамиз.
   await supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}`, {

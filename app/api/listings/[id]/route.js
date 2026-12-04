@@ -1,0 +1,44 @@
+import { supaFetch } from '@/lib/telegramServer'
+import { verifyOwner } from '@/lib/ownerServer'
+import { getIdentity, fail, isId, secureServer } from '@/lib/server/session'
+
+// Эълонни ўчириш / узайтириш (эгаси) ва модерация (админ).
+async function authorize(req, id) {
+  if (!secureServer()) return { error: fail('not_configured', 503) }
+  if (!isId(id)) return { error: fail('bad_input') }
+  const identity = await getIdentity(req)
+  const admin = await verifyOwner({
+    accessToken: identity?.token || '',
+    ownerProof: req.headers.get('x-mish-owner') || '',
+  })
+  if (!identity && !admin) return { error: fail('auth', 401) }
+  const r = await supaFetch(`/listings?id=eq.${id}&select=*&limit=1`)
+  const row = r?.ok ? (await r.json())[0] : null
+  if (!row) return { error: fail('not_found', 404) }
+  const mine = identity && (row.owner_key === identity.uid || (identity.authId && row.owner_auth_id === identity.authId))
+  if (!mine && !admin) return { error: fail('forbidden', 403) }
+  return { row, admin }
+}
+
+export async function DELETE(req, { params }) {
+  const { id } = await params
+  const a = await authorize(req, id)
+  if (a.error) return a.error
+  const r = await supaFetch(`/listings?id=eq.${id}`, { method: 'DELETE' })
+  return r?.ok ? Response.json({ ok: true }) : fail('db_error', 502)
+}
+
+export async function PATCH(req, { params }) {
+  const { id } = await params
+  const a = await authorize(req, id)
+  if (a.error) return a.error
+  const body = await req.json().catch(() => ({}))
+  const patch = {}
+  // Шошилинч эълон узайтирилмайди (максимум 72 соат).
+  if (body.renew && !a.row.urgent) patch.expires_at = new Date(Date.now() + 30 * 86400000).toISOString()
+  if (a.admin && typeof body.verified === 'boolean') patch.verified = body.verified
+  if (a.admin && typeof body.hidden === 'boolean') patch.hidden = body.hidden
+  if (!Object.keys(patch).length) return fail('nothing')
+  const r = await supaFetch(`/listings?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  return r?.ok ? Response.json({ ok: true }) : fail('db_error', 502)
+}

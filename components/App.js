@@ -15,12 +15,18 @@ import MyListingsModal from './MyListingsModal'
 import AIHelper from './AIHelper'
 import WelcomeHub from './WelcomeHub'
 import CatalogSection from './CatalogSection'
+import ProfileModal from './ProfileModal'
+import ChatModal from './ChatModal'
 import { isGoods } from '@/lib/categories'
 
 function Shell() {
-  const { t, tab, account, login } = useStore()
+  const {
+    t, tab, setTab, account, login, logout, houseRent, workScope,
+    chat, closeChat, needRelogin, doneRelogin, promptProfile, closeProfilePrompt,
+  } = useStore()
   const { showInstall } = usePWA()
-  const [addModal, setAddModal] = useState({ open: false, type: 'work' })
+  const [addModal, setAddModal] = useState({ open: false, type: '', rent: '' })
+  const [profileOpen, setProfileOpen] = useState(false)
   const [reviewListing, setReviewListing] = useState(null)
   const [accountModal, setAccountModal] = useState(false)
   const [myListings, setMyListings] = useState(false)
@@ -110,6 +116,8 @@ function Shell() {
           try {
             login({
               provider: 'telegram',
+              uid: j.uid || '',
+              session: j.session || '',
               name: j.user?.name || j.user?.username || 'Telegram',
               telegram: j.user?.username || '',
               photo: j.user?.photo || '',
@@ -141,54 +149,104 @@ function Shell() {
     }
   }, [login])
 
+  // Эски (тасдиқланмаган) сессия: қайта кириш сўралади.
+  useEffect(() => {
+    if (!needRelogin) return
+    doneRelogin()
+    logout()
+    setAddModal({ open: false, type: '', rent: '' })
+    setAccountModal(true)
+    flash(t('errRelogin'))
+  }, [needRelogin]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (chat && !account) {
+      closeChat()
+      setAccountModal(true)
+      flash(t('chatLogin'))
+    }
+  }, [chat, account]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Телефоннинг «орқага» тугмаси бўлимдан бош саҳифага қайтаради.
+  useEffect(() => {
+    const onPop = () => setTab(window.history.state?.mishTab || 'home')
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [setTab])
+
+  useEffect(() => {
+    if (tab !== 'home' && window.history.state?.mishTab !== tab) {
+      const next = { ...window.history.state, mishTab: tab }
+      if (window.history.state?.mishTab) window.history.replaceState(next, '')
+      else window.history.pushState(next, '')
+    }
+    window.scrollTo(0, 0)
+  }, [tab])
+
+  const goHome = () => {
+    if (window.history.state?.mishTab) window.history.back()
+    else setTab('home')
+  }
+
+  // type '' — фойдаланувчи эълон турини ўзи танлайди; кўрсатилмаса — жорий бўлим.
   const openAdd = (type) => {
     if (!account) {
       setAccountModal(true)
       flash(t('loginRequired'))
       return
     }
-    setAddModal({ open: true, type: type || tab })
+    let next = type ?? (tab === 'home' ? '' : tab)
+    if (next === 'work' && workScope === 'employer') next = 'employer'
+    setAddModal({ open: true, type: next, rent: houseRent === 'sale' ? 'sale' : 'monthly' })
   }
   const openReviews = (listing) => setReviewListing(listing)
 
-  const closeAdd = (saved) => {
-    setAddModal({ open: false, type: 'work' })
-    if (saved) flash(t('posted'))
+  const closeAdd = (saved, savedType) => {
+    setAddModal({ open: false, type: '', rent: '' })
+    if (!saved) return
+    flash(t('posted'))
+    setTab(savedType === 'employer' ? 'work' : savedType)
   }
 
   return (
     <div className="app">
       <Header
+        onHome={goHome}
         onOpenAccount={() => setAccountModal(true)}
+        onOpenProfile={() => setProfileOpen(true)}
         onOpenMyListings={() => setMyListings(true)}
         onInstall={showInstall}
       />
 
       <main className="app-main">
-        <WelcomeHub onOpenAI={() => setAiOpen(true)} onAdd={openAdd} />
-        <div id="mish-section">
-          {isGoods(tab)
-            ? <CatalogSection key={tab} type={tab} onAdd={openAdd} onOpenReviews={openReviews} />
-            : tab === 'house'
-              ? <HouseSection onAdd={openAdd} onOpenReviews={openReviews} />
-              : <WorkSection onAdd={openAdd} onOpenReviews={openReviews} />}
-        </div>
+        {tab === 'home' ? (
+          <WelcomeHub onOpenAI={() => setAiOpen(true)} onAdd={openAdd} />
+        ) : (
+          <>
+            <div className="section-bar">
+              <button type="button" className="btn btn-ghost" onClick={goHome}>← {t('backHome')}</button>
+              <button type="button" className="btn btn-primary" onClick={() => openAdd()}>+ {t('postHere')}</button>
+            </div>
+            {isGoods(tab)
+              ? <CatalogSection key={tab} type={tab} onAdd={openAdd} onOpenReviews={openReviews} />
+              : tab === 'house'
+                ? <HouseSection onAdd={openAdd} onOpenReviews={openReviews} />
+                : <WorkSection onAdd={openAdd} onOpenReviews={openReviews} />}
+          </>
+        )}
       </main>
 
-      <footer className="app-footer">
-        <span className="footer-brand">MIŞ</span>
-        <span>{t('brandTagline')} · © {new Date().getFullYear()}</span>
-      </footer>
+      <AIHelper open={aiOpen} onClose={() => setAiOpen(false)} />
+      <ChatModal />
 
-      <button className="fab" onClick={() => openAdd()} aria-label={t('postNow')}>
-        <span className="fab-plus">+</span>
-      </button>
-
-      <AIHelper open={aiOpen} setOpen={setAiOpen} onOpenAdd={openAdd} onOpenReviews={openReviews} />
-
-      <AddListingModal open={addModal.open} initialType={addModal.type} onClose={closeAdd} />
+      <AddListingModal open={addModal.open} initialType={addModal.type} initialRent={addModal.rent} onClose={closeAdd} />
       <ReviewsModal open={!!reviewListing} listing={reviewListing} onClose={() => setReviewListing(null)} />
       <AccountModal open={accountModal} onClose={() => setAccountModal(false)} />
+      <ProfileModal
+        open={!!account && !accountModal && !addModal.open && (profileOpen || promptProfile)}
+        welcome={promptProfile && !profileOpen}
+        onClose={(saved) => { setProfileOpen(false); closeProfilePrompt(); if (saved) flash(t('profileSaved')) }}
+      />
       <MyListingsModal open={myListings} onClose={() => setMyListings(false)} />
 
       {toast && <div className="toast">✅ {toast}</div>}

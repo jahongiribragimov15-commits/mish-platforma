@@ -73,9 +73,6 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
           <h2 className="section-title">{t('tabWork')}</h2>
           <p className="section-sub">{t('tabWorkSub')}</p>
         </div>
-        <button className="btn btn-primary btn-work" onClick={() => onAdd('work')}>
-          + {t('postNow')}
-        </button>
       </div>
 
       <div className="scope-tabs">

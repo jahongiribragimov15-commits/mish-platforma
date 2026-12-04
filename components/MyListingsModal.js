@@ -5,11 +5,12 @@ import { StarsDisplay } from './Stars'
 import { carTitle, isGoods } from '@/lib/categories'
 
 export default function MyListingsModal({ open, onClose }) {
-  const { t, lang, userListings, getStats, getRating, deleteListing, renewListing, account } = useStore()
+  const { t, lang, userListings, getStats, getRating, deleteListing, renewListing, account, myUid } = useStore()
   if (!open) return null
 
   // Фақат жорий фойдаланувчининг ўз эълонлари (auth id ёки телефон бўйича).
   const mine = userListings.filter((l) =>
+    (myUid && l.ownerKey === myUid) ||
     (account?.authId && l.ownerAuthId === account.authId) ||
     (account?.phone && l.phone === account.phone)
   )
@@ -59,9 +60,11 @@ export default function MyListingsModal({ open, onClose }) {
                       </div>
                     </div>
                     <div className="mylist-actions">
-                      <button className={'btn-renew' + (expired ? ' urgent' : '')} onClick={() => renewListing(l.id)} title={t('renew')}>
-                        ♻️ {t('renew')}
-                      </button>
+                      {!l.urgent && (
+                        <button className={'btn-renew' + (expired ? ' urgent' : '')} onClick={() => renewListing(l.id)} title={t('renew')}>
+                          ♻️ {t('renew')}
+                        </button>
+                      )}
                       <button className="btn-delete" onClick={() => deleteListing(l.id)} title={t('delete')}>🗑️</button>
                     </div>
                   </div>

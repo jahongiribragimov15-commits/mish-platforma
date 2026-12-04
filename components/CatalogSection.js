@@ -69,7 +69,6 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
           <h2 className="section-title">{TYPE_ICON[type]} {t(title)}</h2>
           <p className="section-sub">{t(sub)}</p>
         </div>
-        <button className="btn btn-primary" onClick={() => onAdd(type)}>+ {t('postNow')}</button>
       </div>
 
       <div className="filters card-soft">

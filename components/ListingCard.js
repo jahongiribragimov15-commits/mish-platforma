@@ -67,7 +67,7 @@ function useOnceView(id, incView) {
 }
 
 export default function ListingCard({ listing, onOpenReviews }) {
-  const { t, lang, incView, incCall, getRating, getStats, reportListing, favorites, toggleFavorite } = useStore()
+  const { t, lang, incView, incCall, getRating, getStats, reportListing, favorites, toggleFavorite, openChat, myUid } = useStore()
   const ref = useOnceView(listing.id, incView)
   const rating = getRating(listing.id)
   const stats = getStats(listing.id)
@@ -91,6 +91,9 @@ export default function ListingCard({ listing, onOpenReviews }) {
   // Буюм ва машина номлари (iPhone, Chevrolet...) транслитерация қилинмайди.
   const titleText = goods ? listingTitle(listing, t) : localize(listingTitle(listing, t), lang)
   const shareUrl = `${SITE_URL}/${listing.type}/${listing.id}`
+
+  const mine = !!myUid && listing.ownerKey === myUid
+  const hoursLeft = listing.urgentExpiresAt ? Math.max(1, Math.ceil((listing.urgentExpiresAt - Date.now()) / 3600000)) : 0
 
   // Муддат: яна неча кун фаол.
   const daysLeft = Math.max(0, Math.ceil(((listing.expiresAt || 0) - Date.now()) / 86400000))
@@ -216,7 +219,7 @@ export default function ListingCard({ listing, onOpenReviews }) {
           </div>
         )}
 
-        {listing.urgent && <span className="badge badge-urgent">🔥 {t('badgeUrgent')}</span>}
+        {listing.urgent && <span className="badge badge-urgent">🔥 {t('badgeUrgent')}{hoursLeft ? ' · ' + t('nHours', { n: hoursLeft }) : ''}</span>}
         <span className="badge badge-views">👁 {stats.views}</span>
         <span className={'card-days' + (daysLeft <= 0 ? ' expired' : daysLeft <= 5 ? ' soon' : '')}>
           {daysLeft > 0 ? `📅 ${t('daysActive', { n: daysLeft })}` : `⌛ ${t('expired')}`}
@@ -299,6 +302,16 @@ export default function ListingCard({ listing, onOpenReviews }) {
               </a>
             </div>
           </div>
+        )}
+
+        {!mine && (
+          <button
+            type="button"
+            className="btn btn-chat"
+            onClick={() => openChat({ listingId: listing.id, peer: listing.ownerKey, title: titleText, peerName: listing.name })}
+          >
+            💬 {t('chatWrite')}
+          </button>
         )}
 
         {!goods && (

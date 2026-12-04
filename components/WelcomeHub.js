@@ -6,18 +6,18 @@ const CARDS = [
   { id: 'auto', icon: '🚗', title: 'catAuto', sub: 'catAutoSub', tab: 'auto' },
   { id: 'sale', icon: '🏡', title: 'catHouseSale', sub: 'catHouseSaleSub', tab: 'house', rent: 'sale' },
   { id: 'rent', icon: '🔑', title: 'catHouseRent', sub: 'catHouseRentSub', tab: 'house', rent: 'rent' },
-  { id: 'job', icon: '💼', title: 'catJobs', sub: 'catJobsSub', tab: 'work', scope: 'employer' },
+  { id: 'job', icon: '💼', title: 'catJobs', sub: 'catJobsSub', tab: 'work' },
   { id: 'build', icon: '🧱', title: 'catBuild', sub: 'catBuildSub', tab: 'build' },
 ]
 
+// Бош саҳифа: фақат саломлашув, 7 та йўналиш ва «MIŞ ҳақида».
 export default function WelcomeHub({ onOpenAI, onAdd }) {
   const { t, setTab, setHouseRent, setWorkScope } = useStore()
 
   const go = (c) => {
-    if (c.rent) setHouseRent(c.rent)
-    if (c.scope) setWorkScope(c.scope)
+    setHouseRent(c.rent || '')
+    setWorkScope('all')
     setTab(c.tab)
-    setTimeout(() => document.getElementById('mish-section')?.scrollIntoView({ behavior: 'smooth' }), 60)
   }
 
   return (
@@ -40,7 +40,13 @@ export default function WelcomeHub({ onOpenAI, onAdd }) {
 
       <div className="hub-actions">
         <button type="button" className="hub-ai" onClick={onOpenAI}>✨ {t('hubAI')}</button>
-        <button type="button" className="hub-post" onClick={() => onAdd()}>+ {t('hubPost')}</button>
+        <button type="button" className="hub-post" onClick={() => onAdd('')}>+ {t('hubPost')}</button>
+      </div>
+
+      <div className="hub-about">
+        <strong>{t('aboutTitle')}</strong>
+        <p>{t('aboutText')}</p>
+        <span>© {new Date().getFullYear()} MIŞ</span>
       </div>
     </section>
   )

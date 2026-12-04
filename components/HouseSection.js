@@ -77,9 +77,6 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
           <h2 className="section-title">{t('tabHouse')}</h2>
           <p className="section-sub">{t('tabHouseSub')}</p>
         </div>
-        <button className="btn btn-primary btn-house" onClick={() => onAdd('house')}>
-          + {t('postNow')}
-        </button>
       </div>
 
       <div className="filters card-soft">
