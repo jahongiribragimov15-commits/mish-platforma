@@ -5,6 +5,8 @@ import { localize } from '@/lib/translit'
 import { normalizePhone } from '@/lib/validation'
 import { StarsDisplay } from './Stars'
 import ProfessionIcon from './ProfessionIcon'
+import { formatPrice } from '@/lib/format'
+import { TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 
 const viewedOnce = new Set()
 
@@ -26,16 +28,10 @@ const HOUSE_PLACEHOLDER =
     </svg>`
   )
 
-function formatPrice(price, currency) {
-  if (price === null || price === undefined || price === '') return ''
-  const n = Number(price)
-  if (Number.isNaN(n)) return String(price)
-  const s = n.toLocaleString('ru-RU').replace(/\u00A0/g, ' ')
-  return currency === '$' ? `$${s}` : `${s} so'm`
-}
-
 // Эълон мавзуси — карточка сарлавҳаси (одам исми эмас).
 function listingTitle(listing, t) {
+  if (listing.type === 'auto') return carTitle(listing) || t('catAuto')
+  if (isGoods(listing.type)) return listing.profession || t(listing.type === 'build' ? 'catBuild' : 'catMarket')
   if (listing.type === 'house') {
     const rooms = listing.rooms ? `${listing.rooms} ${t('roomsWord')} ` : ''
     const suffix =
@@ -86,13 +82,14 @@ export default function ListingCard({ listing, onOpenReviews }) {
   const [revealed, setRevealed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [shared, setShared] = useState(false)
-  const [mapOpen, setMapOpen] = useState(false)
+  const goods = isGoods(listing.type)
 
   const pn = normalizePhone(listing.phone)
   const phoneDisplay = pn.ok ? pn.value : (listing.phone || '')
   const phoneDial = pn.ok ? '+' + pn.digits : String(listing.phone || '').replace(/[^\d+]/g, '')
 
-  const titleText = localize(listingTitle(listing, t), lang)
+  // Буюм ва машина номлари (iPhone, Chevrolet...) транслитерация қилинмайди.
+  const titleText = goods ? listingTitle(listing, t) : localize(listingTitle(listing, t), lang)
   const shareUrl = `${SITE_URL}/${listing.type}/${listing.id}`
 
   // Муддат: яна неча кун фаол.
@@ -100,8 +97,11 @@ export default function ListingCard({ listing, onOpenReviews }) {
 
   // Харитада кўриш учун манзил сўрови (туман, вилоят).
   const mapQuery = [listing.district, listing.region, 'Uzbekistan'].filter(Boolean).join(', ')
-  const mapYandex = `https://yandex.com/maps/?text=${encodeURIComponent(mapQuery)}`
-  const mapGoogle = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
+  const hasPoint = Number.isFinite(listing.latitude) && Number.isFinite(listing.longitude)
+  const mapYandex = hasPoint
+    ? `https://yandex.com/maps/?pt=${listing.longitude},${listing.latitude}&z=16&l=map`
+    : `https://yandex.com/maps/?text=${encodeURIComponent(mapQuery)}`
+  const mapGoogle = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hasPoint ? `${listing.latitude},${listing.longitude}` : mapQuery)}`
 
   const telegramUrl = listing.telegram
     ? `https://t.me/${String(listing.telegram).replace(/^@/, '')}`
@@ -162,7 +162,7 @@ export default function ListingCard({ listing, onOpenReviews }) {
     setReported(true)
   }
 
-  const priceUnit = isHouse
+  const priceUnit = goods ? '' : isHouse
     ? listing.rentType === 'daily' ? t('perDay') : listing.rentType === 'monthly' ? t('perMonth') : ''
     : isEmployer
       ? listing.salaryUnit === 'monthly' ? t('perMonth') : t('perDay')
@@ -200,6 +200,8 @@ export default function ListingCard({ listing, onOpenReviews }) {
           </>
         ) : isHouse ? (
           <img src={HOUSE_PLACEHOLDER} alt="" className="card-img" />
+        ) : goods ? (
+          <div className="card-avatar-wrap"><span className="card-goods-ic">{TYPE_ICON[listing.type]}</span></div>
         ) : (
           <div className={'card-avatar-wrap' + (isEmployer ? ' employer' : '')}>
             <div className="card-avatar">
@@ -256,6 +258,15 @@ export default function ListingCard({ listing, onOpenReviews }) {
           </div>
         ) : null}
 
+        {listing.type === 'auto' && (
+          <div className="card-meta">
+            {listing.carYear && <span className="meta-pill">📆 {listing.carYear}</span>}
+            {listing.carMileage !== '' && listing.carMileage != null && <span className="meta-pill">🛣️ {Number(listing.carMileage).toLocaleString('ru-RU')} km</span>}
+            {listing.carFuel && <span className="meta-pill">⛽ {t(fuelKey(listing.carFuel))}</span>}
+            {listing.carTransmission && <span className="meta-pill">⚙️ {t(transmissionKey(listing.carTransmission))}</span>}
+          </div>
+        )}
+
         {listing.desc && <p className="card-desc">{localize(listing.desc, lang)}</p>}
 
         <div className="card-price-row">
@@ -290,25 +301,12 @@ export default function ListingCard({ listing, onOpenReviews }) {
           </div>
         )}
 
-        <div className="card-map-row">
-          <button
-            className={'btn-map' + (mapOpen ? ' on' : '')}
-            onClick={() => setMapOpen((v) => !v)}
-            aria-haspopup="menu"
-            aria-expanded={mapOpen}
-          >
-            🗺 {t('viewOnMap')}
-          </button>
-          {mapOpen && (
-            <>
-              <div className="menu-backdrop" onClick={() => setMapOpen(false)} />
-              <div className="map-menu" role="menu">
-                <a href={mapYandex} target="_blank" rel="noreferrer" role="menuitem">🟡 Yandex Maps</a>
-                <a href={mapGoogle} target="_blank" rel="noreferrer" role="menuitem">🔵 Google Maps</a>
-              </div>
-            </>
-          )}
-        </div>
+        {!goods && (
+          <div className="card-map-row">
+            <a className="btn-map" href={mapYandex} target="_blank" rel="noreferrer">🟡 Yandex Maps</a>
+            <a className="btn-map" href={mapGoogle} target="_blank" rel="noreferrer">🔵 Google Maps</a>
+          </div>
+        )}
 
         <div className="card-foot-row">
           <button className="btn-link reviews-link" onClick={() => onOpenReviews(listing)}>

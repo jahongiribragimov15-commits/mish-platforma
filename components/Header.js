@@ -3,9 +3,10 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
+import { SECTION_TABS } from '@/lib/categories'
 
 export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
-  const { t, lang, setLang, tab, setTab, account, logout, notify, setNotify } = useStore()
+  const { t, lang, setLang, tab, setTab, account, logout, notify, setNotify, isOwner } = useStore()
   const [menuOpen, setMenuOpen] = useState(false)
   const [langMenu, setLangMenu] = useState(false)
 
@@ -94,7 +95,9 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
                       <button className={'account-toggle' + (notify ? ' on' : '')} onClick={() => setNotify(!notify)}>
                         {notify ? t('notifyOnShort') : t('notifyOn')}
                       </button>
-                      <Link className="account-link" href="/admin" onClick={() => setMenuOpen(false)}>🛡️ {t('adminTitle')}</Link>
+                      {isOwner && (
+                        <Link className="account-link" href="/admin" onClick={() => setMenuOpen(false)}>🛡️ {t('adminTitle')}</Link>
+                      )}
                       <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
                     </div>
                   </>
@@ -113,20 +116,18 @@ export default function Header({ onOpenAccount, onOpenMyListings, onInstall }) {
       </div>
 
       <nav className="tabs">
-        <button
-          className={'tab tab-work' + (tab === 'work' ? ' active' : '')}
-          onClick={() => setTab('work')}
-        >
-          <span className="tab-title">{t('tabWork')}</span>
-          <span className="tab-sub">{t('tabWorkSub')}</span>
-        </button>
-        <button
-          className={'tab tab-house' + (tab === 'house' ? ' active' : '')}
-          onClick={() => setTab('house')}
-        >
-          <span className="tab-title">{t('tabHouse')}</span>
-          <span className="tab-sub">{t('tabHouseSub')}</span>
-        </button>
+        {SECTION_TABS.map((s) => (
+          <button
+            key={s.key}
+            className={'tab' + (tab === s.key ? ' active' : '')}
+            onClick={() => {
+              setTab(s.key)
+              setTimeout(() => document.getElementById('mish-section')?.scrollIntoView({ behavior: 'smooth' }), 60)
+            }}
+          >
+            <span>{s.icon}</span> {t(s.label)}
+          </button>
+        ))}
       </nav>
     </header>
   )

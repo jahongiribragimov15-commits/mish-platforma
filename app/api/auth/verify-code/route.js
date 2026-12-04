@@ -1,4 +1,5 @@
 import { gatewayCheck, cleanPhone, supaConfig, supaFetch } from '@/lib/telegramServer'
+import { issueOwnerPhoneProof } from '@/lib/ownerServer'
 
 // Киритилган 5 хонали кодни тасдиқлайди, сўнг фойдаланувчи профилини яратади.
 export async function POST(req) {
@@ -22,11 +23,16 @@ export async function POST(req) {
   if (!row) return Response.json({ ok: false, error: 'not_found' }, { status: 404 })
 
   let valid = false
+  let phoneProven = false // Gateway код айнан шу рақамга юборилганини тасдиқлади
   if (row.request_id) {
     // Telegram Gateway: кодни Gateway орқали текширамиз.
     const g = await gatewayCheck(row.request_id, code)
     const st = g?.result?.verification_status?.status || g?.result?.status
-    valid = Boolean(g?.ok) && st === 'code_valid'
+    const sentTo = String(g?.result?.phone_number || '').replace(/\D/g, '')
+    const samePhone = sentTo === phone.replace(/\D/g, '')
+    // Бошқа рақамнинг request_id'си билан кириб бўлмайди.
+    valid = Boolean(g?.ok) && st === 'code_valid' && (!sentTo || samePhone)
+    phoneProven = valid && samePhone
   } else if (row.code) {
     // Захира Eskiz: сақланган код билан солиштирамиз.
     valid = row.code === code
@@ -50,5 +56,6 @@ export async function POST(req) {
     if (p) profile = { name: p.name || '', phone: p.phone || phone, photo_url: p.photo_url || '', authId: p.auth_id || '' }
   }
 
-  return Response.json({ ok: true, phone, profile })
+  const ownerProof = phoneProven ? issueOwnerPhoneProof(phone) : ''
+  return Response.json({ ok: true, phone, profile, ownerProof })
 }

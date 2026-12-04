@@ -1,15 +1,17 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
+import { supabase } from '@/lib/supabase'
 
-// Админ панель пароли .env.local даги ADMIN_PASSWORD дан олинади (серверда текширилади).
+// Фақат эга аккаунти кира олади; шахс ва парол (ADMIN_PASSWORD) серверда текширилади.
 const ADMIN_KEY = 'mish_admin_ok'
 
 export default function AdminPage() {
   const {
-    t, lang, allListings, users, blocked, verifiedUsers,
+    t, lang, account, isOwner, hydrated, allListings, users, blocked, verifiedUsers,
     deleteListing, setVerified, setHidden, blockUser, unblockUser, setUserVerified,
   } = useStore()
 
@@ -19,27 +21,39 @@ export default function AdminPage() {
   const [tab, setTab] = useState('listings')
   const [busy, setBusy] = useState(false)
 
+  const router = useRouter()
+
+  // Эга бўлмаган ҳар қандай одам дарҳол бош саҳифага йўналтирилади.
   useEffect(() => {
-    try { setAuthed(localStorage.getItem(ADMIN_KEY) === '1') } catch {}
-  }, [])
+    if (!hydrated) return
+    if (!isOwner) {
+      try { sessionStorage.removeItem(ADMIN_KEY) } catch {}
+      setAuthed(false)
+      router.replace('/')
+      return
+    }
+    try { setAuthed(sessionStorage.getItem(ADMIN_KEY) === '1') } catch {}
+  }, [hydrated, isOwner, router])
 
   const login = async (e) => {
     e.preventDefault()
     if (busy) return
     try {
       setBusy(true)
+      const session = supabase ? (await supabase.auth.getSession()).data?.session : null
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pass }),
+        body: JSON.stringify({ password: pass, accessToken: session?.access_token || '', ownerProof: account?.ownerProof || '' }),
       })
       const j = await res.json().catch(() => ({}))
       if (res.ok && j.ok) {
-        try { localStorage.setItem(ADMIN_KEY, '1') } catch {}
+        try { sessionStorage.setItem(ADMIN_KEY, '1') } catch {}
         setAuthed(true)
         setErr('')
       } else {
-        setErr(t('adminWrongPass'))
+        // 403 — аккаунт серверда тасдиқланмади: қайта кириш керак.
+        setErr(t(res.status === 403 ? 'adminRelogin' : 'adminWrongPass'))
       }
     } catch {
       setErr(t('adminWrongPass'))
@@ -49,7 +63,7 @@ export default function AdminPage() {
   }
 
   const logout = () => {
-    try { localStorage.removeItem(ADMIN_KEY) } catch {}
+    try { sessionStorage.removeItem(ADMIN_KEY) } catch {}
     setAuthed(false)
     setPass('')
   }
@@ -64,6 +78,8 @@ export default function AdminPage() {
     })
     return Array.from(map.values())
   }, [users, allListings])
+
+  if (!hydrated || !isOwner) return null
 
   if (!authed) {
     return (

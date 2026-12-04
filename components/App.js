@@ -13,6 +13,9 @@ import ReviewsModal from './ReviewsModal'
 import AccountModal from './AccountModal'
 import MyListingsModal from './MyListingsModal'
 import AIHelper from './AIHelper'
+import WelcomeHub from './WelcomeHub'
+import CatalogSection from './CatalogSection'
+import { isGoods } from '@/lib/categories'
 
 function Shell() {
   const { t, tab, account, login } = useStore()
@@ -22,6 +25,7 @@ function Shell() {
   const [accountModal, setAccountModal] = useState(false)
   const [myListings, setMyListings] = useState(false)
   const [toast, setToast] = useState('')
+  const [aiOpen, setAiOpen] = useState(false)
 
   const flash = (m) => {
     setToast(m)
@@ -143,7 +147,7 @@ function Shell() {
       flash(t('loginRequired'))
       return
     }
-    setAddModal({ open: true, type: type || (tab === 'work' ? 'work' : 'house') })
+    setAddModal({ open: true, type: type || tab })
   }
   const openReviews = (listing) => setReviewListing(listing)
 
@@ -161,9 +165,14 @@ function Shell() {
       />
 
       <main className="app-main">
-        {tab === 'work'
-          ? <WorkSection onAdd={openAdd} onOpenReviews={openReviews} />
-          : <HouseSection onAdd={openAdd} onOpenReviews={openReviews} />}
+        <WelcomeHub onOpenAI={() => setAiOpen(true)} onAdd={openAdd} />
+        <div id="mish-section">
+          {isGoods(tab)
+            ? <CatalogSection key={tab} type={tab} onAdd={openAdd} onOpenReviews={openReviews} />
+            : tab === 'house'
+              ? <HouseSection onAdd={openAdd} onOpenReviews={openReviews} />
+              : <WorkSection onAdd={openAdd} onOpenReviews={openReviews} />}
+        </div>
       </main>
 
       <footer className="app-footer">
@@ -175,7 +184,7 @@ function Shell() {
         <span className="fab-plus">+</span>
       </button>
 
-      <AIHelper onOpenAdd={openAdd} onOpenReviews={openReviews} />
+      <AIHelper open={aiOpen} setOpen={setAiOpen} onOpenAdd={openAdd} onOpenReviews={openReviews} />
 
       <AddListingModal open={addModal.open} initialType={addModal.type} onClose={closeAdd} />
       <ReviewsModal open={!!reviewListing} listing={reviewListing} onClose={() => setReviewListing(null)} />

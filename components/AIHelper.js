@@ -4,6 +4,7 @@ import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { parseQuery, searchListings, hasCriteria } from '@/lib/ai'
 import { StarsDisplay } from './Stars'
+import { carTitle, isGoods } from '@/lib/categories'
 
 function formatPrice(price, currency) {
   if (price === null || price === undefined || price === '') return ''
@@ -12,14 +13,36 @@ function formatPrice(price, currency) {
   return currency === '$' ? `$${s}` : `${s} so'm`
 }
 
-export default function AIHelper({ onOpenAdd, onOpenReviews }) {
+export default function AIHelper({ open, setOpen, onOpenAdd, onOpenReviews }) {
   const { t, lang, listings, professions, getRating, incCall } = useStore()
-  const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [listening, setListening] = useState(false)
   const [messages, setMessages] = useState([{ id: 'w', role: 'ai', kind: 'welcome' }])
   const bodyRef = useRef(null)
   const recRef = useRef(null)
+  const panelRef = useRef(null)
+
+  // Очиқ пайтда орқа саҳифа қимирламайди; iPhone клавиатураси чиққанда ойна кўринадиган майдонга мослашади.
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const vv = window.visualViewport
+    const fit = () => {
+      const el = panelRef.current
+      if (!el || !vv || vv.scale > 1.01) return
+      el.style.height = vv.height + 'px'
+      el.style.top = vv.offsetTop + 'px'
+    }
+    fit()
+    vv?.addEventListener('resize', fit)
+    vv?.addEventListener('scroll', fit)
+    return () => {
+      document.body.style.overflow = prev
+      vv?.removeEventListener('resize', fit)
+      vv?.removeEventListener('scroll', fit)
+    }
+  }, [open])
 
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
@@ -69,8 +92,9 @@ export default function AIHelper({ onOpenAdd, onOpenReviews }) {
       </button>
 
       {open && (
-        <div className="ai-panel">
+        <div className="ai-panel" ref={panelRef} role="dialog" aria-modal="true">
           <div className="ai-head">
+            <button type="button" className="full-back" onClick={() => setOpen(false)}>← {t('back')}</button>
             <div className="ai-head-title">
               <span className="ai-bot">🤖</span>
               <div>
@@ -78,7 +102,7 @@ export default function AIHelper({ onOpenAdd, onOpenReviews }) {
                 <span className="ai-online">● online</span>
               </div>
             </div>
-            <button className="modal-close" onClick={() => setOpen(false)} aria-label="close">×</button>
+            <button type="button" className="full-close" onClick={() => setOpen(false)}>{t('close')} ✕</button>
           </div>
 
           <div className="ai-body" ref={bodyRef}>
@@ -102,12 +126,12 @@ export default function AIHelper({ onOpenAdd, onOpenReviews }) {
                           <div className="ai-result-card" key={l.id}>
                             <div className="ai-result-head">
                               <span className={'type-dot ' + (l.type === 'house' ? 'house' : l.type === 'employer' ? 'employer' : 'work')} />
-                              <strong>{localize(l.name, lang)}</strong>
+                              <strong>{l.type === 'auto' ? carTitle(l) : isGoods(l.type) ? l.profession : localize(l.name, lang)}</strong>
                               {l.urgent && <span className="badge badge-urgent sm">🔥</span>}
                             </div>
                             <div className="ai-result-meta">
                               {localize(l.district, lang)}, {localize(l.region, lang)}
-                              {l.type === 'house' ? ` · ${l.rooms} ${t('roomsWord')}` : l.profession ? ` · ${localize(l.profession, lang)}` : ''}
+                              {l.type === 'house' ? ` · ${l.rooms} ${t('roomsWord')}` : l.profession && !isGoods(l.type) ? ` · ${localize(l.profession, lang)}` : ''}
                             </div>
                             <div className="ai-result-foot">
                               <span className="ai-price">{formatPrice(l.price, l.currency)}</span>

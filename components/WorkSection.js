@@ -18,8 +18,7 @@ const SORTS = [
 ]
 
 export default function WorkSection({ onAdd, onOpenReviews }) {
-  const { t, lang, listings, professions, getRating, favorites, myRegion, setMyRegion } = useStore()
-  const [scope, setScope] = useState('all')
+  const { t, lang, listings, professions, getRating, favorites, myRegion, setMyRegion, workScope: scope, setWorkScope: setScope } = useStore()
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
   const [district, setDistrict] = useState('')

@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css'
 import './globals.css'
 import { StoreProvider } from '@/lib/store'
 

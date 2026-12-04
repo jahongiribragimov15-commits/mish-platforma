@@ -1,19 +1,7 @@
-import crypto from 'crypto'
+import { adminPassword, safeEqual, verifyOwner } from '@/lib/ownerServer'
 
-// Паролни доимий вақтли таққослаш (timing attack'дан ҳимоя).
-function safeEqual(a, b) {
-  const ab = Buffer.from(String(a), 'utf8')
-  const bb = Buffer.from(String(b), 'utf8')
-  if (ab.length !== bb.length) return false
-  return crypto.timingSafeEqual(ab, bb)
-}
-
+// Админ панелга кириш: аккаунт эганики экани ҳам, парол ҳам серверда текширилади.
 export async function POST(req) {
-  const expected = process.env.ADMIN_PASSWORD
-  if (!expected) {
-    return Response.json({ ok: false, error: 'not_configured' }, { status: 500 })
-  }
-
   let body
   try {
     body = await req.json()
@@ -21,8 +9,12 @@ export async function POST(req) {
     return Response.json({ ok: false, error: 'bad_request' }, { status: 400 })
   }
 
+  if (!(await verifyOwner({ accessToken: body?.accessToken, ownerProof: body?.ownerProof }))) {
+    return Response.json({ ok: false, error: 'not_owner' }, { status: 403 })
+  }
+
   const pass = String(body?.password ?? '')
-  if (!pass || !safeEqual(pass, expected)) {
+  if (!pass || !safeEqual(pass, adminPassword())) {
     return Response.json({ ok: false, error: 'invalid' }, { status: 401 })
   }
 

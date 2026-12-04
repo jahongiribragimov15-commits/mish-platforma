@@ -125,24 +125,6 @@ a { color: inherit; text-decoration: none; }
 .account-menu button:hover { background: var(--bg); }
 .account-menu button.danger { color: #dc2626; }
 
-/* ---------- Tabs ---------- */
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.tab {
-  border: 1px solid var(--line); background: #fff; border-radius: 16px; padding: 12px 16px;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  box-shadow: var(--shadow-sm); transition: .22s; position: relative; overflow: hidden;
-}
-.tab-title { font-size: 18px; font-weight: 800; letter-spacing: .3px; }
-.tab-sub { font-size: 12.5px; color: var(--muted); font-weight: 500; }
-.tab::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--green); opacity: .35; }
-.tab.tab-house::before { background: var(--blue); }
-.tab-work.active { border-color: var(--green); box-shadow: 0 10px 26px rgba(16, 185, 129, .22); }
-.tab-work.active::before { opacity: 1; }
-.tab-work.active .tab-title { color: var(--green-d); }
-.tab-house.active { border-color: var(--blue); box-shadow: 0 10px 26px rgba(37, 99, 235, .22); }
-.tab-house.active::before { opacity: 1; }
-.tab-house.active .tab-title { color: var(--blue-d); }
-
 /* ---------- Section ---------- */
 .app-main { padding-top: 18px; }
 .section { animation: fadeUp .35s ease; }
@@ -377,7 +359,6 @@ a { color: inherit; text-decoration: none; }
 .ai-fab:hover { transform: translateY(-2px); }
 .ai-fab.hidden { display: none; }
 .ai-fab-ic { font-size: 20px; }
-.ai-panel { position: fixed; right: 20px; bottom: 22px; z-index: 70; width: 380px; max-width: calc(100vw - 32px); height: 560px; max-height: calc(100vh - 40px); background: #fff; border-radius: 22px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; animation: pop .24s cubic-bezier(.2, .9, .3, 1.2); }
 .ai-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; background: linear-gradient(120deg, #8b5cf6, #ec4899); color: #fff; }
 .ai-head-title { display: flex; align-items: center; gap: 10px; }
 .ai-head-title strong { display: block; font-size: 15px; }
@@ -531,20 +512,6 @@ a { color: inherit; text-decoration: none; }
 .card-days.soon { background: rgba(217, 119, 6, .92); }
 .card-days.expired { background: rgba(220, 38, 38, .92); }
 
-.card-map-row { position: relative; }
-.btn-map {
-  width: 100%; border: 1.5px solid var(--line); background: #fff; color: var(--text);
-  border-radius: 12px; padding: 10px 12px; font-weight: 700; font-size: 13.5px; transition: .18s;
-}
-.btn-map:hover, .btn-map.on { border-color: var(--blue); color: var(--blue); background: #f5f9ff; }
-.map-menu {
-  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 51;
-  background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg);
-  padding: 6px; display: flex; flex-direction: column; gap: 2px; animation: pop .16s ease;
-}
-.map-menu a { padding: 10px 12px; border-radius: 9px; font-weight: 700; font-size: 14px; }
-.map-menu a:hover { background: var(--bg); }
-
 .chip-near.on { background: #0F1E3D; border-color: #0F1E3D; color: #fff; }
 .near-hint { color: #b45309; font-size: 12.5px; font-weight: 700; }
 
@@ -603,14 +570,10 @@ a { color: inherit; text-decoration: none; }
   .lang-switch button { padding: 7px 9px; font-size: 12.5px; }
   .lang-sub { display: none; }
   .account-name { display: none; }
-  .tabs { gap: 8px; }
-  .tab { padding: 10px 12px; }
-  .tab-title { font-size: 16px; }
   .section-title { font-size: 20px; }
   .form-grid { grid-template-columns: 1fr; }
   .section-head { flex-direction: column; align-items: stretch; }
   .section-head .btn { width: 100%; }
-  .ai-panel { right: 8px; bottom: 8px; width: calc(100vw - 16px); height: calc(100vh - 16px); max-height: none; border-radius: 18px; }
   .count-note { margin-left: 0; }
 }
 
@@ -618,3 +581,83 @@ a { color: inherit; text-decoration: none; }
   .brand-name { font-size: 22px; }
   .grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- v5: бўлим танлагич ---------- */
+.tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: 1 0 auto; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 9px 14px; font-weight: 800; font-size: 13.5px; white-space: nowrap; color: var(--text); }
+.tab.active { background: #0F1E3D; border-color: #0F1E3D; color: #fff; }
+#mish-section { scroll-margin-top: 130px; }
+
+/* ---------- v5: Welcome Hub ---------- */
+.hub { margin-bottom: 28px; }
+.hub-hero { background: linear-gradient(135deg, #0F1E3D, #1d3461); color: #fff; border-radius: 24px; padding: 26px 20px; text-align: center; border: 1px solid rgba(184, 146, 74, .5); box-shadow: var(--shadow); }
+.hub-hero h1 { margin: 0; font-size: clamp(21px, 5.4vw, 32px); font-weight: 800; line-height: 1.25; }
+.hub-greet { margin: 10px 0 0; color: #e8c98a; font-weight: 800; font-size: 16px; }
+.hub-text { margin: 8px auto 0; max-width: 520px; color: #cbd5e1; font-size: 14px; line-height: 1.55; }
+.hub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.hub-card { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 18px 10px; box-shadow: var(--shadow-sm); color: var(--text); transition: .18s; min-width: 0; }
+.hub-card:hover { transform: translateY(-2px); border-color: #B8924A; box-shadow: var(--shadow); }
+.hub-ic { font-size: 30px; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 18px; background: #eff6ff; }
+.hub-market .hub-ic { background: #fdf2f8; }
+.hub-auto .hub-ic { background: #fef2f2; }
+.hub-sale .hub-ic { background: #ecfdf5; }
+.hub-job .hub-ic { background: #f5f3ff; }
+.hub-build .hub-ic { background: #fff7ed; }
+.hub-card-title { font-weight: 800; font-size: 14.5px; line-height: 1.25; }
+.hub-card-sub { font-size: 11.5px; color: var(--muted); font-weight: 600; line-height: 1.3; }
+.hub-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }
+.hub-ai, .hub-post { border-radius: 999px; padding: 14px 24px; font-weight: 800; font-size: 15px; border: 2px solid #B8924A; }
+.hub-ai { background: linear-gradient(120deg, #0F1E3D, #23406f); color: #f3d9a0; box-shadow: 0 12px 28px rgba(15, 30, 61, .3); }
+.hub-post { background: #fffbeb; color: #7a530b; }
+
+.card-goods-ic { font-size: 64px; }
+.type-btn.market.on { border-color: #db2777; background: #fdf2f8; color: #be185d; }
+.type-btn.auto.on { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+.type-btn.build.on { border-color: #ea580c; background: #fff7ed; color: #c2410c; }
+
+/* ---------- v5: харита ---------- */
+.card-map-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-map { display: flex; align-items: center; justify-content: center; text-align: center; min-width: 0; border: 1.5px solid var(--line); background: #fff; color: var(--text); border-radius: 12px; padding: 10px 6px; font-weight: 700; font-size: 13px; }
+.btn-map:hover { border-color: var(--blue); color: var(--blue); background: #f5f9ff; }
+.btn-map-all { width: 100%; margin-bottom: 16px; background: #0F1E3D; color: #fff; }
+.map-field { margin-top: 12px; }
+.map-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.map-box { isolation: isolate; background: #e5e7eb; }
+.map-box-picker { height: 240px; flex: 0 0 auto; border-radius: 14px; border: 1px solid var(--line); }
+.map-box-full { flex: 1; min-height: 0; }
+.map-note { margin: 0; padding: 8px 14px; font-size: 13px; font-weight: 700; color: #b45309; background: #fff7ed; }
+.map-pin { font-size: 30px; line-height: 34px; text-align: center; }
+.map-price span { display: inline-block; transform: translate(-50%, -100%); background: #0F1E3D; color: #fff; border: 2px solid #B8924A; border-radius: 999px; padding: 4px 9px; font-weight: 800; font-size: 12px; white-space: nowrap; box-shadow: var(--shadow); }
+.map-pop { display: flex; flex-direction: column; gap: 4px; }
+.map-pop strong { font-size: 16px; }
+
+/* ---------- v5: тўлиқ экранли ойналар (харита, AI) ---------- */
+.full-modal, .ai-panel { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
+.full-head, .ai-head { position: sticky; top: 0; z-index: 2; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); }
+.full-head { background: #0F1E3D; color: #fff; }
+.full-back, .full-close { border: 0; border-radius: 999px; min-height: 44px; padding: 10px 14px; font-weight: 800; font-size: 14px; background: rgba(255, 255, 255, .22); color: #fff; white-space: nowrap; }
+.ai-body { min-height: 0; overscroll-behavior: contain; }
+.ai-quick { flex: 0 0 auto; }
+.ai-input { flex: 0 0 auto; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.ai-input input { min-width: 0; font-size: 16px; }
+@media (max-width: 520px) { .ai-online, .ai-bot { display: none; } .ai-head-title strong, .full-head strong { font-size: 13px; } }
+
+/* iPhone Safari 16px'дан кичик майдонга босилганда экранни катталаштиради. */
+@media (pointer: coarse) { input, select, textarea, .field input, .field select, .field textarea { font-size: 16px; } }
+
+/* Тор телефонларда сарлавҳа экрандан чиқиб, саҳифани кенгайтирмаслиги учун. */
+@media (max-width: 480px) {
+  .header-top { gap: 6px; }
+  .header-controls, .lang-wrap { gap: 4px; }
+  .brand { gap: 6px; }
+  .brand-logo { width: 38px; height: 38px; }
+  .brand-name { font-size: 20px; }
+  .install-mini { display: none; }
+  .lang-switch button { padding: 7px 8px; font-size: 12px; }
+  .lang-globe { padding: 7px 8px; }
+  .btn-account.login { padding: 8px 10px; font-size: 13px; white-space: nowrap; }
+}
+@media (max-width: 360px) { .brand-text { display: none; } }
+
+.phone-form .field, .map-field { flex: 0 0 auto; }

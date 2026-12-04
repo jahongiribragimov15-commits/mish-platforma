@@ -4,6 +4,8 @@ import { useStore } from '@/lib/store'
 import { REGIONS, OTHER_PROFESSION } from '@/lib/data'
 import { localize } from '@/lib/translit'
 import { beautifyDescription } from '@/lib/ai'
+import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
+import MapPicker from './MapPicker'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
 
 function fileToDataUrl(file) {
@@ -29,10 +31,15 @@ function fileToDataUrl(file) {
 }
 
 const TYPES = [
-  { key: 'work', icon: '🛠️', cls: 'work' },
-  { key: 'employer', icon: '🧑‍💼', cls: 'employer' },
-  { key: 'house', icon: '🏠', cls: 'house' },
+  { key: 'work', label: 'typeWork', hint: 'typeWorkHint' },
+  { key: 'employer', label: 'typeEmployer', hint: 'typeEmployerHint' },
+  { key: 'house', label: 'typeHouse', hint: 'typeHouseHint' },
+  { key: 'market', label: 'catMarket', hint: 'catMarketSub' },
+  { key: 'auto', label: 'catAuto', hint: 'catAutoSub' },
+  { key: 'build', label: 'catBuildShort', hint: 'catBuildSub' },
 ]
+
+const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
 export default function AddListingModal({ open, initialType = 'work', onClose }) {
   const { t, lang, account, addListing, professions } = useStore()
@@ -59,11 +66,18 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [itemTitle, setItemTitle] = useState('')
+  const [car, setCar] = useState(NO_CAR)
+  const [point, setPoint] = useState(null)
   const fileRef = useRef(null)
+  const setCarField = (key) => (e) => setCar((c) => ({ ...c, [key]: e.target.value }))
 
   useEffect(() => {
     if (!open) return
-    setType(initialType === 'employer' || initialType === 'house' ? initialType : 'work')
+    setType(TYPES.some((x) => x.key === initialType) ? initialType : 'work')
+    setItemTitle('')
+    setCar(NO_CAR)
+    setPoint(null)
     setName(account?.name || '')
     setPhone(account?.phone || '')
     setTelegram(account?.telegram || '')
@@ -92,6 +106,10 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const isHouse = type === 'house'
   const isEmployer = type === 'employer'
   const needsProfession = type === 'work' || isEmployer
+  const isAuto = type === 'auto'
+  const goods = isGoods(type)
+  const needsTitle = goods && !isAuto
+  const needsRegion = isHouse || isEmployer || goods
   // «Бошқа» танланганда қўлда ёзилган ном ишлатилади.
   const effProfession = profession === OTHER_PROFESSION ? professionOther.trim() : profession.trim()
 
@@ -104,7 +122,7 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
   const runAI = () => {
     setAiLoading(true)
     setTimeout(() => {
-      setDesc(beautifyDescription(desc, { type, profession: effProfession, rooms: Number(rooms), region, district, rentType }))
+      setDesc(beautifyDescription(desc, { type, title: isAuto ? carTitle(car) : itemTitle.trim(), profession: effProfession, rooms: Number(rooms), region, district, rentType }))
       setAiLoading(false)
     }, 500)
   }
@@ -123,14 +141,20 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
     if (isNonsense(name.replace(/\s+/g, ''))) { setError('errName'); return }
 
     // 4) Ҳақоратли сўзлар текшируви
-    const texts = [['name', name], ['desc', desc], ['profession', effProfession]]
+    const texts = [['name', name], ['desc', desc], ['profession', effProfession], ['title', itemTitle], ['car', carTitle(car)]]
     for (const [, v] of texts) {
       if (v && hasProfanity(v)) { setError('errProfanity'); return }
     }
 
     // 5) Турга қараб мажбурий майдонлар
     if (needsProfession && !effProfession) { setError('errProfession'); return }
-    if ((isEmployer || isHouse) && (!region || !district)) { setError('errRegion'); return }
+    if (needsRegion && (!region || !district)) { setError('errRegion'); return }
+    if (needsTitle && !itemTitle.trim()) { setError('errTitle'); return }
+    if (isAuto) {
+      const year = Number(car.carYear)
+      if (!car.carBrand.trim() || !car.carModel.trim() || car.carMileage === '') { setError('errCar'); return }
+      if (!Number.isInteger(year) || year < 1950 || year > new Date().getFullYear() + 1) { setError('errCarYear'); return }
+    }
     if (!price) { setError('errPrice'); return }
 
     // 6) MIŞ Уй — расм юклаш 100% МАЖБУРИЙ.
@@ -139,7 +163,7 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
     // MIŞ Иш — расм ихтиёрий. Юкланмаган бўлса ва белгича ёниқ бўлса, профил расми олинади.
     const finalImages = images.length
       ? images
-      : (useProfilePhoto && account?.photo ? [account.photo] : [])
+      : (!goods && useProfilePhoto && account?.photo ? [account.photo] : [])
 
     const { value: phoneClean } = normalizePhone(phone)
 
@@ -152,7 +176,16 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
         name: name.trim(),
         phone: phoneClean,
         telegram: telegram.trim(),
-        profession: needsProfession ? effProfession : '',
+        profession: needsProfession ? effProfession : needsTitle ? itemTitle.trim() : '',
+        ...(isAuto ? {
+          carBrand: car.carBrand.trim(),
+          carModel: car.carModel.trim(),
+          carYear: Number(car.carYear),
+          carMileage: Math.max(0, Math.round(Number(car.carMileage))),
+          carFuel: car.carFuel,
+          carTransmission: car.carTransmission,
+        } : {}),
+        ...(isHouse && point ? { latitude: point.lat, longitude: point.lng } : {}),
         region,
         district,
         rentType: isHouse ? rentType : '',
@@ -162,7 +195,7 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
         floor: isHouse ? floor.trim() : '',
         price: Number(price),
         currency,
-        unit: isEmployer ? salaryUnit : (isHouse ? rentType : 'kun'),
+        unit: isEmployer ? salaryUnit : isHouse ? rentType : goods ? '' : 'kun',
         desc: desc.trim(),
         images: finalImages,
       })
@@ -188,14 +221,12 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
               <button
                 key={tp.key}
                 type="button"
-                className={'type-btn ' + tp.cls + (type === tp.key ? ' on' : '')}
+                className={'type-btn ' + tp.key + (type === tp.key ? ' on' : '')}
                 onClick={() => setType(tp.key)}
               >
-                <span className="type-ic">{tp.icon}</span>
-                <span className="type-label">{t(tp.key === 'work' ? 'typeWork' : tp.key === 'employer' ? 'typeEmployer' : 'typeHouse')}</span>
-                <span className="type-hint">
-                  {t(tp.key === 'work' ? 'typeWorkHint' : tp.key === 'employer' ? 'typeEmployerHint' : 'typeHouseHint')}
-                </span>
+                <span className="type-ic">{TYPE_ICON[tp.key]}</span>
+                <span className="type-label">{t(tp.label)}</span>
+                <span className="type-hint">{t(tp.hint)}</span>
               </button>
             ))}
           </div>
@@ -217,14 +248,14 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
             </label>
 
             <label className="field">
-              <span className="field-label">{t('regionLabel')} {(isHouse || isEmployer) ? '*' : ''}</span>
+              <span className="field-label">{t('regionLabel')} {needsRegion ? '*' : ''}</span>
               <select value={region} onChange={(e) => { setRegion(e.target.value); setDistrict('') }}>
                 <option value="">— {t('allRegions')} —</option>
                 {REGIONS.map((r) => <option key={r.name} value={r.name}>{localize(r.name, lang)}</option>)}
               </select>
             </label>
             <label className="field">
-              <span className="field-label">{t('districtLabel')} {(isHouse || isEmployer) ? '*' : ''}</span>
+              <span className="field-label">{t('districtLabel')} {needsRegion ? '*' : ''}</span>
               <select value={district} onChange={(e) => setDistrict(e.target.value)} disabled={!region}>
                 <option value="">— {t('allDistricts')} —</option>
                 {ds.map((d) => <option key={d} value={d}>{localize(d, lang)}</option>)}
@@ -254,6 +285,46 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
                   autoFocus
                 />
               </label>
+            )}
+
+            {needsTitle && (
+              <label className="field">
+                <span className="field-label">{t('itemTitleLabel')} *</span>
+                <input value={itemTitle} maxLength={80} onChange={(e) => setItemTitle(e.target.value)} placeholder={type === 'build' ? t('itemTitleBuildPh') : 'iPhone 13, 128 GB'} />
+              </label>
+            )}
+
+            {isAuto && (
+              <>
+                <label className="field">
+                  <span className="field-label">{t('carBrandLabel')} *</span>
+                  <input value={car.carBrand} onChange={setCarField('carBrand')} placeholder="Chevrolet" />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('carModelLabel')} *</span>
+                  <input value={car.carModel} onChange={setCarField('carModel')} placeholder="Cobalt" />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('carYearLabel')} *</span>
+                  <input type="number" inputMode="numeric" value={car.carYear} onChange={setCarField('carYear')} placeholder="2020" />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('carMileageLabel')} *</span>
+                  <input type="number" inputMode="numeric" min="0" value={car.carMileage} onChange={setCarField('carMileage')} placeholder="45000" />
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('carFuelLabel')}</span>
+                  <select value={car.carFuel} onChange={setCarField('carFuel')}>
+                    {FUEL_TYPES.map((f) => <option key={f} value={f}>{t(fuelKey(f))}</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">{t('carGearLabel')}</span>
+                  <select value={car.carTransmission} onChange={setCarField('carTransmission')}>
+                    {TRANSMISSIONS.map((v) => <option key={v} value={v}>{t(transmissionKey(v))}</option>)}
+                  </select>
+                </label>
+              </>
             )}
 
             {isHouse && (
@@ -306,7 +377,7 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
 
           <div className="field desc-field">
             <span className="field-label">
-              {isHouse ? t('descLabelHouse') : isEmployer ? t('descLabelEmployer') : t('descLabelWork')}
+              {isHouse ? t('descLabelHouse') : isEmployer ? t('descLabelEmployer') : goods ? t('descLabelGoods') : t('descLabelWork')}
             </span>
             <textarea
               value={desc}
@@ -318,6 +389,8 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
               {aiLoading ? '⏳ ' + t('aiWriting') : '✨ ' + t('aiWrite')}
             </button>
           </div>
+
+          {isHouse && <MapPicker value={point} onChange={setPoint} />}
 
           <div className="field">
               <span className="field-label">{isHouse ? t('photosRequired') : t('photosOptional')}</span>
@@ -352,7 +425,7 @@ export default function AddListingModal({ open, initialType = 'work', onClose })
                   ))}
                 </div>
               )}
-              {!isHouse && (
+              {needsProfession && (
                 <label className={'profile-photo-check' + (useProfilePhoto ? ' on' : '')}>
                   <input type="checkbox" checked={useProfilePhoto} onChange={(e) => setUseProfilePhoto(e.target.checked)} />
                   <span>🙍 {t('profilePhotoAuto')}</span>

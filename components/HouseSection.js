@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '@/lib/store'
 import ListingCard from './ListingCard'
 import RegionSelect from './RegionSelect'
+import HousesMap from './HousesMap'
 
 const SORTS = [
   { key: 'new', label: 'sortNew' },
@@ -11,11 +12,11 @@ const SORTS = [
 ]
 
 export default function HouseSection({ onAdd, onOpenReviews }) {
-  const { t, listings, getRating, favorites, myRegion, setMyRegion } = useStore()
+  const { t, listings, getRating, favorites, myRegion, setMyRegion, houseRent: rentType, setHouseRent: setRentType } = useStore()
+  const [mapView, setMapView] = useState(false)
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
   const [district, setDistrict] = useState('')
-  const [rentType, setRentType] = useState('')
   const [urgentOnly, setUrgentOnly] = useState(false)
   const [priceMin, setPriceMin] = useState('')
   const [priceMax, setPriceMax] = useState('')
@@ -29,7 +30,11 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
     const ql = q.trim().toLowerCase()
     return listings
       .filter((l) => l.type === 'house')
-      .filter((l) => (rentType ? l.rentType === rentType : true))
+      .filter((l) => {
+        if (!rentType) return true
+        if (rentType === 'rent') return l.rentType === 'daily' || l.rentType === 'monthly'
+        return l.rentType === rentType
+      })
       .filter((l) => (region ? l.region === region : true))
       .filter((l) => (district ? l.district === district : true))
       .filter((l) => (nearMe && activeRegion ? l.region === activeRegion : true))
@@ -59,13 +64,14 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
 
   const chips = [
     { key: '', label: t('filterAll') },
+    { key: 'rent', label: t('filterRent') },
     { key: 'daily', label: t('filterDaily') },
     { key: 'monthly', label: t('filterMonthly') },
     { key: 'sale', label: t('filterSale') },
   ]
 
   return (
-    <section className="section accent-house">
+    <section className="accent-house">
       <div className="section-head">
         <div>
           <h2 className="section-title">{t('tabHouse')}</h2>
@@ -146,6 +152,9 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
           <span className="count-note">{items.length} {t('resultsCount')}</span>
         </div>
       </div>
+
+      <button type="button" className="btn btn-map-all" onClick={() => setMapView(true)}>{t('showOnMap')} 🗺️</button>
+      {mapView && <HousesMap items={items} onClose={() => setMapView(false)} />}
 
       {items.length === 0 ? (
         <div className="empty">

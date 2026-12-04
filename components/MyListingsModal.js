@@ -2,6 +2,7 @@
 import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { StarsDisplay } from './Stars'
+import { carTitle, isGoods } from '@/lib/categories'
 
 export default function MyListingsModal({ open, onClose }) {
   const { t, lang, userListings, getStats, getRating, deleteListing, renewListing, account } = useStore()
@@ -38,13 +39,13 @@ export default function MyListingsModal({ open, onClose }) {
                     <div className="mylist-main">
                       <div className="mylist-title">
                         <span className={'type-dot ' + (l.type === 'house' ? 'house' : l.type === 'employer' ? 'employer' : 'work')} />
-                        {localize(l.name, lang)}
+                        {l.type === 'auto' ? carTitle(l) : isGoods(l.type) ? l.profession : localize(l.name, lang)}
                         {l.urgent && <span className="badge badge-urgent sm">🔥</span>}
                         {l.verified && <span className="admin-badge green">{t('verifiedBadge')}</span>}
                       </div>
                       <div className="mylist-meta">
                         {localize(l.district, lang)}, {localize(l.region, lang)}
-                        {l.type === 'house' ? ` · ${l.rooms} ${t('roomsWord')}` : l.profession ? ` · ${localize(l.profession, lang)}` : ''}
+                        {l.type === 'house' ? ` · ${l.rooms} ${t('roomsWord')}` : l.profession && !isGoods(l.type) ? ` · ${localize(l.profession, lang)}` : ''}
                       </div>
                       <div className="mylist-stats">
                         <span>👁 {s.views} <em>{t('statViews')}</em></span>

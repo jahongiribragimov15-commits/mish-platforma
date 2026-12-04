@@ -216,3 +216,32 @@ create policy "phone_verifications_delete_all" on public.phone_verifications for
 --              yoki
 --    ESKIZ_EMAIL / ESKIZ_PASSWORD (zaxira SMS uchun)
 -- ============================================================
+
+-- ============================================================
+--  v5: Avto savdo, xarita koordinatalari, admin himoyasi
+-- ============================================================
+alter table public.listings add column if not exists car_brand        text;
+alter table public.listings add column if not exists car_model        text;
+alter table public.listings add column if not exists car_year         integer;
+alter table public.listings add column if not exists car_mileage      integer;
+alter table public.listings add column if not exists car_fuel         text;  -- petrol | gas | diesel | hybrid | electric
+alter table public.listings add column if not exists car_transmission text;  -- manual | automatic
+alter table public.listings add column if not exists latitude         double precision;
+alter table public.listings add column if not exists longitude        double precision;
+-- listings.type: work | employer | house | market | auto | build
+
+-- Platforma egasi (JWT dagi email yoki telefon bo'yicha).
+create or replace function public.is_mish_owner()
+returns boolean language sql stable as $$
+  select lower(coalesce(auth.jwt() ->> 'email', '')) = 'jahongiribragimov15@gmail.com'
+      or regexp_replace(coalesce(auth.jwt() ->> 'phone', ''), '[^0-9]', '', 'g') = '998331007070';
+$$;
+
+-- E'lonni faqat egasi yoki admin o'zgartira / o'chira oladi.
+drop policy if exists "listings_update_own" on public.listings;
+drop policy if exists "listings_delete_own" on public.listings;
+create policy "listings_update_own" on public.listings for update to authenticated
+  using (owner_auth_id = auth.uid() or public.is_mish_owner())
+  with check (owner_auth_id = auth.uid() or public.is_mish_owner());
+create policy "listings_delete_own" on public.listings for delete to authenticated
+  using (owner_auth_id = auth.uid() or public.is_mish_owner());

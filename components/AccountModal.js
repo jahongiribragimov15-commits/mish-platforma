@@ -9,7 +9,9 @@ const TG_SESSION_KEY = 'mish_tg_session'
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
-  const [step, setStep] = useState('choose')      // choose | otp | telegram
+  const [step, setStep] = useState('choose')      // choose | otp | email | telegram
+  const [email, setEmail] = useState('')
+  const [emailCode, setEmailCode] = useState('')
   const [phone, setPhone] = useState('+998 ')
   const [otpPhone, setOtpPhone] = useState('')
   const [code, setCode] = useState('')
@@ -46,6 +48,8 @@ export default function AccountModal({ open, onClose }) {
     if (!open) return
     doneRef.current = false
     setStep('choose')
+    setEmail('')
+    setEmailCode('')
     setPhone('+998 ')
     setOtpPhone('')
     setCode('')
@@ -165,6 +169,58 @@ export default function AccountModal({ open, onClose }) {
         phone: p.phone || otpPhone || normalizePhone(phone).value,
         telegram: '',
         photo: p.photo_url || '',
+        ownerProof: j.ownerProof || '',
+      })
+    } catch {
+      setMsg(t('codeInvalid'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Email (Gmail) манзилга 6 хонали код юбориш.
+  const sendEmailCode = async (e) => {
+    e?.preventDefault()
+    const value = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) { setMsg(t('emailInvalid')); return }
+    if (!isSupabaseEnabled) { setMsg(t('authError')); return }
+    try {
+      setBusy(true)
+      setMsg('')
+      const { error } = await supabase.auth.signInWithOtp({
+        email: value,
+        options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
+      })
+      if (error) { setMsg(t(error.status === 429 ? 'emailTooMany' : 'authError')); return }
+      setEmail(value)
+      setEmailCode('')
+      setStep('email')
+    } catch {
+      setMsg(t('authError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // 6 хонали email кодини тасдиқлаш.
+  const verifyEmailCode = async (e) => {
+    e.preventDefault()
+    if (emailCode.length !== 6) { setMsg(t('codeInvalid')); return }
+    try {
+      setBusy(true)
+      setMsg('')
+      const { data, error } = await supabase.auth.verifyOtp({ email, token: emailCode, type: 'email' })
+      const u = data?.user
+      if (error || !u) { setMsg(t('codeInvalid')); return }
+      const meta = u.user_metadata || {}
+      finish({
+        provider: 'email',
+        authId: u.id,
+        name: meta.full_name || meta.name || u.email,
+        email: u.email || email,
+        phone: '',
+        telegram: '',
+        photo: meta.avatar_url || '',
       })
     } catch {
       setMsg(t('codeInvalid'))
@@ -223,6 +279,25 @@ export default function AccountModal({ open, onClose }) {
 
           {step === 'choose' && (
             <>
+              {/* Gmail манзилга 6 хонали код */}
+              <form className="phone-form" onSubmit={sendEmailCode} noValidate>
+                <label className="field">
+                  <span className="field-label">{t('emailLabel')}</span>
+                  <input
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="example@gmail.com"
+                  />
+                </label>
+                <button type="submit" className="btn btn-primary" disabled={busy}>✉️ {t('emailCodeBtn')}</button>
+              </form>
+
+              <p className="auth-or"><span>{t('or')}</span></p>
+
               {/* 1) Telegram — энг юқорида, яшил «Тавсия этилади ⭐» белгиси билан. */}
               <div className="login-options">
                 {TELEGRAM_BOT_NAME && (
@@ -289,6 +364,29 @@ export default function AccountModal({ open, onClose }) {
                 <button type="button" className="btn btn-ghost" onClick={() => { setStep('choose'); setCode(''); setMsg('') }}>{t('cancel')}</button>
                 <button type="submit" className="btn btn-primary" disabled={busy}>{t('codeVerify')}</button>
               </div>
+            </form>
+          )}
+
+          {step === 'email' && (
+            <form className="phone-form" onSubmit={verifyEmailCode}>
+              <p className="modal-sub">{t('emailCodeSent', { email })}</p>
+              <label className="field">
+                <span className="field-label">{t('emailCodeLabel')}</span>
+                <input
+                  value={emailCode}
+                  onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="000000"
+                  autoFocus
+                />
+              </label>
+              {msg && <p className="form-error">{msg}</p>}
+              <div className="modal-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => { setStep('choose'); setMsg('') }}>{t('cancel')}</button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>{t('codeVerify')}</button>
+              </div>
+              <button type="button" className="btn-link" onClick={() => sendEmailCode()} disabled={busy}>↻ {t('resendCode')}</button>
             </form>
           )}
 
