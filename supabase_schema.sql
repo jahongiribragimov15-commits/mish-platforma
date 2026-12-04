@@ -246,10 +246,12 @@ create policy "listings_delete_own" on public.listings for delete to authenticat
   using (owner_auth_id = auth.uid() or public.is_mish_owner());
 
 -- ============================================================
---  MIŞ v6 — Supabase SQL Editor'ga to'liq nusxalab, "Run" bosing.
---  Qayta ishga tushirish xavfsiz. v5 o'zgarishlari ham shu ichida.
---  DIQQAT: avval serverga SUPABASE_SERVICE_ROLE_KEY qo'shing va v6 kodi
---  deploy bo'lsin, keyin bu SQL'ni ishga tushiring.
+--  MIŞ — supabase_update.sql
+--  Supabase → SQL Editor'ga to'liq nusxalab, BIR MARTA "Run" bosing.
+--  (Qayta ishga tushirish ham xavfsiz.)
+--  Ichida: profil sozlamalari, 6 ta bo'lim, chat, shoshilinch e'lon,
+--  avto va xarita ustunlari, xavfsizlik, ovozli xabar (voices bucket).
+--  AVVAL serverga SUPABASE_SERVICE_ROLE_KEY qo'shing va yangi kodni deploy qiling.
 -- ============================================================
 begin;
 
@@ -383,10 +385,34 @@ returns void language sql security definer set search_path = public as $$
 $$;
 revoke execute on function public.delete_expired_urgent() from public;
 
+-- 7) OVOZLI XABARLAR
+alter table public.listings add column if not exists voice_url     text;
+alter table public.listings add column if not exists voice_seconds integer;
+alter table public.messages add column if not exists voice_url     text;
+alter table public.messages add column if not exists voice_seconds integer;
+-- Ovozli xabarda matn bo'sh bo'lishi mumkin.
+alter table public.messages drop constraint if exists messages_body_check;
+alter table public.messages add constraint messages_body_check
+  check (char_length(body) <= 1500 and (char_length(body) >= 1 or voice_url is not null));
+
+-- "voices" bucket: havola orqali eshitiladi, fayl 1.5 MB gacha, faqat audio.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('voices', 'voices', true, 1500000,
+        array['audio/mp4', 'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/aac'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Server (service_role) yuklaydi; Gmail/Google foydalanuvchisi faqat o'z papkasiga yoza oladi.
+drop policy if exists "voices_insert_own" on storage.objects;
+create policy "voices_insert_own" on storage.objects for insert to authenticated
+  with check (bucket_id = 'voices' and (storage.foldername(name))[1] = 'sb_' || auth.uid()::text);
+
 notify pgrst, 'reload schema';
 commit;
 
--- 7) Har soatda avtomatik o'chirish (pg_cron mavjud bo'lsa).
+-- 8) Har soatda avtomatik o'chirish (pg_cron mavjud bo'lsa).
 do $$
 begin
   create extension if not exists pg_cron;

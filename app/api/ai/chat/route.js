@@ -49,8 +49,10 @@ export async function POST(req) {
 
   try {
     const listings = await activeListings().catch(() => [])
-    const model = process.env.GEMINI_MODEL || 'gemini-flash-latest'
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+    // Калит ҳам ?key= параметрида, ҳам x-goog-api-key сарлавҳасида юборилади.
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
+    const res = await fetch(endpoint, {
       method: 'POST',
       cache: 'no-store',
       signal: AbortSignal.timeout(45000),

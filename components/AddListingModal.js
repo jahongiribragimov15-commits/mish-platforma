@@ -6,6 +6,8 @@ import { localize } from '@/lib/translit'
 import { beautifyDescription } from '@/lib/ai'
 import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import MapPicker from './MapPicker'
+import VoiceRecorder from './VoiceRecorder'
+import { uploadVoice, VOICE_ERRORS } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
 
@@ -20,12 +22,14 @@ const TYPES = [
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
-const SAVE_ERRORS = { not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
+const SAVE_ERRORS = { voice_not_ready: 'voiceNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
 
 export default function AddListingModal({ open, initialType = '', initialRent = '', onClose }) {
   const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()
   const [urgentDays, setUrgentDays] = useState(3)
   const [errorCode, setErrorCode] = useState('')
+  const [voice, setVoice] = useState(null)
+  const [recording, setRecording] = useState(false)
   const [type, setType] = useState(initialType)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -70,6 +74,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     setTelegram(tgName ? '@' + tgName.replace(/^@/, '') : '')
     setUrgentDays(3)
     setErrorCode('')
+    setVoice(null)
+    setRecording(false)
     setProfession('')
     setProfessionOther('')
     setRegion(profile?.region || '')
@@ -119,7 +125,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
   const submit = async (e) => {
     e.preventDefault()
-    if (busy) return
+    if (busy || recording) return
 
     setErrorCode('')
     if (!type) { setError('errType'); return }
@@ -163,7 +169,20 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     setError('')
     setBusy(true)
     try {
+      // Овоз бир марта юкланади; эълон сақланмай қолса, қайта юклашга ҳожат йўқ.
+      let sound = voice?.uploaded
+      if (voice && !sound) {
+        const up = await uploadVoice(account, voice)
+        if (!up.ok) {
+          if (up.error === 'auth') { askRelogin(); return }
+          setError(VOICE_ERRORS[up.error] || SAVE_ERRORS[up.error] || 'voiceFailed')
+          return
+        }
+        sound = { voiceUrl: up.voiceUrl, voiceSeconds: up.voiceSeconds }
+        setVoice({ ...voice, uploaded: sound })
+      }
       const result = await addListing({
+        ...(sound || {}),
         type,
         urgent,
         urgentDays: urgent ? urgentDays : 0,
@@ -390,6 +409,11 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
             </button>
           </div>
 
+          <div className="voice-field">
+            <span className="field-label">{t('voiceHint')}</span>
+            <VoiceRecorder value={voice} onChange={setVoice} onRecording={setRecording} />
+          </div>
+
           {isHouse && <MapPicker value={point} onChange={setPoint} />}
 
           <div className="field">
@@ -454,7 +478,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
           <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={() => onClose(false)}>{t('cancel')}</button>
-            <button type="submit" className={'btn btn-primary ' + (isHouse ? 'btn-house' : isEmployer ? 'btn-employer' : 'btn-work')} disabled={busy}>
+            <button type="submit" className={'btn btn-primary ' + (isHouse ? 'btn-house' : isEmployer ? 'btn-employer' : 'btn-work')} disabled={busy || recording}>
               {t('submit')}
             </button>
           </div>

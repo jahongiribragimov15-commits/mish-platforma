@@ -5,6 +5,7 @@ import { localize } from '@/lib/translit'
 import { normalizePhone } from '@/lib/validation'
 import { StarsDisplay } from './Stars'
 import ProfessionIcon from './ProfessionIcon'
+import AudioPlayer from './AudioPlayer'
 import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 
@@ -269,6 +270,8 @@ export default function ListingCard({ listing, onOpenReviews }) {
             {listing.carTransmission && <span className="meta-pill">⚙️ {t(transmissionKey(listing.carTransmission))}</span>}
           </div>
         )}
+
+        {listing.voiceUrl && <AudioPlayer src={listing.voiceUrl} seconds={listing.voiceSeconds} />}
 
         {listing.desc && <p className="card-desc">{localize(listing.desc, lang)}</p>}
 

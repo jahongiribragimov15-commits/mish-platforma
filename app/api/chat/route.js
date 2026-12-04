@@ -2,6 +2,7 @@ import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
 import { rows, notifyTelegram } from '@/lib/server/chat'
+import { ownVoiceUrl, voiceSeconds } from '@/lib/server/voice'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +32,7 @@ export async function GET(req) {
       }
       return Response.json({
         ok: true,
-        messages: list.reverse().map((m) => ({ id: m.id, mine: m.sender_uid === me.uid, body: m.body, at: m.created_at, read: !!m.read_at })),
+        messages: list.reverse().map((m) => ({ id: m.id, mine: m.sender_uid === me.uid, body: m.body, voiceUrl: m.voice_url || '', voiceSeconds: m.voice_seconds || 0, at: m.created_at, read: !!m.read_at })),
       })
     }
 
@@ -62,7 +63,8 @@ export async function POST(req) {
   const b = await req.json().catch(() => ({}))
   const listingId = String(b.listingId || '')
   const text = clip(b.body, 1500)
-  if (!isId(listingId) || !text) return fail('bad_input')
+  const voice = b.voiceUrl ? ownVoiceUrl(b.voiceUrl, me.uid) : ''
+  if (!isId(listingId) || (b.voiceUrl && !voice) || (!text && !voice)) return fail('bad_input')
 
   try {
     const l = (await rows(`/listings?id=eq.${listingId}&select=*&limit=1`))[0]
@@ -101,9 +103,10 @@ export async function POST(req) {
         sender_name: clip(profile?.name || b.senderName, 80) || 'MIŞ',
         receiver_name: clip(receiverName, 80),
         body: text,
+        ...(voice ? { voice_url: voice, voice_seconds: voiceSeconds(b.voiceSeconds) } : {}),
       }),
     })
-    if (!r?.ok) return fail('db_error', 502)
+    if (!r?.ok) return fail(voice ? 'voice_not_ready' : 'db_error', 502)
     const notified = recent.length ? false : await notifyTelegram(receiver).catch(() => false)
     return Response.json({ ok: true, peer: receiver, notified })
   } catch {

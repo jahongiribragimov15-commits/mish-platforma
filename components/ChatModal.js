@@ -1,7 +1,9 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
-import { api } from '@/lib/api'
+import { api, uploadVoice, VOICE_ERRORS } from '@/lib/api'
+import AudioPlayer from './AudioPlayer'
+import VoiceRecorder from './VoiceRecorder'
 import { useFullScreen } from '@/lib/useFullScreen'
 
 const ERRORS = { not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany' }
@@ -23,6 +25,8 @@ export default function ChatModal() {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [voice, setVoice] = useState(null)
+  const [recording, setRecording] = useState(false)
   const open = !!chat && !!account
   const listingId = chat?.listingId || ''
   const peer = chat?.peer || ''
@@ -41,6 +45,8 @@ export default function ChatModal() {
     if (!open) return
     setMessages(null)
     setText('')
+    setVoice(null)
+    setRecording(false)
     setError(inThread && !peer ? 'chatNoOwner' : '')
     countRef.current = 0
     if (!inThread) {
@@ -62,14 +68,26 @@ export default function ChatModal() {
 
   const send = async (e) => {
     e.preventDefault()
-    const body = text.trim()
-    if (!body || busy || !peer) return
+    const body = voice ? '' : text.trim()
+    if ((!body && !voice) || busy || !peer) return
     setBusy(true)
+    setError('')
+    let sound = {}
+    if (voice) {
+      const up = await uploadVoice(account, voice)
+      if (!up.ok) {
+        setBusy(false)
+        setError(VOICE_ERRORS[up.error] || ERRORS[up.error] || 'voiceFailed')
+        return
+      }
+      sound = { voiceUrl: up.voiceUrl, voiceSeconds: up.voiceSeconds }
+    }
     const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
-    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, body, senderName } })
+    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, body, senderName, ...sound } })
     setBusy(false)
-    if (!r.ok) { setError(ERRORS[r.error] || 'chatError'); return }
-    setText('')
+    if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return }
+    if (voice) setVoice(null)
+    else setText('')
     await load()
     refreshInbox()
   }
@@ -98,7 +116,7 @@ export default function ChatModal() {
             <span className="thread-main">
               <strong>{th.peerName || 'MIŞ'}</strong>
               <em>{th.title}</em>
-              <span>{th.last}</span>
+              <span>{th.last || '🎙️ ' + t('voiceMessage')}</span>
             </span>
             <span className="thread-side">
               <span>{when(th.at)}</span>
@@ -109,6 +127,7 @@ export default function ChatModal() {
         {inThread && peer && messages && messages.length === 0 && <p className="chat-note">{t('chatStart')}</p>}
         {inThread && (messages || []).map((m) => (
           <div key={m.id} className={'msg ' + (m.mine ? 'user' : 'ai')}>
+            {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} />}
             {m.body}
             <small>{when(m.at)}{m.mine ? (m.read ? ' ✓✓' : ' ✓') : ''}</small>
           </div>
@@ -125,8 +144,11 @@ export default function ChatModal() {
             </div>
           )}
           <form className="ai-input" onSubmit={send}>
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} placeholder={t('chatPlaceholder')} enterKeyHint="send" />
-            <button type="submit" className="send-btn" disabled={busy} aria-label={t('aiSend')}>➤</button>
+            {!recording && !voice && (
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} placeholder={t('chatPlaceholder')} enterKeyHint="send" />
+            )}
+            <VoiceRecorder key={listingId + peer} compact value={voice} onChange={setVoice} onRecording={setRecording} />
+            {!recording && <button type="submit" className="send-btn" disabled={busy} aria-label={t('aiSend')}>{busy ? '…' : '➤'}</button>}
           </form>
         </>
       )}

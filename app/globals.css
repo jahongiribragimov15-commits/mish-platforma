@@ -704,3 +704,20 @@ button.brand { border: 0; background: transparent; padding: 0; text-align: left;
 .thread-main em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--blue-d); }
 .thread-main span { font-size: 13px; color: var(--muted); }
 .thread-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 11.5px; color: var(--muted); }
+
+/* ---------- овозли хабар ---------- */
+.voice-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.voice-add { width: 100%; }
+.voice-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.voice-box.recording { padding: 8px 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; }
+.voice-box.recording strong { flex: 1; color: #b91c1c; font-variant-numeric: tabular-nums; }
+.voice-dot { width: 11px; height: 11px; border-radius: 50%; background: #ef4444; animation: pulseUrgent 1.2s infinite; }
+.voice-error { margin: 0; font-size: 12.5px; }
+.ai-input { flex-wrap: wrap; align-items: center; }
+.ai-input .voice-error { flex-basis: 100%; }
+.audio-player { display: inline-flex; align-items: center; gap: 9px; min-width: 190px; max-width: 100%; padding: 6px 12px 6px 6px; background: #f1f5f9; border-radius: 999px; color: #0f172a; }
+.card-body .audio-player { display: flex; }
+.audio-btn { width: 34px; height: 34px; flex: 0 0 auto; border: 0; border-radius: 50%; background: #0F1E3D; color: #fff; font-size: 13px; }
+.audio-track { flex: 1; height: 5px; min-width: 60px; border-radius: 3px; background: #cbd5e1; overflow: hidden; }
+.audio-track i { display: block; height: 100%; background: #B8924A; }
+.audio-time { font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
