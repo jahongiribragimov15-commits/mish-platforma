@@ -103,9 +103,10 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
                         {notify ? t('notifyOnShort') : t('notifyOn')}
                       </button>
                       {isOwner && (
-                        <Link className="account-link" href="/admin" onClick={() => setMenuOpen(false)}>🛡️ {t('adminTitle')}</Link>
-                      )}
-                      <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
+                        <Link className="account-link" href="/admin" onClick={() => setMenuOpen(false)}>
+                          🛡️ {t('adminTitle')}
+                        </Link>
+                      )}                      <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
                     </div>
                   </>
                 )}
