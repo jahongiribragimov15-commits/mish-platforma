@@ -1,7 +1,12 @@
 import { adminPassword, safeEqual, verifyOwner } from '@/lib/ownerServer'
+import { rateLimit } from '@/lib/server/session'
 
 // Админ панелга кириш: аккаунт эганики экани ҳам, парол ҳам серверда текширилади.
 export async function POST(req) {
+  // Паролни танлаб топишга қарши.
+  const ip = (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
+  if (!rateLimit('admin:' + ip, 8, 10 * 60000)) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
+
   let body
   try {
     body = await req.json()
@@ -12,6 +17,8 @@ export async function POST(req) {
   if (!(await verifyOwner({ accessToken: body?.accessToken, ownerProof: body?.ownerProof }))) {
     return Response.json({ ok: false, error: 'not_owner' }, { status: 403 })
   }
+
+  if (!adminPassword()) return Response.json({ ok: false, error: 'not_configured' }, { status: 503 })
 
   // Телефон клавиатураси қўшиб юборадиган бўш жойлар ҳисобга олинмайди.
   const pass = String(body?.password ?? '').trim()

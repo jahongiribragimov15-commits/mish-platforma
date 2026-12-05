@@ -67,7 +67,12 @@ export async function POST(req) {
   if (!isId(listingId) || (b.voiceUrl && !voice) || (!text && !voice)) return fail('bad_input')
 
   try {
-    const l = (await rows(`/listings?id=eq.${listingId}&select=*&limit=1`))[0]
+    // «shop-<id>» — дўкон билан суҳбат.
+    let l
+    if (listingId.startsWith('shop-')) {
+      const shop = (await rows(`/shops?id=eq.${encodeURIComponent(listingId.slice(5))}&select=owner_key,name&limit=1`))[0]
+      l = shop && { owner_key: shop.owner_key, name: shop.name, profession: '🏪 ' + shop.name }
+    } else l = (await rows(`/listings?id=eq.${listingId}&select=*&limit=1`))[0]
     const seller = l ? l.owner_key || (l.owner_auth_id ? 'sb_' + l.owner_auth_id : '') : ''
 
     let receiver = seller

@@ -2,6 +2,7 @@ import { supaFetch, supaConfig } from '@/lib/telegramServer'
 import { getIdentity, rateLimit, fail, secureServer } from '@/lib/server/session'
 import { buildRow, insertWithFallback } from '@/lib/server/listingRow'
 import { cleanupExpiredUrgent } from '@/lib/server/cleanup'
+import { findShop } from '@/lib/server/shops'
 
 // Эълонни сақлаш. Барча кириш усуллари (Gmail, Google, Telegram, телефон) учун ишлайди.
 export async function POST(req) {
@@ -16,6 +17,19 @@ export async function POST(req) {
   try { body = await req.json() } catch { return fail('bad_input') }
   const { row, error } = buildRow(body?.listing, identity)
   if (error) return fail(error)
+
+  // Дўкон товари: фақат дўкон эгаси қўша олади.
+  const shopId = String(body.listing.shopId || '')
+  if (shopId) {
+    if (!secureServer()) return fail('not_configured', 503)
+    if (!/^[0-9a-f-]{36}$/i.test(shopId)) return fail('bad_input')
+    const r = await findShop(`id=eq.${shopId}&owner_key=eq.${encodeURIComponent(identity.uid)}`)
+    if (r.error) return r.error
+    if (!r.shop) return fail('forbidden', 403)
+    row.shop_id = shopId
+    // Дўкон товарлари бир йил фаол туради.
+    if (!row.urgent) row.expires_at = new Date(Date.now() + 365 * 86400000).toISOString()
+  }
 
   // Service role бўлса сервер ёзади; бўлмаса фойдаланувчининг ўз Supabase токени билан.
   const send = (data) => {

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, carTitle, fuelKey, transmissionKey } from '@/lib/categories'
 import ListingCard from './ListingCard'
+import { usePaged, Pager } from './Pagination'
 import RegionSelect from './RegionSelect'
 
 const SORTS = [
@@ -61,6 +62,8 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
         return (b.createdAt || 0) - (a.createdAt || 0)
       })
   }, [listings, type, q, region, district, urgentOnly, favOnly, favorites, priceMin, priceMax, sort, isAuto, fuel, gear, yearMin, mileageMax])
+
+  const paged = usePaged(items, JSON.stringify([type, q, region, district, urgentOnly, favOnly, priceMin, priceMax, sort, fuel, gear, yearMin, mileageMax]))
 
   return (
     <section className="section">
@@ -141,9 +144,10 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
         </div>
       ) : (
         <div className="grid">
-          {items.map((l) => <ListingCard key={l.id} listing={l} onOpenReviews={onOpenReviews} />)}
+          {paged.shown.map((l) => <ListingCard key={l.id} listing={l} onOpenReviews={onOpenReviews} />)}
         </div>
       )}
+      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
     </section>
   )
 }

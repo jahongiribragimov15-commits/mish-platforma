@@ -4,6 +4,7 @@ import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { parseQuery, searchListings, hasCriteria } from '@/lib/ai'
 import { useFullScreen } from '@/lib/useFullScreen'
+import { compressImage } from '@/lib/image'
 import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, carTitle, isGoods } from '@/lib/categories'
 
@@ -11,11 +12,13 @@ const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiKeyError', ai_busy:
 
 // AI Ёрдамчи — Google Gemini (/api/ai/chat). Ишламаса, платформадан оддий қидирув.
 export default function AIHelper({ open, onClose }) {
-  const { t, lang, listings, professions, incCall, openChat, myUid } = useStore()
+  const { t, lang, listings, visibleListings, professions, incCall, openChat, myUid } = useStore()
   const [input, setInput] = useState('')
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState([])
+  const [photo, setPhoto] = useState('')
+  const fileRef = useRef(null)
   const bodyRef = useRef(null)
   const panelRef = useRef(null)
 
@@ -28,18 +31,21 @@ export default function AIHelper({ open, onClose }) {
   if (!open) return null
 
   const send = async (text) => {
-    const q = (text !== undefined ? text : input).trim()
+    const typed = (text !== undefined ? text : input).trim()
+    const q = typed || (photo ? t('aiImagePrompt') : '')
     if (!q || busy) return
-    const history = [...messages, { id: 'u' + Date.now(), role: 'user', text: q }]
+    const history = [...messages, { id: 'u' + Date.now(), role: 'user', text: q, image: photo }]
     setMessages(history)
     setInput('')
+    setPhoto('')
     setBusy(true)
     let answer
+    const withImage = history.filter((m) => m.image).pop()
     try {
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lang, messages: history.filter((m) => !m.failed).map((m) => ({ role: m.role, text: m.text })) }),
+        body: JSON.stringify({ lang, messages: history.filter((m) => !m.failed).map((m) => ({ role: m.role, text: m.text, ...(m === withImage ? { image: m.image } : {}) })) }),
       })
       const j = await res.json()
       if (!j.ok) throw new Error(j.error)
@@ -56,6 +62,11 @@ export default function AIHelper({ open, onClose }) {
     }
     setBusy(false)
     setMessages((m) => [...m, { id: 'a' + Date.now(), role: 'ai', ...answer }])
+  }
+
+  const pickImage = async (file) => {
+    if (!file) return
+    try { setPhoto(await compressImage(file, { maxSide: 1024 })) } catch { alert(t('photoError')) }
   }
 
   const startVoice = () => {
@@ -85,8 +96,8 @@ export default function AIHelper({ open, onClose }) {
       <div className="ai-body" ref={bodyRef}>
         <div className="msg ai">{t('aiHello')}</div>
         {messages.map((m) => {
-          if (m.role === 'user') return <div className="msg user" key={m.id}>{m.text}</div>
-          const found = (m.listingIds || []).map((id) => listings.find((l) => l.id === id)).filter(Boolean)
+          if (m.role === 'user') return <div className="msg user" key={m.id}>{m.image && <img className="msg-img" src={m.image} alt="" />}{m.text}</div>
+          const found = (m.listingIds || []).map((id) => visibleListings.find((l) => l.id === id)).filter(Boolean)
           return (
             <div className="msg ai" key={m.id}>
               <div className="msg-text">{m.text.replace(/\*\*/g, '')}</div>
@@ -117,7 +128,16 @@ export default function AIHelper({ open, onClose }) {
         {quick.map((q) => <button key={q} type="button" className="quick-btn" onClick={() => send(q)}>{q}</button>)}
       </div>
 
+      {photo && (
+        <div className="ai-attach">
+          <img src={photo} alt="" />
+          <button type="button" className="btn btn-ghost sm" onClick={() => setPhoto('')}>✕</button>
+        </div>
+      )}
+
       <div className="ai-input">
+        <button type="button" className="mic-btn" onClick={() => fileRef.current?.click()} aria-label={t('aiPhoto')} title={t('aiPhoto')}>📷</button>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}

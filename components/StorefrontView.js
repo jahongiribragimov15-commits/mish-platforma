@@ -1,0 +1,111 @@
+'use client'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useStore } from '@/lib/store'
+import { api } from '@/lib/api'
+import { shopIcon } from '@/lib/shops'
+import PageShell from './PageShell'
+import ShopEditor from './ShopEditor'
+import ShopMap from './ShopMap'
+import ListingCard from './ListingCard'
+import AddListingModal from './AddListingModal'
+import ReviewsModal from './ReviewsModal'
+import { usePaged, Pager } from './Pagination'
+
+const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
+
+function Storefront({ slug, openAccount }) {
+  const { t, account, hydrated, myUid, visibleListings, openChat } = useStore()
+  const [shop, setShop] = useState(null)
+  const [error, setError] = useState('')
+  const [editor, setEditor] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [review, setReview] = useState(null)
+
+  useEffect(() => {
+    if (!hydrated) return
+    let alive = true
+    api('/api/shops/' + encodeURIComponent(slug), { account }).then((r) => {
+      if (!alive) return
+      if (r.ok) { setShop(r.shop); setError('') }
+      else { setShop(null); setError(ERRORS[r.error] || 'shopLoadError') }
+    })
+    return () => { alive = false }
+  }, [slug, hydrated, myUid]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const goods = shop ? visibleListings.filter((l) => l.shopId === shop.id).sort((a, b) => b.createdAt - a.createdAt) : []
+  const paged = usePaged(goods, slug)
+
+  if (error) return <div className="empty"><div className="empty-emoji">🏪</div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
+  if (!shop) return <p className="chat-note">⏳</p>
+
+  const mine = !!myUid && shop.ownerKey === myUid
+  const hasPoint = shop.latitude != null && shop.longitude != null
+
+  const chat = () => {
+    if (!account) { openAccount(); return }
+    openChat({ listingId: 'shop-' + shop.id, peer: shop.ownerKey, title: shop.name, peerName: shop.name })
+  }
+
+  return (
+    <section className="section">
+      <div className="storefront">
+        {shop.banner ? <img className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
+        <div className="storefront-body">
+          {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
+          <h1>{shop.name}</h1>
+          {shop.verified && <span className="verified-chip">✓ {t('shopVerified')}</span>}
+          <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours ? ' · 🕘 ' + shop.hours : ''}</p>
+          {shop.address && <p className="storefront-meta">📍 {shop.address}</p>}
+          {shop.description && <p>{shop.description}</p>}
+          {shop.hidden && <p className="form-error">{t('adminHidden')}</p>}
+          <div className="shops-hero-actions">
+            {mine ? (
+              <>
+                <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>+ {t('shopAddItem')}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setEditor(true)}>⚙️ {t('shopEdit')}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => openChat({})}>💬 {t('myMessages')}</button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={chat}>💬 {t('shopChat')}</button>
+            )}
+            {shop.phone && <a className="btn btn-call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}>📞 {t('call')}</a>}
+          </div>
+        </div>
+      </div>
+
+      <h2 className="section-title">🛍️ {t('shopGoods')} · {goods.length}</h2>
+      {goods.length === 0 && <p className="chat-note">{t('shopNoGoods')}</p>}
+      <div className="grid">
+        {paged.shown.map((l) => <ListingCard key={l.id} listing={l} onOpenReviews={setReview} />)}
+      </div>
+      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
+
+      {hasPoint && (
+        <div className="shop-map">
+          <h2 className="section-title">📍 {t('shopOnMap')}</h2>
+          <ShopMap lat={shop.latitude} lng={shop.longitude} />
+          <a className="btn-map" href={`https://yandex.com/maps/?pt=${shop.longitude},${shop.latitude}&z=16&l=map`} target="_blank" rel="noreferrer">🟡 Yandex Maps</a>
+        </div>
+      )}
+
+      {editor && (
+        <ShopEditor
+          shop={shop}
+          onClose={() => setEditor(false)}
+          onSaved={(s) => {
+            setEditor(false)
+            setShop(s)
+            if (s.slug !== slug) window.location.replace('/shop/' + s.slug)
+          }}
+        />
+      )}
+      <AddListingModal open={adding} shop={shop} onClose={() => setAdding(false)} />
+      <ReviewsModal open={!!review} listing={review} onClose={() => setReview(null)} />
+    </section>
+  )
+}
+
+export default function StorefrontView({ slug }) {
+  return <PageShell>{(p) => <Storefront slug={slug} {...p} />}</PageShell>
+}

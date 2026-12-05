@@ -22,9 +22,9 @@ const TYPES = [
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
-const SAVE_ERRORS = { voice_not_ready: 'voiceNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
+const SAVE_ERRORS = { shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
 
-export default function AddListingModal({ open, initialType = '', initialRent = '', onClose }) {
+export default function AddListingModal({ open, initialType = '', initialRent = '', shop = null, onClose }) {
   const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()
   const [urgentDays, setUrgentDays] = useState(3)
   const [errorCode, setErrorCode] = useState('')
@@ -61,7 +61,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
   useEffect(() => {
     if (!open) return
-    setType(TYPES.some((x) => x.key === initialType) ? initialType : '')
+    setType(shop ? 'market' : TYPES.some((x) => x.key === initialType) ? initialType : '')
     setItemTitle('')
     setCar(NO_CAR)
     setPoint(null)
@@ -69,8 +69,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')
     const accountName = String(account?.name || '').includes('@') ? '' : account?.name || ''
     const tgName = profile?.telegram || account?.telegram || ''
-    setName(fullName || accountName)
-    setPhone(profile?.phone || account?.phone || '')
+    setName(shop?.name || fullName || accountName)
+    setPhone(shop?.phone || profile?.phone || account?.phone || '')
     setTelegram(tgName ? '@' + tgName.replace(/^@/, '') : '')
     setUrgentDays(3)
     setErrorCode('')
@@ -183,6 +183,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
       }
       const result = await addListing({
         ...(sound || {}),
+        ...(shop ? { shopId: shop.id } : {}),
         type,
         urgent,
         urgentDays: urgent ? urgentDays : 0,
@@ -228,13 +229,13 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     <div className="modal-overlay" onClick={() => onClose(false)}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>{t('addTitle')}</h2>
+          <h2>{shop ? '🏪 ' + t('shopAddItem') : t('addTitle')}</h2>
           <button className="modal-close" onClick={() => onClose(false)} aria-label="close">×</button>
         </div>
 
         <form className="modal-body" onSubmit={submit}>
-          <span className="field-label">{t('listingType')}</span>
-          <div className="type-toggle three">
+          {!shop && <span className="field-label">{t('listingType')}</span>}
+          {!shop && <div className="type-toggle three">
             {TYPES.map((tp) => (
               <button
                 key={tp.key}
@@ -247,7 +248,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                 <span className="type-hint">{t(tp.hint)}</span>
               </button>
             ))}
-          </div>
+          </div>}
 
           {!type && <p className="autofill-note">👆 {t('errType')}</p>}
           {type && account && <p className="autofill-note">✨ {t('autoFillNote')}</p>}

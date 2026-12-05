@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '@/lib/store'
 import ListingCard from './ListingCard'
+import { usePaged, Pager } from './Pagination'
 import RegionSelect from './RegionSelect'
 import HousesMap from './HousesMap'
 
@@ -69,6 +70,8 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
     { key: 'monthly', label: t('filterMonthly') },
     { key: 'sale', label: t('filterSale') },
   ]
+
+  const paged = usePaged(items, JSON.stringify([q, region, district, rentType, urgentOnly, favOnly, priceMin, priceMax, sort, nearMe]))
 
   return (
     <section className="accent-house">
@@ -162,11 +165,12 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
         </div>
       ) : (
         <div className="grid">
-          {items.map((l) => (
+          {paged.shown.map((l) => (
             <ListingCard key={l.id} listing={l} onOpenReviews={onOpenReviews} />
           ))}
         </div>
       )}
+      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
     </section>
   )
 }

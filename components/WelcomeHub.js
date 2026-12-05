@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useStore } from '@/lib/store'
 
 const CARDS = [
@@ -37,6 +38,15 @@ export default function WelcomeHub({ onOpenAI, onAdd }) {
           </button>
         ))}
       </div>
+
+      <Link className="hub-shops" href="/shops">
+        <span className="hub-shops-ic">🏪</span>
+        <span>
+          <strong>{t('hubShops')}</strong>
+          <em>{t('hubShopsSub')}</em>
+        </span>
+        <b>→</b>
+      </Link>
 
       <div className="hub-actions">
         <button type="button" className="hub-ai" onClick={onOpenAI}>✨ {t('hubAI')}</button>

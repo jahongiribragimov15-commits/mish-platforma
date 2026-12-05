@@ -6,7 +6,7 @@ import { createMap, pinIcon, UZ_CENTER } from '@/lib/leaflet'
 const round = (n) => Math.round(n * 1e6) / 1e6
 
 // Эълон бериш: харитадан нуқта қўйиш ёки «Менинг жойлашувим».
-export default function MapPicker({ value, onChange }) {
+export default function MapPicker({ value, onChange, label }) {
   const { t } = useStore()
   const boxRef = useRef(null)
   const apiRef = useRef(null)
@@ -72,7 +72,7 @@ export default function MapPicker({ value, onChange }) {
 
   return (
     <div className="field map-field">
-      <span className="field-label">📍 {t('mapPickLabel')}</span>
+      <span className="field-label">📍 {label || t('mapPickLabel')}</span>
       <div className="map-tools">
         <button type="button" className="btn btn-ghost sm" onClick={locate} disabled={locating}>
           🎯 {locating ? '…' : t('myLocation')}

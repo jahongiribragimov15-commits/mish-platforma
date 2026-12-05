@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { supabase } from '@/lib/supabase'
+import AdminShops from '@/components/AdminShops'
+import { usePaged, Pager } from '@/components/Pagination'
 
 // Фақат эга аккаунти кира олади; шахс ва парол (ADMIN_PASSWORD) серверда текширилади.
 const ADMIN_KEY = 'mish_admin_ok'
@@ -53,7 +55,7 @@ export default function AdminPage() {
         setErr('')
       } else {
         // 403 — аккаунт серверда тасдиқланмади: қайта кириш керак.
-        setErr(t(res.status === 403 ? 'adminRelogin' : 'adminWrongPass'))
+        setErr(t(res.status === 403 ? 'adminRelogin' : res.status === 503 ? 'adminNoPass' : res.status === 429 ? 'errTooMany' : 'adminWrongPass'))
       }
     } catch {
       setErr(t('adminWrongPass'))
@@ -78,6 +80,10 @@ export default function AdminPage() {
     })
     return Array.from(map.values())
   }, [users, allListings])
+
+  const pagedListings = usePaged(allListings)
+  const pagedReports = usePaged(reported)
+  const pagedUsers = usePaged(allUsers)
 
   if (!hydrated || !isOwner) return null
 
@@ -112,6 +118,7 @@ export default function AdminPage() {
     { key: 'listings', label: t('adminListings'), count: allListings.length },
     { key: 'reports', label: t('adminReports'), count: reported.length },
     { key: 'users', label: t('adminUsers'), count: allUsers.length },
+    { key: 'shops', label: '🏪 ' + t('adminShops') },
   ]
 
   return (
@@ -130,7 +137,7 @@ export default function AdminPage() {
       <div className="admin-tabs">
         {TABS.map((tb) => (
           <button key={tb.key} className={'admin-tab' + (tab === tb.key ? ' on' : '')} onClick={() => setTab(tb.key)}>
-            {tb.label} <span className="admin-tab-count">{tb.count}</span>
+            {tb.label} {tb.count !== undefined && <span className="admin-tab-count">{tb.count}</span>}
           </button>
         ))}
       </div>
@@ -138,7 +145,7 @@ export default function AdminPage() {
       {tab === 'listings' && (
         <div className="admin-list">
           {allListings.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {allListings.map((l) => (
+          {pagedListings.shown.map((l) => (
             <div className={'admin-row' + (l.hidden ? ' is-hidden' : '')} key={l.id}>
               <div className="admin-row-main">
                 <div className="admin-row-title">
@@ -170,13 +177,14 @@ export default function AdminPage() {
               </div>
             </div>
           ))}
+          <Pager page={pagedListings.page} pages={pagedListings.pages} onPage={pagedListings.setPage} />
         </div>
       )}
 
       {tab === 'reports' && (
         <div className="admin-list">
           {reported.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {reported.map((l) => (
+          {pagedReports.shown.map((l) => (
             <div className={'admin-row' + (l.hidden ? ' is-hidden' : '')} key={l.id}>
               <div className="admin-row-main">
                 <div className="admin-row-title">
@@ -195,13 +203,16 @@ export default function AdminPage() {
               </div>
             </div>
           ))}
+          <Pager page={pagedReports.page} pages={pagedReports.pages} onPage={pagedReports.setPage} />
         </div>
       )}
+
+      {tab === 'shops' && <AdminShops />}
 
       {tab === 'users' && (
         <div className="admin-list">
           {allUsers.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {allUsers.map((u) => {
+          {pagedUsers.shown.map((u) => {
             const isVerified = !!(u.phone && (verifiedUsers || []).includes(u.phone))
             return (
               <div className={'admin-row' + (blocked.includes(u.phone) ? ' is-hidden' : '')} key={(u.phone || u.name) + (u.provider || '')}>
@@ -233,6 +244,7 @@ export default function AdminPage() {
               </div>
             )
           })}
+          <Pager page={pagedUsers.page} pages={pagedUsers.pages} onPage={pagedUsers.setPage} />
         </div>
       )}
     </div>

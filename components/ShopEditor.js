@@ -1,0 +1,125 @@
+'use client'
+import { useRef, useState } from 'react'
+import { useStore } from '@/lib/store'
+import { api } from '@/lib/api'
+import { compressImage } from '@/lib/image'
+import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
+import { SHOP_CATEGORIES, SLUG_RE, slugify, shopIcon } from '@/lib/shops'
+import MapPicker from './MapPicker'
+import LogoMaker from './LogoMaker'
+
+const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig' }
+
+// Дўкон очиш ва таҳрирлаш ойнаси.
+export default function ShopEditor({ shop, onClose, onSaved }) {
+  const { t, account, profile, askRelogin } = useStore()
+  const [f, setF] = useState(() => ({
+    name: shop?.name || '',
+    slug: shop?.slug || '',
+    category: shop?.category || 'food',
+    description: shop?.description || '',
+    hours: shop ? shop.hours : '09:00–20:00',
+    phone: shop?.phone || profile?.phone || account?.phone || '+998 ',
+    address: shop?.address || '',
+    logo: shop?.logo || '',
+    banner: shop?.banner || '',
+  }))
+  const [point, setPoint] = useState(shop?.latitude != null ? { lat: shop.latitude, lng: shop.longitude } : null)
+  const [slugTouched, setSlugTouched] = useState(!!shop)
+  const [maker, setMaker] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const logoRef = useRef(null)
+  const bannerRef = useRef(null)
+
+  const set = (key) => (e) => setF((v) => ({ ...v, [key]: e.target.value }))
+  const setName = (e) => {
+    const name = e.target.value
+    setF((v) => ({ ...v, name, slug: slugTouched ? v.slug : slugify(name).replace(/-+$/, '') }))
+  }
+
+  const pick = async (key, file, maxSide) => {
+    if (!file) return
+    try {
+      const data = await compressImage(file, { maxSide })
+      setF((v) => ({ ...v, [key]: data }))
+    } catch {
+      setError('photoError')
+    }
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (busy) return
+    const slug = f.slug.replace(/-+$/, '')
+    if (f.name.trim().length < 2) { setError('errRequired'); return }
+    if (!SLUG_RE.test(slug)) { setError('shopSlugBad'); return }
+    if (!isValidPhone(f.phone)) { setError('errPhone'); return }
+    if (hasProfanity(f.name + ' ' + f.description)) { setError('errProfanity'); return }
+    setBusy(true)
+    setError('')
+    const r = await api('/api/shops', {
+      account,
+      method: 'POST',
+      body: { ...f, slug, phone: normalizePhone(f.phone).value, latitude: point?.lat ?? null, longitude: point?.lng ?? null },
+    })
+    setBusy(false)
+    if (r.ok) onSaved(r.shop)
+    else if (r.error === 'auth') askRelogin()
+    else setError(ERRORS[r.error] || 'shopSaveError')
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>🏪 {t(shop ? 'shopEdit' : 'shopOpen')}</h2>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="close">×</button>
+        </div>
+        <form className="modal-body profile-form" onSubmit={submit}>
+          <label className="field"><span className="field-label">{t('shopName')} *</span><input value={f.name} onChange={setName} maxLength={60} placeholder="Baraka" /></label>
+          <label className="field">
+            <span className="field-label">{t('shopSlug')} *</span>
+            <input value={f.slug} onChange={(e) => { setSlugTouched(true); setF((v) => ({ ...v, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })) }} maxLength={32} autoCapitalize="none" placeholder="baraka" />
+            <span className="field-note">mish.uz/shop/{f.slug || '…'}</span>
+          </label>
+          <label className="field">
+            <span className="field-label">{t('shopCategory')}</span>
+            <select value={f.category} onChange={set('category')}>
+              {SHOP_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.icon} {t('shopCat_' + c.key)}</option>)}
+            </select>
+          </label>
+          <label className="field"><span className="field-label">{t('shopDesc')}</span><textarea value={f.description} onChange={set('description')} rows={3} maxLength={1000} /></label>
+          <label className="field"><span className="field-label">{t('shopHours')}</span><input value={f.hours} onChange={set('hours')} maxLength={80} /></label>
+          <label className="field"><span className="field-label">{t('phoneLabel')} *</span><input value={f.phone} onChange={set('phone')} inputMode="tel" /></label>
+          <label className="field"><span className="field-label">{t('shopAddress')}</span><input value={f.address} onChange={set('address')} maxLength={160} /></label>
+          <MapPicker value={point} onChange={setPoint} label={t('shopOnMap')} />
+
+          <div className="field">
+            <span className="field-label">{t('shopLogo')}</span>
+            <div className="shop-logo-row">
+              {f.logo ? <img className="shop-logo" src={f.logo} alt="" /> : <span className="shop-logo">{shopIcon(f.category)}</span>}
+              <button type="button" className="btn btn-ghost sm" onClick={() => logoRef.current?.click()}>📷 {t('shopUpload')}</button>
+              <button type="button" className="btn btn-ai sm" onClick={() => setMaker((v) => !v)}>✨ {t('logoAI')}</button>
+              <input ref={logoRef} type="file" accept="image/*" hidden onChange={(e) => { pick('logo', e.target.files?.[0], 512); e.target.value = '' }} />
+            </div>
+            {maker && <LogoMaker name={f.name} category={f.category} onPick={(logo) => { setF((v) => ({ ...v, logo })); setMaker(false) }} />}
+          </div>
+
+          <div className="field">
+            <span className="field-label">{t('shopBanner')}</span>
+            {f.banner && <img className="shop-banner" src={f.banner} alt="" />}
+            <button type="button" className="btn btn-ghost sm" onClick={() => bannerRef.current?.click()}>🖼️ {t('shopUpload')}</button>
+            <input ref={bannerRef} type="file" accept="image/*" hidden onChange={(e) => { pick('banner', e.target.files?.[0], 1280); e.target.value = '' }} />
+          </div>
+
+          {error && <p className="form-error">{t(error)}</p>}
+          <div className="modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>{t('cancel')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{t('saveBtn')}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

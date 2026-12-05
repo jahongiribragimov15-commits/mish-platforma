@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import ListingCard from './ListingCard'
+import { usePaged, Pager } from './Pagination'
 import RegionSelect from './RegionSelect'
 
 const SCOPES = [
@@ -65,6 +66,8 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
         return (b.createdAt || 0) - (a.createdAt || 0)
       })
   }, [listings, scope, q, region, district, profession, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating, nearMe, activeRegion])
+
+  const paged = usePaged(items, JSON.stringify([scope, q, region, district, profession, urgentOnly, favOnly, priceMin, priceMax, sort, nearMe]))
 
   return (
     <section className="section accent-work">
@@ -167,11 +170,12 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
         </div>
       ) : (
         <div className="grid">
-          {items.map((l) => (
+          {paged.shown.map((l) => (
             <ListingCard key={l.id} listing={l} onOpenReviews={onOpenReviews} />
           ))}
         </div>
       )}
+      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
     </section>
   )
 }

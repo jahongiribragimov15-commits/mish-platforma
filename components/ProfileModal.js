@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
@@ -103,6 +104,8 @@ export default function ProfileModal({ open, welcome, onClose }) {
           ) : (
             <button type="button" className="btn btn-ghost" onClick={connectTelegram} disabled={busy}>🔔 {t('tgNotifyConnect')}</button>
           )}
+
+          <Link className="btn btn-ghost" href="/shops?manage=1" onClick={() => onClose(false)}>🏪 {t('shopOpen')} / {t('shopManage')}</Link>
 
           {msg && <p className="form-error">{t(msg)}</p>}
           <div className="modal-actions">

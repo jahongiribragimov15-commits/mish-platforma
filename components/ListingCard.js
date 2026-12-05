@@ -11,9 +11,6 @@ import { TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/ca
 
 const viewedOnce = new Set()
 
-// Тўғридан-тўғри улашиш ҳаволаси учун расмий домен.
-const SITE_URL = 'https://mish.uz'
-
 const HOUSE_PLACEHOLDER =
   "data:image/svg+xml," +
   encodeURIComponent(
@@ -91,7 +88,8 @@ export default function ListingCard({ listing, onOpenReviews }) {
 
   // Буюм ва машина номлари (iPhone, Chevrolet...) транслитерация қилинмайди.
   const titleText = goods ? listingTitle(listing, t) : localize(listingTitle(listing, t), lang)
-  const shareUrl = `${SITE_URL}/${listing.type}/${listing.id}`
+  // Улашиш ҳаволаси: жорий домендаги эълон саҳифаси.
+  const shareUrl = `${typeof window === 'undefined' ? 'https://mish.uz' : window.location.origin}/listing/${listing.id}`
 
   const mine = !!myUid && listing.ownerKey === myUid
   const hoursLeft = listing.urgentExpiresAt ? Math.max(1, Math.ceil((listing.urgentExpiresAt - Date.now()) / 3600000)) : 0
