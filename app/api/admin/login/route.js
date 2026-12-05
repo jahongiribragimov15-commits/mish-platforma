@@ -13,7 +13,8 @@ export async function POST(req) {
     return Response.json({ ok: false, error: 'not_owner' }, { status: 403 })
   }
 
-  const pass = String(body?.password ?? '')
+  // Телефон клавиатураси қўшиб юборадиган бўш жойлар ҳисобга олинмайди.
+  const pass = String(body?.password ?? '').trim()
   if (!pass || !safeEqual(pass, adminPassword())) {
     return Response.json({ ok: false, error: 'invalid' }, { status: 401 })
   }

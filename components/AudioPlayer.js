@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { setAudioSession } from '@/lib/audio'
 
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -22,6 +23,9 @@ export default function AudioPlayer({ src, seconds }) {
     if (current && current !== el) current.pause()
     current = el
     setBroken(false)
+    setAudioSession('playback')
+    // Аввалги уриниш хато берган бўлса, файл қайта юкланади.
+    if (el.error) el.load()
     el.play().catch(() => setBroken(true))
   }
 
@@ -30,7 +34,8 @@ export default function AudioPlayer({ src, seconds }) {
       <audio
         ref={audio}
         src={src}
-        preload="none"
+        playsInline
+        preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}

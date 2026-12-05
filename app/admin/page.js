@@ -92,6 +92,8 @@ export default function AdminPage() {
             <span className="field-label">{t('adminPassword')}</span>
             <input
               type="password"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={pass}
               onChange={(e) => setPass(e.target.value)}
               placeholder="••••••••"

@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import AudioPlayer, { clock } from './AudioPlayer'
+import { toMp3, setAudioSession } from '@/lib/audio'
 
 export const MAX_SECONDS = 60
 
-// iPhone ҳам эшита олиши учун аввал AAC (mp4), бўлмаса webm/ogg.
+// Ёзув формати қурилмага боғлиқ; юклашдан олдин MP3'га айлантирилади.
 const FORMATS = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
 
 // Овоз ёзиш. value: null | { blob, preview, seconds }.
@@ -14,6 +15,7 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact })
   const { t } = useStore()
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
+  const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
   const ref = useRef({})
 
@@ -23,6 +25,7 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact })
     r.stream?.getTracks().forEach((track) => track.stop())
     r.stream = null
     r.starting = false
+    setAudioSession('auto')
   }
 
   // Ойна ёпилса — микрофон дарҳол ўчади.
@@ -54,6 +57,7 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact })
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { setError('voiceUnsupported'); return }
     r.starting = true
     try {
+      setAudioSession('play-and-record')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (r.dead) { stream.getTracks().forEach((track) => track.stop()); return }
       r.stream = stream
@@ -62,15 +66,31 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact })
       const chunks = []
       const began = Date.now()
       rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
-      rec.onstop = () => {
+      rec.onstop = async () => {
         release()
         if (r.dead) return
+        if (r.cancelled) { setLive(false); return }
+        const blob = new Blob(chunks, { type: (rec.mimeType || mimeType || 'audio/webm').split(';')[0] })
+        if (!blob.size) { setLive(false); setError('voiceFailed'); return }
+        const length = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - began) / 1000)))
+        r.starting = true
+        setProcessing(true)
+        let sound = blob
+        let silent = false
+        try {
+          sound = await toMp3(blob)
+        } catch (e) {
+          // Айлантириб бўлмаса, асл ёзув юборилади; жим ёзув эса рад этилади.
+          silent = e?.message === 'silent'
+          if (!silent) console.warn('voice convert', e)
+        }
+        r.starting = false
+        if (r.dead) return
+        setProcessing(false)
         setLive(false)
         if (r.cancelled) return
-        const blob = new Blob(chunks, { type: (rec.mimeType || mimeType || 'audio/webm').split(';')[0] })
-        if (!blob.size) { setError('voiceFailed'); return }
-        const length = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - began) / 1000)))
-        onChange({ blob, preview: URL.createObjectURL(blob), seconds: length })
+        if (silent) { setError('voiceSilent'); return }
+        onChange({ blob: sound, preview: URL.createObjectURL(sound), seconds: length })
       }
       r.rec = rec
       r.cancelled = false
@@ -94,7 +114,7 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact })
         <span className="voice-dot" />
         <strong>{clock(seconds)} / {clock(MAX_SECONDS)}</strong>
         <button type="button" className="btn btn-ghost sm" onClick={cancel}>✕</button>
-        <button type="button" className="btn btn-danger sm" onClick={stop}>⏹ {t('voiceStop')}</button>
+        <button type="button" className="btn btn-danger sm" onClick={stop} disabled={processing}>{processing ? '…' : '⏹ ' + t('voiceStop')}</button>
       </div>
     )
   }
