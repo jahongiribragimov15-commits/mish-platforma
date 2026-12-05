@@ -7,6 +7,7 @@ import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
 import { SHOP_CATEGORIES, SLUG_RE, slugify, shopIcon } from '@/lib/shops'
 import MapPicker from './MapPicker'
 import LogoMaker from './LogoMaker'
+import ShopQr from './ShopQr'
 
 const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig' }
 
@@ -16,7 +17,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
   const [f, setF] = useState(() => ({
     name: shop?.name || '',
     slug: shop?.slug || '',
-    category: shop?.category || 'food',
+    category: shop?.category || 'electronics',
     description: shop?.description || '',
     hours: shop ? shop.hours : '09:00–20:00',
     phone: shop?.phone || profile?.phone || account?.phone || '+998 ',
@@ -77,6 +78,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <button type="button" className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <form className="modal-body profile-form" onSubmit={submit}>
+          {shop && <ShopQr shop={shop} />}
           <label className="field"><span className="field-label">{t('shopName')} *</span><input value={f.name} onChange={setName} maxLength={60} placeholder="Baraka" /></label>
           <label className="field">
             <span className="field-label">{t('shopSlug')} *</span>

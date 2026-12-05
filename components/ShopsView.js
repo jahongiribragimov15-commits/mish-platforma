@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
-import { SHOP_CATEGORIES, shopIcon } from '@/lib/shops'
+import { SHOP_CATEGORIES } from '@/lib/shops'
+import ShopCard from './ShopCard'
+import ShopQr from './ShopQr'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import { Pager } from './Pagination'
@@ -74,6 +76,7 @@ function Shops({ openAccount }) {
         <div className="shops-hero-actions">
           <button type="button" className="btn btn-primary" onClick={manage}>🏪 {t(mine ? 'shopManage' : 'shopOpen')}</button>
           {mine && <Link className="btn btn-ghost" href={'/shop/' + mine.slug}>👀 {t('shopView')}</Link>}
+          {mine && <ShopQr shop={mine} />}
         </div>
       </div>
 
@@ -95,17 +98,7 @@ function Shops({ openAccount }) {
       {list === null && <p className="chat-note">⏳</p>}
       {list?.length === 0 && !error && <div className="empty"><div className="empty-emoji">🏪</div><h3>{t('shopsEmpty')}</h3></div>}
       <div className="grid">
-        {(list || []).map((s) => (
-          <Link key={s.id} className="shop-card" href={'/shop/' + s.slug}>
-            {s.logo ? <img className="shop-logo" src={s.logo} alt="" loading="lazy" /> : <span className="shop-logo">{shopIcon(s.category)}</span>}
-            <span className="shop-card-main">
-              <strong>{s.name}</strong>
-              {s.verified && <span className="verified-chip">✓ {t('shopVerified')}</span>}
-              <span>{shopIcon(s.category)} {t('shopCat_' + s.category)}{s.hours ? ' · 🕘 ' + s.hours : ''}</span>
-              {s.address && <span>📍 {s.address}</span>}
-            </span>
-          </Link>
-        ))}
+        {(list || []).map((s) => <ShopCard key={s.id} shop={s} />)}
       </div>
       <Pager page={page} hasMore={hasMore} onPage={setPage} />
 

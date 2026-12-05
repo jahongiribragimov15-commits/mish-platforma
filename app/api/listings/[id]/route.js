@@ -2,6 +2,7 @@ import { supaFetch } from '@/lib/telegramServer'
 import { verifyOwner } from '@/lib/ownerServer'
 import { getIdentity, fail, isId, secureServer } from '@/lib/server/session'
 import { removeVoiceFiles } from '@/lib/server/voice'
+import { removeImages } from '@/lib/server/images'
 
 // Эълонни ўчириш / узайтириш (эгаси) ва модерация (админ).
 async function authorize(req, id) {
@@ -28,6 +29,7 @@ export async function DELETE(req, { params }) {
   const r = await supaFetch(`/listings?id=eq.${id}`, { method: 'DELETE' })
   if (!r?.ok) return fail('db_error', 502)
   await removeVoiceFiles([a.row.voice_url])
+  await removeImages('images', a.row.images, a.row.owner_key)
   return Response.json({ ok: true })
 }
 

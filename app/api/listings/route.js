@@ -2,7 +2,30 @@ import { supaFetch, supaConfig } from '@/lib/telegramServer'
 import { getIdentity, rateLimit, fail, secureServer } from '@/lib/server/session'
 import { buildRow, insertWithFallback } from '@/lib/server/listingRow'
 import { cleanupExpiredUrgent } from '@/lib/server/cleanup'
-import { findShop } from '@/lib/server/shops'
+import { findShop, isAdmin } from '@/lib/server/shops'
+import { queryListings } from '@/lib/server/query'
+import { storeImages } from '@/lib/server/images'
+
+export const dynamic = 'force-dynamic'
+
+// Рўйхат: фильтр + 12 тадан саҳифалаш.  ?mine=1 — ўзимники;  ?admin=1 — барчаси (эга).
+export async function GET(req) {
+  if (!supaConfig().ok) return fail('not_configured', 503)
+  const q = new URL(req.url).searchParams
+  const scope = {}
+  if (q.get('mine')) {
+    const identity = await getIdentity(req)
+    if (!identity) return fail(secureServer() ? 'auth' : 'not_configured', secureServer() ? 401 : 503)
+    scope.ownerKey = identity.uid
+    scope.authId = identity.authId
+  } else if (q.get('admin')) {
+    if (!(await isAdmin(req, await getIdentity(req)))) return fail('forbidden', 403)
+    scope.admin = true
+  }
+  const r = await queryListings(q, scope).catch(() => ({ error: 'db_error' }))
+  if (r.error) return fail(r.error, 502)
+  return Response.json({ ok: true, listings: r.rows, total: r.total, page: r.page, pages: r.pages })
+}
 
 // Эълонни сақлаш. Барча кириш усуллари (Gmail, Google, Telegram, телефон) учун ишлайди.
 export async function POST(req) {
@@ -30,6 +53,8 @@ export async function POST(req) {
     // Дўкон товарлари бир йил фаол туради.
     if (!row.urgent) row.expires_at = new Date(Date.now() + 365 * 86400000).toISOString()
   }
+
+  row.images = await storeImages('images', identity.uid, row.images)
 
   // Service role бўлса сервер ёзади; бўлмаса фойдаланувчининг ўз Supabase токени билан.
   const send = (data) => {

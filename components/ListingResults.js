@@ -1,0 +1,23 @@
+'use client'
+import { useStore } from '@/lib/store'
+import ListingCard from './ListingCard'
+import { Pager } from './Pagination'
+
+export const LIST_ERRORS = { v8_not_ready: 'v8NotReady', not_configured: 'errConfig', network: 'errNetwork', auth: 'errRelogin' }
+
+// Серверда саҳифаланган эълонлар панжараси.
+export default function ListingResults({ result, onOpenReviews, onCart, empty }) {
+  const { t } = useStore()
+  const { items, loading, error, page, pages, setPage } = result
+  if (error) return <p className="form-error">{t(LIST_ERRORS[error] || 'loadError')}</p>
+  if (loading && !items.length) return <p className="chat-note">⏳ {t('loading')}</p>
+  if (!items.length && page === 1) return empty || <p className="chat-note">{t('noResults')}</p>
+  return (
+    <>
+      <div className={'grid' + (loading ? ' is-loading' : '')}>
+        {items.map((l) => <ListingCard key={l.id} listing={l} onOpenReviews={onOpenReviews} onCart={onCart} />)}
+      </div>
+      <Pager page={page} pages={pages} onPage={setPage} />
+    </>
+  )
+}

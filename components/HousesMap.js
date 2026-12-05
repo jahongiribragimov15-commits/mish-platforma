@@ -3,14 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { createMap } from '@/lib/leaflet'
 import { formatPrice } from '@/lib/format'
+import { useListings } from '@/lib/useListings'
 
 const hasPoint = (l) => Number.isFinite(l.latitude) && Number.isFinite(l.longitude)
 
 // Уйлар харитада — нархлари билан.
-export default function HousesMap({ items, onClose }) {
+export default function HousesMap({ params, onClose }) {
   const { t, incCall } = useStore()
   const boxRef = useRef(null)
   const [err, setErr] = useState(false)
+  const { items } = useListings({ ...params, map: true })
   const points = items.filter(hasPoint)
   const key = points.map((l) => l.id).join('|')
 
@@ -59,9 +61,7 @@ export default function HousesMap({ items, onClose }) {
         <strong>{t('housesOnMap')} · {points.length}</strong>
         <button type="button" className="full-close" onClick={onClose} aria-label={t('close')}>✕</button>
       </div>
-      {(err || points.length < items.length) && (
-        <p className="map-note">{err ? t('mapError') : t('mapNoPoint', { n: items.length - points.length })}</p>
-      )}
+      {err && <p className="map-note">{t('mapError')}</p>}
       <div className="map-box map-box-full" ref={boxRef} />
     </div>
   )

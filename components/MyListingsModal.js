@@ -3,17 +3,14 @@ import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { StarsDisplay } from './Stars'
 import { carTitle, isGoods } from '@/lib/categories'
+import { useListings } from '@/lib/useListings'
+import { Pager } from './Pagination'
 
 export default function MyListingsModal({ open, onClose }) {
-  const { t, lang, userListings, getStats, getRating, deleteListing, renewListing, account, myUid } = useStore()
+  const { t, lang, getStats, getRating, deleteListing, renewListing } = useStore()
+  const result = useListings(open ? { mine: true } : null)
   if (!open) return null
-
-  // Фақат жорий фойдаланувчининг ўз эълонлари (auth id ёки телефон бўйича).
-  const mine = userListings.filter((l) =>
-    (myUid && l.ownerKey === myUid) ||
-    (account?.authId && l.ownerAuthId === account.authId) ||
-    (account?.phone && l.phone === account.phone)
-  )
+  const mine = result.items
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -23,7 +20,7 @@ export default function MyListingsModal({ open, onClose }) {
           <button className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <div className="modal-body">
-          {mine.length === 0 ? (
+          {result.loading && !mine.length ? <p className="chat-note">⏳ {t('loading')}</p> : result.error ? <p className="form-error">{t(result.error === 'auth' ? 'errRelogin' : 'loadError')}</p> : mine.length === 0 ? (
             <div className="empty small">
               <div className="empty-emoji">📭</div>
               <p>{t('noMyListings')}</p>
@@ -72,6 +69,7 @@ export default function MyListingsModal({ open, onClose }) {
               })}
             </div>
           )}
+          <Pager page={result.page} pages={result.pages} onPage={result.setPage} />
         </div>
       </div>
     </div>

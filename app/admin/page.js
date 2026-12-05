@@ -1,20 +1,23 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { supabase } from '@/lib/supabase'
 import AdminShops from '@/components/AdminShops'
-import { usePaged, Pager } from '@/components/Pagination'
+import { Pager } from '@/components/Pagination'
+import AdminUsers from '@/components/AdminUsers'
+import AdminMigrate from '@/components/AdminMigrate'
+import { useListings } from '@/lib/useListings'
 
 // Фақат эга аккаунти кира олади; шахс ва парол (ADMIN_PASSWORD) серверда текширилади.
 const ADMIN_KEY = 'mish_admin_ok'
 
 export default function AdminPage() {
   const {
-    t, lang, account, isOwner, hydrated, allListings, users, blocked, verifiedUsers,
-    deleteListing, setVerified, setHidden, blockUser, unblockUser, setUserVerified,
+    t, lang, account, isOwner, hydrated, reports, blocked,
+    deleteListing, setVerified, setHidden, blockUser, unblockUser,
   } = useStore()
 
   const [authed, setAuthed] = useState(false)
@@ -70,20 +73,9 @@ export default function AdminPage() {
     setPass('')
   }
 
-  const reported = useMemo(() => allListings.filter((l) => (l.reportCount || 0) > 0), [allListings])
-  const allUsers = useMemo(() => {
-    const map = new Map()
-    ;(users || []).forEach((u) => map.set(u.phone || u.name, u))
-    allListings.forEach((l) => {
-      const k = l.phone || l.name
-      if (!map.has(k)) map.set(k, { name: l.name, phone: l.phone, provider: 'listing' })
-    })
-    return Array.from(map.values())
-  }, [users, allListings])
-
-  const pagedListings = usePaged(allListings)
-  const pagedReports = usePaged(reported)
-  const pagedUsers = usePaged(allUsers)
+  const all = useListings(authed && isOwner ? { admin: true } : null)
+  const reportedIds = Object.keys(reports || {}).join(',')
+  const flagged = useListings(authed && isOwner ? { admin: true, ids: reportedIds || '-' } : null)
 
   if (!hydrated || !isOwner) return null
 
@@ -115,9 +107,9 @@ export default function AdminPage() {
   }
 
   const TABS = [
-    { key: 'listings', label: t('adminListings'), count: allListings.length },
-    { key: 'reports', label: t('adminReports'), count: reported.length },
-    { key: 'users', label: t('adminUsers'), count: allUsers.length },
+    { key: 'listings', label: t('adminListings'), count: all.total },
+    { key: 'reports', label: t('adminReports'), count: flagged.total },
+    { key: 'users', label: t('adminUsers') },
     { key: 'shops', label: '🏪 ' + t('adminShops') },
   ]
 
@@ -144,8 +136,8 @@ export default function AdminPage() {
 
       {tab === 'listings' && (
         <div className="admin-list">
-          {allListings.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {pagedListings.shown.map((l) => (
+          {!all.loading && all.items.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
+          {all.items.map((l) => (
             <div className={'admin-row' + (l.hidden ? ' is-hidden' : '')} key={l.id}>
               <div className="admin-row-main">
                 <div className="admin-row-title">
@@ -177,14 +169,15 @@ export default function AdminPage() {
               </div>
             </div>
           ))}
-          <Pager page={pagedListings.page} pages={pagedListings.pages} onPage={pagedListings.setPage} />
+          <Pager page={all.page} pages={all.pages} onPage={all.setPage} />
+          <AdminMigrate />
         </div>
       )}
 
       {tab === 'reports' && (
         <div className="admin-list">
-          {reported.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {pagedReports.shown.map((l) => (
+          {!flagged.loading && flagged.items.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
+          {flagged.items.map((l) => (
             <div className={'admin-row' + (l.hidden ? ' is-hidden' : '')} key={l.id}>
               <div className="admin-row-main">
                 <div className="admin-row-title">
@@ -203,50 +196,13 @@ export default function AdminPage() {
               </div>
             </div>
           ))}
-          <Pager page={pagedReports.page} pages={pagedReports.pages} onPage={pagedReports.setPage} />
+          <Pager page={flagged.page} pages={flagged.pages} onPage={flagged.setPage} />
         </div>
       )}
 
       {tab === 'shops' && <AdminShops />}
 
-      {tab === 'users' && (
-        <div className="admin-list">
-          {allUsers.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
-          {pagedUsers.shown.map((u) => {
-            const isVerified = !!(u.phone && (verifiedUsers || []).includes(u.phone))
-            return (
-              <div className={'admin-row' + (blocked.includes(u.phone) ? ' is-hidden' : '')} key={(u.phone || u.name) + (u.provider || '')}>
-                <div className="admin-row-main">
-                  <div className="admin-row-title">
-                    <span className="admin-avatar">{(u.name || 'U').charAt(0).toUpperCase()}</span>
-                    {localize(u.name, lang)}
-                    {u.provider && <span className="admin-tag">{u.provider}</span>}
-                    {isVerified && <span className="admin-badge green">{t('adminVerifyUser')}</span>}
-                    {blocked.includes(u.phone) && <span className="admin-badge red">{t('adminBlocked')}</span>}
-                  </div>
-                  <div className="admin-row-meta">{u.phone || '—'}</div>
-                </div>
-                <div className="admin-row-actions">
-                  {u.phone && (
-                    <>
-                      <button
-                        className={'btn sm ' + (isVerified ? 'btn-ghost' : 'btn-verify')}
-                        onClick={() => setUserVerified(u.phone, !isVerified)}
-                      >
-                        {isVerified ? t('adminUnverifyUser') : t('adminVerifyUser')}
-                      </button>
-                      <button className="btn btn-ghost sm" onClick={() => (blocked.includes(u.phone) ? unblockUser(u.phone) : blockUser(u.phone))}>
-                        {blocked.includes(u.phone) ? t('adminUnblock') : t('adminBlock')}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-          <Pager page={pagedUsers.page} pages={pagedUsers.pages} onPage={pagedUsers.setPage} />
-        </div>
-      )}
+      {tab === 'users' && <AdminUsers />}
     </div>
   )
 }

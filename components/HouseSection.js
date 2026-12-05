@@ -1,10 +1,12 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useStore } from '@/lib/store'
-import ListingCard from './ListingCard'
-import { usePaged, Pager } from './Pagination'
+import { useListings } from '@/lib/useListings'
 import RegionSelect from './RegionSelect'
+import AttrFields from './AttrFields'
+import ListingResults from './ListingResults'
 import HousesMap from './HousesMap'
+import { attrParams } from './CatalogSection'
 
 const SORTS = [
   { key: 'new', label: 'sortNew' },
@@ -12,56 +14,28 @@ const SORTS = [
   { key: 'expensive', label: 'sortExpensive' },
 ]
 
+const START = { q: '', region: '', district: '', urgent: false, favOnly: false, nearMe: false, priceMin: '', priceMax: '', roomsMin: '', areaMin: '', sort: 'new' }
+
 export default function HouseSection({ onAdd, onOpenReviews }) {
-  const { t, listings, getRating, favorites, myRegion, setMyRegion, houseRent: rentType, setHouseRent: setRentType } = useStore()
+  const { t, favorites, myRegion, setMyRegion, houseRent: rentType, setHouseRent: setRentType } = useStore()
   const [mapView, setMapView] = useState(false)
-  const [q, setQ] = useState('')
-  const [region, setRegion] = useState('')
-  const [district, setDistrict] = useState('')
-  const [urgentOnly, setUrgentOnly] = useState(false)
-  const [priceMin, setPriceMin] = useState('')
-  const [priceMax, setPriceMax] = useState('')
-  const [sort, setSort] = useState('new')
-  const [favOnly, setFavOnly] = useState(false)
-  const [nearMe, setNearMe] = useState(false)
+  const [f, setF] = useState(START)
+  const [attrs, setAttrs] = useState({})
+  const set = (key) => (e) => setF((v) => ({ ...v, [key]: e.target.value }))
+  const toggle = (key) => () => setF((v) => ({ ...v, [key]: !v[key] }))
+  const activeRegion = myRegion || f.region
 
-  const activeRegion = myRegion || region
-
-  const items = useMemo(() => {
-    const ql = q.trim().toLowerCase()
-    return listings
-      .filter((l) => l.type === 'house')
-      .filter((l) => {
-        if (!rentType) return true
-        if (rentType === 'rent') return l.rentType === 'daily' || l.rentType === 'monthly'
-        return l.rentType === rentType
-      })
-      .filter((l) => (region ? l.region === region : true))
-      .filter((l) => (district ? l.district === district : true))
-      .filter((l) => (nearMe && activeRegion ? l.region === activeRegion : true))
-      .filter((l) => (urgentOnly ? l.urgent : true))
-      .filter((l) => (favOnly ? (favorites || []).includes(l.id) : true))
-      .filter((l) => (priceMin ? Number(l.price) >= Number(priceMin) : true))
-      .filter((l) => (priceMax ? Number(l.price) <= Number(priceMax) : true))
-      .filter((l) => {
-        if (!ql) return true
-        return (
-          (l.desc || '').toLowerCase().includes(ql) ||
-          (l.district || '').toLowerCase().includes(ql) ||
-          (l.region || '').toLowerCase().includes(ql) ||
-          (l.name || '').toLowerCase().includes(ql)
-        )
-      })
-      .sort((a, b) => {
-        if (sort === 'cheap') return (a.price || 0) - (b.price || 0)
-        if (sort === 'expensive') return (b.price || 0) - (a.price || 0)
-        if (a.urgent !== b.urgent) return a.urgent ? -1 : 1
-        const ra = getRating(a.id).avg
-        const rb = getRating(b.id).avg
-        if (rb !== ra) return rb - ra
-        return (b.createdAt || 0) - (a.createdAt || 0)
-      })
-  }, [listings, q, region, district, rentType, urgentOnly, favOnly, priceMin, priceMax, sort, favorites, getRating, nearMe, activeRegion])
+  const { favOnly, nearMe, ...filters } = f
+  const params = {
+    ...filters,
+    ...attrParams(attrs),
+    type: 'house',
+    noshop: true,
+    rent: rentType,
+    ...(nearMe && activeRegion ? { region: activeRegion } : {}),
+    ...(favOnly ? { ids: (favorites || []).join(',') || '-' } : {}),
+  }
+  const result = useListings(params)
 
   const chips = [
     { key: '', label: t('filterAll') },
@@ -70,8 +44,6 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
     { key: 'monthly', label: t('filterMonthly') },
     { key: 'sale', label: t('filterSale') },
   ]
-
-  const paged = usePaged(items, JSON.stringify([q, region, district, rentType, urgentOnly, favOnly, priceMin, priceMax, sort, nearMe]))
 
   return (
     <section className="accent-house">
@@ -86,33 +58,38 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
         <div className="filter-row">
           <label className="field search-field">
             <span className="field-label">🔍 {t('search')}</span>
-            <input
-              type="search"
-              value={q}
-              placeholder={t('searchHouse')}
-              onChange={(e) => setQ(e.target.value)}
-            />
+            <input type="search" value={f.q} placeholder={t('searchHouse')} onChange={set('q')} />
           </label>
-          <RegionSelect region={region} district={district} onChange={(r, d) => { setRegion(r); setDistrict(d); if (r) setMyRegion(r) }} />
+          <RegionSelect region={f.region} district={f.district} onChange={(region, district) => { setF((v) => ({ ...v, region, district })); if (region) setMyRegion(region) }} />
         </div>
+        <div className="filter-row">
+          <label className="field">
+            <span className="field-label">{t('roomsMin')}</span>
+            <select value={f.roomsMin} onChange={set('roomsMin')}>
+              <option value="">{t('filterAll')}</option>
+              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}+</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">{t('areaMin')}</span>
+            <input type="number" min="0" value={f.areaMin} onChange={set('areaMin')} placeholder="40" />
+          </label>
+        </div>
+        <AttrFields type="house" value={attrs} onChange={setAttrs} filter />
         <div className="filter-row price-row">
           <label className="field">
             <span className="field-label">{t('priceMin')}</span>
-            <input type="number" min="0" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} placeholder="0" />
+            <input type="number" min="0" value={f.priceMin} onChange={set('priceMin')} placeholder="0" />
           </label>
           <label className="field">
             <span className="field-label">{t('priceMax')}</span>
-            <input type="number" min="0" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} placeholder="10000000" />
+            <input type="number" min="0" value={f.priceMax} onChange={set('priceMax')} placeholder="10000000" />
           </label>
           <div className="sort-wrap">
             <span className="field-label">⇅ {t('sortLabel')}</span>
             <div className="sort-chips">
               {SORTS.map((s) => (
-                <button
-                  key={s.key}
-                  className={'chip chip-sort' + (sort === s.key ? ' on' : '')}
-                  onClick={() => setSort(s.key)}
-                >
+                <button key={s.key} type="button" className={'chip chip-sort' + (f.sort === s.key ? ' on' : '')} onClick={() => setF((v) => ({ ...v, sort: s.key }))}>
                   {t(s.label)}
                 </button>
               ))}
@@ -120,57 +97,34 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
           </div>
         </div>
         <div className="filter-row chips-row">
-          <button
-            className={'chip chip-near' + (nearMe ? ' on' : '')}
-            onClick={() => setNearMe((v) => !v)}
-            title={!activeRegion ? t('nearMeHint') : ''}
-          >
-            📍 {t('nearMe')}
-          </button>
+          <button type="button" className={'chip chip-near' + (nearMe ? ' on' : '')} onClick={toggle('nearMe')} title={!activeRegion ? t('nearMeHint') : ''}>📍 {t('nearMe')}</button>
           {nearMe && !activeRegion && <span className="near-hint">{t('nearMeHint')}</span>}
           {chips.map((c) => (
-            <button
-              key={c.key || 'all'}
-              className={'chip chip-house' + (rentType === c.key ? ' on' : '')}
-              onClick={() => setRentType(c.key)}
-            >
+            <button key={c.key || 'all'} type="button" className={'chip chip-house' + (rentType === c.key ? ' on' : '')} onClick={() => setRentType(c.key)}>
               {c.label}
             </button>
           ))}
-          <button
-            className={'chip chip-urgent' + (urgentOnly ? ' on' : '')}
-            onClick={() => setUrgentOnly((v) => !v)}
-          >
-            🔥 {t('urgentOnly')}
-          </button>
-          <button
-            className={'chip chip-fav' + (favOnly ? ' on' : '')}
-            onClick={() => setFavOnly((v) => !v)}
-          >
-            ❤️ {t('favoritesOnly')}
-          </button>
-          <span className="count-note">{items.length} {t('resultsCount')}</span>
+          <button type="button" className={'chip chip-urgent' + (f.urgent ? ' on' : '')} onClick={toggle('urgent')}>🔥 {t('urgentOnly')}</button>
+          <button type="button" className={'chip chip-fav' + (favOnly ? ' on' : '')} onClick={toggle('favOnly')}>❤️ {t('favoritesOnly')}</button>
+          <span className="count-note">{result.total} {t('resultsCount')}</span>
         </div>
       </div>
 
       <button type="button" className="btn btn-map-all" onClick={() => setMapView(true)}>{t('showOnMap')} 🗺️</button>
-      {mapView && <HousesMap items={items} onClose={() => setMapView(false)} />}
+      {mapView && <HousesMap params={params} onClose={() => setMapView(false)} />}
 
-      {items.length === 0 ? (
-        <div className="empty">
-          <div className="empty-emoji">🏠</div>
-          <h3>{t('noResults')}</h3>
-          <p>{t('tryOtherFilter')}</p>
-          <button className="btn btn-primary btn-house" onClick={() => onAdd('house')}>+ {t('postNow')}</button>
-        </div>
-      ) : (
-        <div className="grid">
-          {paged.shown.map((l) => (
-            <ListingCard key={l.id} listing={l} onOpenReviews={onOpenReviews} />
-          ))}
-        </div>
-      )}
-      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
+      <ListingResults
+        result={result}
+        onOpenReviews={onOpenReviews}
+        empty={(
+          <div className="empty">
+            <div className="empty-emoji">🏠</div>
+            <h3>{t('noResults')}</h3>
+            <p>{t('tryOtherFilter')}</p>
+            <button className="btn btn-primary btn-house" onClick={() => onAdd('house')}>+ {t('postNow')}</button>
+          </div>
+        )}
+      />
     </section>
   )
 }

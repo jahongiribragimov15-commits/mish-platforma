@@ -2,6 +2,7 @@ import { supaFetch, supaConfig } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, clip } from '@/lib/server/session'
 import { buildShop, publicShop, findShop, dbError, isAdmin, LIST_COLS } from '@/lib/server/shops'
 import { PAGE_SIZE, SHOP_CATEGORIES } from '@/lib/shops'
+import { storeImage, removeImages } from '@/lib/server/images'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,11 +46,15 @@ export async function POST(req) {
 
   const mine = await findShop(`owner_key=eq.${encodeURIComponent(identity.uid)}`)
   if (mine.error) return mine.error
+  row.logo = await storeImage('shops', identity.uid, row.logo)
+  row.banner = await storeImage('shops', identity.uid, row.banner)
   const res = await supaFetch(mine.shop ? `/shops?id=eq.${mine.shop.id}` : '/shops', {
     method: mine.shop ? 'PATCH' : 'POST',
     headers: { Prefer: 'return=representation' },
     body: JSON.stringify(mine.shop ? row : { ...row, owner_key: identity.uid }),
   })
   if (!res?.ok) return dbError(res)
+  // Алмаштирилган эски расмлар ўчирилади.
+  if (mine.shop) await removeImages('shops', [mine.shop.logo, mine.shop.banner].filter((u) => u && u !== row.logo && u !== row.banner), identity.uid)
   return Response.json({ ok: true, shop: publicShop((await res.json())[0]) })
 }

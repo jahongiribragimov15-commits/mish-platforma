@@ -2,17 +2,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
-import { parseQuery, searchListings, hasCriteria } from '@/lib/ai'
+import { parseQuery, hasCriteria } from '@/lib/ai'
 import { useFullScreen } from '@/lib/useFullScreen'
 import { compressImage } from '@/lib/image'
 import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, carTitle, isGoods } from '@/lib/categories'
+import { fromRow } from '@/lib/fromRow'
+import { listingQuery } from '@/lib/useListings'
+import { api } from '@/lib/api'
+import VerifiedBadge from './VerifiedBadge'
 
-const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiKeyError', ai_busy: 'aiBusy' }
+const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiNoKey', ai_busy: 'aiBusy' }
 
-// AI Ёрдамчи — Google Gemini (/api/ai/chat). Ишламаса, платформадан оддий қидирув.
+// AI ишламаса — платформадан оддий қидирув (серверда).
+async function localSearch(q, professions) {
+  const p = parseQuery(q, professions)
+  if (!hasCriteria(p)) return []
+  const strict = { type: p.type, region: p.region, district: p.district, profession: p.profession, rent: p.rentType, roomsMin: p.rooms, priceMax: p.budget, urgent: p.urgent }
+  for (const params of [strict, { type: p.type, region: p.region }]) {
+    const r = await api('/api/listings?' + listingQuery(params))
+    if (r.ok && r.listings.length) return r.listings.slice(0, 6)
+  }
+  return []
+}
+
+// AI Ёрдамчи — Groq ёки Gemini (/api/ai/chat).
 export default function AIHelper({ open, onClose }) {
-  const { t, lang, listings, visibleListings, professions, incCall, openChat, myUid } = useStore()
+  const { t, lang, professions, decorate, incCall, openChat, myUid } = useStore()
   const [input, setInput] = useState('')
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -48,16 +64,15 @@ export default function AIHelper({ open, onClose }) {
         body: JSON.stringify({ lang, messages: history.filter((m) => !m.failed).map((m) => ({ role: m.role, text: m.text, ...(m === withImage ? { image: m.image } : {}) })) }),
       })
       const j = await res.json()
-      if (!j.ok) throw new Error(j.error)
-      answer = { text: j.reply, listingIds: j.listingIds }
+      if (!j.ok) throw Object.assign(new Error(j.error), { reason: j.reason })
+      answer = { text: j.reply, results: (j.listings || []).map(fromRow) }
     } catch (e) {
-      const parsed = parseQuery(q, professions)
-      const found = hasCriteria(parsed) ? searchListings(listings, parsed) : { exact: [], close: [] }
-      const list = found.exact.length ? found.exact : found.close
+      const list = (await localSearch(q, professions).catch(() => [])).map(fromRow)
       answer = {
         failed: true,
-        text: t(ERRORS[e.message] || 'aiFailed') + (list.length ? '\n\n' + t('aiLocalResults') : ''),
-        listingIds: list.map((l) => l.id),
+        // Аниқ сабаб фойдаланувчига кўрсатилади.
+        text: t(ERRORS[e.message] || 'aiFailed') + (e.reason ? '\n' + t('aiReason') + ': ' + e.reason : '') + (list.length ? '\n\n' + t('aiLocalResults') : ''),
+        results: list,
       }
     }
     setBusy(false)
@@ -97,7 +112,7 @@ export default function AIHelper({ open, onClose }) {
         <div className="msg ai">{t('aiHello')}</div>
         {messages.map((m) => {
           if (m.role === 'user') return <div className="msg user" key={m.id}>{m.image && <img className="msg-img" src={m.image} alt="" />}{m.text}</div>
-          const found = (m.listingIds || []).map((id) => visibleListings.find((l) => l.id === id)).filter(Boolean)
+          const found = (m.results || []).map(decorate).filter((l) => !l.hidden)
           return (
             <div className="msg ai" key={m.id}>
               <div className="msg-text">{m.text.replace(/\*\*/g, '')}</div>
@@ -107,6 +122,8 @@ export default function AIHelper({ open, onClose }) {
                     <div className="ai-result-card" key={l.id}>
                       <div className="ai-result-head"><span>{TYPE_ICON[l.type]}</span><strong>{title(l)}</strong></div>
                       <div className="ai-result-meta">{localize(l.district, lang)}, {localize(l.region, lang)}</div>
+                      {l.verified && <VerifiedBadge />}
+                      {l.shop && <a className="card-shop" href={'/shop/' + l.shop.slug}>🏪 {l.shop.name} {l.shop.verified && <VerifiedBadge shop />}</a>}
                       <div className="ai-result-foot"><span className="ai-price">{formatPrice(l.price, l.currency)}</span></div>
                       <div className="ai-result-actions">
                         <a className="btn btn-call sm" href={`tel:${String(l.phone || '').replace(/\s/g, '')}`} onClick={() => incCall(l.id)}>📞 {t('call')}</a>

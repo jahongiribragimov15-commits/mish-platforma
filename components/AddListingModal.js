@@ -7,6 +7,8 @@ import { beautifyDescription } from '@/lib/ai'
 import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import MapPicker from './MapPicker'
 import VoiceRecorder from './VoiceRecorder'
+import AttrFields, { ProfessionOptions } from './AttrFields'
+import { CAR_BRANDS } from '@/lib/cars'
 import { uploadVoice, VOICE_ERRORS } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
@@ -22,7 +24,7 @@ const TYPES = [
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
-const SAVE_ERRORS = { shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
+const SAVE_ERRORS = { v8_not_ready: 'v8NotReady', shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
 
 export default function AddListingModal({ open, initialType = '', initialRent = '', shop = null, onClose }) {
   const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()
@@ -56,6 +58,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
   const [itemTitle, setItemTitle] = useState('')
   const [car, setCar] = useState(NO_CAR)
   const [point, setPoint] = useState(null)
+  const [attrs, setAttrs] = useState({})
+  const [priceMax, setPriceMax] = useState('')
   const fileRef = useRef(null)
   const setCarField = (key) => (e) => setCar((c) => ({ ...c, [key]: e.target.value }))
 
@@ -65,6 +69,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     setItemTitle('')
     setCar(NO_CAR)
     setPoint(null)
+    setAttrs({})
+    setPriceMax('')
     // Профилдаги маълумотлар автоматик тўлдирилади.
     const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')
     const accountName = String(account?.name || '').includes('@') ? '' : account?.name || ''
@@ -155,6 +161,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
       if (!Number.isInteger(year) || year < 1950 || year > new Date().getFullYear() + 1) { setError('errCarYear'); return }
     }
     if (!price) { setError('errPrice'); return }
+    if (priceMax && Number(priceMax) < Number(price)) { setError('errSalaryRange'); return }
 
     // 6) MIŞ Уй — расм юклаш 100% МАЖБУРИЙ.
     if (isHouse && images.length === 0) { setError('errHouseImage'); return }
@@ -208,6 +215,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
         area: isHouse ? (Number(area) || 0) : 0,
         floor: isHouse ? floor.trim() : '',
         price: Number(price),
+        priceMax: needsProfession ? Number(priceMax) || 0 : 0,
+        attrs,
         currency,
         unit: isEmployer ? salaryUnit : isHouse ? rentType : goods ? '' : 'kun',
         desc: desc.trim(),
@@ -241,7 +250,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                 key={tp.key}
                 type="button"
                 className={'type-btn ' + tp.key + (type === tp.key ? ' on' : '')}
-                onClick={() => setType(tp.key)}
+                onClick={() => { setType(tp.key); setAttrs({}) }}
               >
                 <span className="type-ic">{TYPE_ICON[tp.key]}</span>
                 <span className="type-label">{t(tp.label)}</span>
@@ -287,9 +296,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                 <span className="field-label">{isEmployer ? t('employerProfLabel') : t('professionLabel')} *</span>
                 <select value={profession} onChange={(e) => setProfession(e.target.value)}>
                   <option value="">— {t('professionPlaceholder')} —</option>
-                  {professions.map((p) => (
-                    <option key={p} value={p}>{localize(p, lang)}</option>
-                  ))}
+                  <ProfessionOptions extra={professions} />
                   <option value={OTHER_PROFESSION}>+ {t('profOther')}</option>
                 </select>
               </label>
@@ -318,11 +325,13 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
               <>
                 <label className="field">
                   <span className="field-label">{t('carBrandLabel')} *</span>
-                  <input value={car.carBrand} onChange={setCarField('carBrand')} placeholder="Chevrolet" />
+                  <input value={car.carBrand} onChange={setCarField('carBrand')} list="car-brands" placeholder="Chevrolet" />
+                  <datalist id="car-brands">{Object.keys(CAR_BRANDS).map((b) => <option key={b} value={b} />)}</datalist>
                 </label>
                 <label className="field">
                   <span className="field-label">{t('carModelLabel')} *</span>
-                  <input value={car.carModel} onChange={setCarField('carModel')} placeholder="Cobalt" />
+                  <input value={car.carModel} onChange={setCarField('carModel')} list="car-models" placeholder="Cobalt" />
+                  <datalist id="car-models">{(CAR_BRANDS[car.carBrand] || []).map((m) => <option key={m} value={m} />)}</datalist>
                 </label>
                 <label className="field">
                   <span className="field-label">{t('carYearLabel')} *</span>
@@ -383,9 +392,15 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
             )}
 
             <label className="field">
-              <span className="field-label">{isEmployer ? t('salaryLabel') : t('priceLabel')} *</span>
+              <span className="field-label">{needsProfession ? t('salaryFrom') : t('priceLabel')} *</span>
               <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="1000000" />
             </label>
+            {needsProfession && (
+              <label className="field">
+                <span className="field-label">{t('salaryTo')}</span>
+                <input type="number" min="0" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} />
+              </label>
+            )}
             <label className="field">
               <span className="field-label">{t('currencyLabel')}</span>
               <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
@@ -394,6 +409,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
               </select>
             </label>
           </div>
+
+          {type && <AttrFields type={type} value={attrs} onChange={setAttrs} />}
 
           <div className="field desc-field">
             <span className="field-label">

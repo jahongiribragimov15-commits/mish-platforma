@@ -5,17 +5,19 @@ import { useStore } from '@/lib/store'
 import PageShell from './PageShell'
 import ListingCard from './ListingCard'
 import ReviewsModal from './ReviewsModal'
+import { useListings } from '@/lib/useListings'
 
 // Улашилган ҳавола орқали очиладиган битта эълон.
 function Single({ id }) {
-  const { t, visibleListings, listingsLoaded } = useStore()
+  const { t } = useStore()
   const [review, setReview] = useState(null)
-  const listing = visibleListings.find((l) => l.id === id)
+  const { items, loading } = useListings({ ids: id })
+  const listing = items[0]
 
   if (!listing) {
-    return listingsLoaded
-      ? <div className="empty"><div className="empty-emoji">📭</div><h3>{t('noResults')}</h3><Link className="btn btn-primary" href="/">{t('backHome')}</Link></div>
-      : <p className="chat-note">⏳</p>
+    return loading
+      ? <p className="chat-note">⏳ {t('loading')}</p>
+      : <div className="empty"><div className="empty-emoji">📭</div><h3>{t('noResults')}</h3><Link className="btn btn-primary" href="/">{t('backHome')}</Link></div>
   }
   return (
     <section className="section">

@@ -10,12 +10,17 @@ import ShopMap from './ShopMap'
 import ListingCard from './ListingCard'
 import AddListingModal from './AddListingModal'
 import ReviewsModal from './ReviewsModal'
-import { usePaged, Pager } from './Pagination'
+import ListingResults from './ListingResults'
+import VerifiedBadge from './VerifiedBadge'
+import ShopQr from './ShopQr'
+import ShopOrders from './ShopOrders'
+import CartModal, { useCart, cartTotal } from './ShopCart'
+import { useListings } from '@/lib/useListings'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
 
 function Storefront({ slug, openAccount }) {
-  const { t, account, hydrated, myUid, visibleListings, openChat } = useStore()
+  const { t, account, hydrated, myUid, openChat } = useStore()
   const [shop, setShop] = useState(null)
   const [error, setError] = useState('')
   const [editor, setEditor] = useState(false)
@@ -33,13 +38,19 @@ function Storefront({ slug, openAccount }) {
     return () => { alive = false }
   }, [slug, hydrated, myUid]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const goods = shop ? visibleListings.filter((l) => l.shopId === shop.id).sort((a, b) => b.createdAt - a.createdAt) : []
-  const paged = usePaged(goods, slug)
+  const [cartOpen, setCartOpen] = useState(false)
+  const cart = useCart(shop?.id)
+  const owner = !!shop && !!myUid && shop.ownerKey === myUid
+  const goods = useListings(shop ? { shop: shop.id, mine: owner } : null)
 
   if (error) return <div className="empty"><div className="empty-emoji">🏪</div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
   if (!shop) return <p className="chat-note">⏳</p>
 
-  const mine = !!myUid && shop.ownerKey === myUid
+  const mine = owner
+  const toCart = (l, now) => {
+    if (now) { cart.ensure(l); setCartOpen(true) }
+    else cart.add(l)
+  }
   const hasPoint = shop.latitude != null && shop.longitude != null
 
   const chat = () => {
@@ -54,7 +65,7 @@ function Storefront({ slug, openAccount }) {
         <div className="storefront-body">
           {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
           <h1>{shop.name}</h1>
-          {shop.verified && <span className="verified-chip">✓ {t('shopVerified')}</span>}
+          {shop.verified && <VerifiedBadge shop />}
           <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours ? ' · 🕘 ' + shop.hours : ''}</p>
           {shop.address && <p className="storefront-meta">📍 {shop.address}</p>}
           {shop.description && <p>{shop.description}</p>}
@@ -69,17 +80,24 @@ function Storefront({ slug, openAccount }) {
             ) : (
               <button type="button" className="btn btn-primary" onClick={chat}>💬 {t('shopChat')}</button>
             )}
+            <ShopQr shop={shop} />
             {shop.phone && <a className="btn btn-call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}>📞 {t('call')}</a>}
           </div>
         </div>
       </div>
 
-      <h2 className="section-title">🛍️ {t('shopGoods')} · {goods.length}</h2>
-      {goods.length === 0 && <p className="chat-note">{t('shopNoGoods')}</p>}
-      <div className="grid">
-        {paged.shown.map((l) => <ListingCard key={l.id} listing={l} onOpenReviews={setReview} />)}
-      </div>
-      <Pager page={paged.page} pages={paged.pages} onPage={paged.setPage} />
+      <h2 className="section-title">🛍️ {t('shopGoods')} · {goods.total}</h2>
+      <ListingResults result={goods} onOpenReviews={setReview} onCart={mine ? undefined : toCart} empty={<p className="chat-note">{t('shopNoGoods')}</p>} />
+
+      {mine && <ShopOrders shop={shop} />}
+
+      {cart.count > 0 && !mine && (
+        <button type="button" className="cart-bar" onClick={() => setCartOpen(true)}>
+          <span>🛒 {cart.count} · {cartTotal(cart.items)}</span>
+          <strong>📦 {t('cartOrderTg')}</strong>
+        </button>
+      )}
+      {cartOpen && <CartModal shop={shop} cart={cart} onClose={() => setCartOpen(false)} />}
 
       {hasPoint && (
         <div className="shop-map">

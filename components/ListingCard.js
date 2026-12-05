@@ -5,7 +5,10 @@ import { localize } from '@/lib/translit'
 import { normalizePhone } from '@/lib/validation'
 import { StarsDisplay } from './Stars'
 import ProfessionIcon from './ProfessionIcon'
+import Link from 'next/link'
 import AudioPlayer from './AudioPlayer'
+import VerifiedBadge from './VerifiedBadge'
+import { attrPills } from '@/lib/attrs'
 import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 
@@ -64,7 +67,7 @@ function useOnceView(id, incView) {
   return ref
 }
 
-export default function ListingCard({ listing, onOpenReviews }) {
+export default function ListingCard({ listing, onOpenReviews, onCart }) {
   const { t, lang, incView, incCall, getRating, getStats, reportListing, favorites, toggleFavorite, openChat, myUid } = useStore()
   const ref = useOnceView(listing.id, incView)
   const rating = getRating(listing.id)
@@ -170,10 +173,11 @@ export default function ListingCard({ listing, onOpenReviews }) {
       ? listing.salaryUnit === 'monthly' ? t('perMonth') : t('perDay')
       : t('perDay')
 
+  const pills = attrPills(listing.type, listing.attrs, lang)
   const areaFloor = []
   if (isHouse) {
     if (listing.area) areaFloor.push(`${listing.area} m²`)
-    if (listing.floor) areaFloor.push(`${listing.floor} ${t('floorWord')}`)
+    if (listing.floor) areaFloor.push(`${listing.floor}${listing.attrs?.floorsTotal && !String(listing.floor).includes('/') ? '/' + listing.attrs.floorsTotal : ''} ${t('floorWord')}`)
   }
 
   return (
@@ -247,8 +251,17 @@ export default function ListingCard({ listing, onOpenReviews }) {
             <strong className="author-name">{localize(listing.name, lang)}</strong>
             <span className="author-loc">📍 {localize(listing.district, lang)}, {localize(listing.region, lang)}</span>
           </div>
-          {listing.verified && <span className="verified-chip">✓ {t('verifiedBadge')}</span>}
+          {listing.verified && <VerifiedBadge />}
         </div>
+
+        {listing.shop && (
+          <Link className="card-shop" href={'/shop/' + listing.shop.slug}>
+            <span>🏪 {listing.shop.name}</span>
+            {listing.shop.verified && <VerifiedBadge shop />}
+          </Link>
+        )}
+
+        {pills.length > 0 && <div className="card-meta">{pills.map((p) => <span className="meta-pill" key={p}>{p}</span>)}</div>}
 
         {(isHouse && (areaFloor.length > 0 || listing.rooms)) ? (
           <div className="card-meta">
@@ -275,10 +288,17 @@ export default function ListingCard({ listing, onOpenReviews }) {
 
         <div className="card-price-row">
           <div className="card-price">
-            <strong>{formatPrice(listing.price, listing.currency)}</strong>
+            <strong>{formatPrice(listing.price, listing.currency)}{listing.priceMax > listing.price ? ' – ' + formatPrice(listing.priceMax, listing.currency) : ''}</strong>
             {priceUnit && <span>{priceUnit}</span>}
           </div>
         </div>
+
+        {onCart && !mine && (
+          <div className="card-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => onCart(listing, false)}>🛒 {t('cartAdd')}</button>
+            <button type="button" className="btn btn-primary" onClick={() => onCart(listing, true)}>📦 {t('cartOrderTg')}</button>
+          </div>
+        )}
 
         {!revealed ? (
           <div className="card-actions">

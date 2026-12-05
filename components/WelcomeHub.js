@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
+import GlobalSearch from './GlobalSearch'
 
 const CARDS = [
   { id: 'market', icon: '🛍️', title: 'catMarket', sub: 'catMarketSub', tab: 'market' },
@@ -28,6 +29,8 @@ export default function WelcomeHub({ onOpenAI, onAdd }) {
         <p className="hub-greet">{t('hubGreet')}</p>
         <p className="hub-text">{t('hubText')}</p>
       </div>
+
+      <GlobalSearch />
 
       <div className="hub-grid">
         {CARDS.map((c) => (
