@@ -1,12 +1,8 @@
-[
-  {
-    "relation": ["delegate_permission/common.handle_all_urls"],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "uz.mish.app",
-      "sha256_cert_fingerprints": [
-        "REPLACE_WITH_YOUR_APP_SIGNING_SHA256_FINGERPRINT"
-      ]
-    }
-  }
-]
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "uz.mish.twa",
+        "sha256_cert_fingerprints": ["D8:35:45:19:C2:18:2D:87:63:68:3D:82:9B:3F:70:3D:42:BE:09:31:B1:AB:0D:0D:0A:44:B4:06:88:CE:27:BD"]
+      }
+    }]
