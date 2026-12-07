@@ -13,6 +13,7 @@ export default function MapPicker({ value, onChange, label }) {
   const markerRef = useRef(null)
   const changeRef = useRef(onChange)
   changeRef.current = onChange
+  const valueRef = useRef(value)
   const [ready, setReady] = useState(false)
   const [locating, setLocating] = useState(false)
   const [err, setErr] = useState('')
@@ -20,7 +21,10 @@ export default function MapPicker({ value, onChange, label }) {
   useEffect(() => {
     let dead = false
     let timer = null
-    createMap(boxRef.current, UZ_CENTER, 11).then((api) => {
+    let observer = null
+    // Таҳрирлашда харита дўкон/эълон турган жойдан очилади.
+    const start = valueRef.current
+    createMap(boxRef.current, start ? [start.lat, start.lng] : UZ_CENTER, start ? 15 : 11).then((api) => {
       if (!api) return
       if (dead) { api.map.remove(); return }
       apiRef.current = api
@@ -28,12 +32,19 @@ export default function MapPicker({ value, onChange, label }) {
         const p = e.latlng.wrap()
         changeRef.current({ lat: round(p.lat), lng: round(p.lng) })
       })
-      timer = setTimeout(() => api.map.invalidateSize(), 300)
+      // Модал анимацияси тугагач ва ўлчам ўзгарганда харита кулранг қолмаслиги учун.
+      const fit = () => { if (!dead && boxRef.current?.clientWidth) api.map.invalidateSize({ pan: false }) }
+      timer = setTimeout(fit, 250)
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(fit)
+        observer.observe(boxRef.current)
+      }
       setReady(true)
     }).catch(() => setErr('mapError'))
     return () => {
       dead = true
       clearTimeout(timer)
+      observer?.disconnect()
       apiRef.current?.map.remove()
       apiRef.current = null
       markerRef.current = null

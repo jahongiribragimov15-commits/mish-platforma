@@ -10,9 +10,10 @@ import { Pager } from '@/components/Pagination'
 import AdminUsers from '@/components/AdminUsers'
 import AdminMigrate from '@/components/AdminMigrate'
 import { useListings } from '@/lib/useListings'
+import { ADMIN_KEY, adminToken } from '@/lib/api'
 
-// Фақат эга аккаунти кира олади; шахс ва парол (ADMIN_PASSWORD) серверда текширилади.
-const ADMIN_KEY = 'mish_admin_ok'
+// Фақат эга аккаунти кира олади; шахс ва парол (ADMIN_PASSWORD) серверда текширилади,
+// сервер берган имзо (adminToken) ҳар бир админ сўровида x-mish-admin сарлавҳасида юборилади.
 
 export default function AdminPage() {
   const {
@@ -37,7 +38,7 @@ export default function AdminPage() {
       router.replace('/')
       return
     }
-    try { setAuthed(sessionStorage.getItem(ADMIN_KEY) === '1') } catch {}
+    setAuthed(!!adminToken())
   }, [hydrated, isOwner, router])
 
   const login = async (e) => {
@@ -52,8 +53,8 @@ export default function AdminPage() {
         body: JSON.stringify({ password: pass, accessToken: session?.access_token || '', ownerProof: account?.ownerProof || '' }),
       })
       const j = await res.json().catch(() => ({}))
-      if (res.ok && j.ok) {
-        try { sessionStorage.setItem(ADMIN_KEY, '1') } catch {}
+      if (res.ok && j.ok && j.adminToken) {
+        try { sessionStorage.setItem(ADMIN_KEY, j.adminToken) } catch {}
         setAuthed(true)
         setErr('')
       } else {

@@ -36,7 +36,9 @@ export async function POST(req, { params }) {
   if (name.length < 2 || phone.replace(/\D/g, '').length < 9 || address.length < 5 || !wanted.size) return fail('bad_input')
 
   const ids = [...wanted.keys()].map((id) => `"${id}"`).join(',')
-  const res = await supaFetch(`/listings?shop_id=eq.${shop.id}&hidden=eq.false&id=in.${encodeURIComponent(`(${ids})`)}&select=*`)
+  // Муддати ўтган (архивдаги) товарга буюртма берилмайди.
+  const live = encodeURIComponent(`(expires_at.is.null,expires_at.gt.${new Date().toISOString()})`)
+  const res = await supaFetch(`/listings?shop_id=eq.${shop.id}&hidden=eq.false&or=${live}&id=in.${encodeURIComponent(`(${ids})`)}&select=*`)
   if (!res?.ok) return fail('db_error', 502)
   const found = await res.json()
   if (found.length !== wanted.size) return fail('items_changed', 409)

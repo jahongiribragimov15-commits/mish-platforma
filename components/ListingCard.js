@@ -7,7 +7,7 @@ import { StarsDisplay } from './Stars'
 import ProfessionIcon from './ProfessionIcon'
 import Link from 'next/link'
 import AudioPlayer from './AudioPlayer'
-import VerifiedBadge from './VerifiedBadge'
+import VerifiedBadge, { ShopName } from './VerifiedBadge'
 import { attrPills } from '@/lib/attrs'
 import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
@@ -256,8 +256,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart }) {
 
         {listing.shop && (
           <Link className="card-shop" href={'/shop/' + listing.shop.slug}>
-            <span>🏪 {listing.shop.name}</span>
-            {listing.shop.verified && <VerifiedBadge shop />}
+            <ShopName shop={listing.shop} as="span" prefix="🏪 " />
           </Link>
         )}
 

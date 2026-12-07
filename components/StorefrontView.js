@@ -11,7 +11,7 @@ import ListingCard from './ListingCard'
 import AddListingModal from './AddListingModal'
 import ReviewsModal from './ReviewsModal'
 import ListingResults from './ListingResults'
-import VerifiedBadge from './VerifiedBadge'
+import { ShopName } from './VerifiedBadge'
 import ShopQr from './ShopQr'
 import ShopOrders from './ShopOrders'
 import CartModal, { useCart, cartTotal } from './ShopCart'
@@ -64,8 +64,7 @@ function Storefront({ slug, openAccount }) {
         {shop.banner ? <img className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
         <div className="storefront-body">
           {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
-          <h1>{shop.name}</h1>
-          {shop.verified && <VerifiedBadge shop />}
+          <ShopName shop={shop} as="h1" />
           <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours ? ' · 🕘 ' + shop.hours : ''}</p>
           {shop.address && <p className="storefront-meta">📍 {shop.address}</p>}
           {shop.description && <p>{shop.description}</p>}

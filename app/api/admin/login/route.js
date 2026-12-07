@@ -1,4 +1,4 @@
-import { adminPassword, safeEqual, verifyOwner } from '@/lib/ownerServer'
+import { adminPassword, safeEqual, verifyOwner, issueAdminToken } from '@/lib/ownerServer'
 import { rateLimit } from '@/lib/server/session'
 
 // Админ панелга кириш: аккаунт эганики экани ҳам, парол ҳам серверда текширилади.
@@ -26,5 +26,8 @@ export async function POST(req) {
     return Response.json({ ok: false, error: 'invalid' }, { status: 401 })
   }
 
-  return Response.json({ ok: true })
+  // Сервер имзолаган админ сессияси — ҳар бир админ амалида x-mish-admin сарлавҳасида юборилади.
+  const adminToken = issueAdminToken()
+  if (!adminToken) return Response.json({ ok: false, error: 'not_configured' }, { status: 503 })
+  return Response.json({ ok: true, adminToken })
 }

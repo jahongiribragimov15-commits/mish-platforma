@@ -623,7 +623,8 @@ a { color: inherit; text-decoration: none; }
 .btn-map-all { width: 100%; margin-bottom: 16px; background: #0F1E3D; color: #fff; }
 .map-field { margin-top: 12px; }
 .map-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.map-box { isolation: isolate; background: #e5e7eb; }
+.map-box { isolation: isolate; background: #e5e7eb; width: 100%; }
+.modal .map-box-picker { min-height: 240px; }
 .map-box-picker { height: 240px; flex: 0 0 auto; border-radius: 14px; border: 1px solid var(--line); }
 .map-box-full { flex: 1; min-height: 0; }
 .map-note { margin: 0; padding: 8px 14px; font-size: 13px; font-weight: 700; color: #b45309; background: #fff7ed; }
@@ -731,7 +732,7 @@ button.brand { border: 0; background: transparent; padding: 0; text-align: left;
 .shops-hero { text-align: center; margin-bottom: 14px; }
 .shops-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
 .shop-card { display: flex; gap: 12px; padding: 14px; background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-sm); color: var(--text); text-decoration: none; min-width: 0; }
-.shop-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.shop-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 13px; min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
 .shop-card-main strong { font-size: 16px; }
 .shop-logo { width: 64px; height: 64px; flex: 0 0 auto; border-radius: 16px; object-fit: cover; background: #f1f5f9; display: inline-flex; align-items: center; justify-content: center; font-size: 32px; }
 .shop-logo.big { width: 96px; height: 96px; margin-top: -52px; border: 4px solid #fff; font-size: 46px; position: relative; }
@@ -789,3 +790,14 @@ button.brand { border: 0; background: transparent; padding: 0; text-align: left;
 .order-row em { font-style: normal; font-weight: 800; }
 .migrate-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .storefront-body .verified-badge { align-self: center; }
+
+/* ---------- v9: «✓ Тасдиқланган дўкон» дўкон номининг ўнг ёнида, бир қаторда ---------- */
+.verified-badge.shop { background: linear-gradient(120deg, #22c55e, #059669); box-shadow: 0 1px 4px rgba(5, 150, 105, .35); }
+.shop-name-row { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; max-width: 100%; min-width: 0; vertical-align: middle; }
+.shop-name-row .shop-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.shop-name-row .verified-badge { flex: 0 0 auto; align-self: center; font-size: 11px; padding: 2px 8px; }
+.shop-card-main .shop-name-row { width: 100%; }
+.shop-card-main .shop-name { font-size: 16px; }
+.storefront-body .shop-name-row { justify-content: center; }
+.storefront-body .shop-name-row h1 { margin: 0; font-size: 24px; white-space: normal; overflow-wrap: anywhere; }
+.card-shop .shop-name-row { flex: 1 1 auto; }

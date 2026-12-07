@@ -10,7 +10,7 @@ import { TYPE_ICON, carTitle, isGoods } from '@/lib/categories'
 import { fromRow } from '@/lib/fromRow'
 import { listingQuery } from '@/lib/useListings'
 import { api } from '@/lib/api'
-import VerifiedBadge from './VerifiedBadge'
+import VerifiedBadge, { ShopName } from './VerifiedBadge'
 
 const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiNoKey', ai_busy: 'aiBusy' }
 
@@ -123,7 +123,7 @@ export default function AIHelper({ open, onClose }) {
                       <div className="ai-result-head"><span>{TYPE_ICON[l.type]}</span><strong>{title(l)}</strong></div>
                       <div className="ai-result-meta">{localize(l.district, lang)}, {localize(l.region, lang)}</div>
                       {l.verified && <VerifiedBadge />}
-                      {l.shop && <a className="card-shop" href={'/shop/' + l.shop.slug}>🏪 {l.shop.name} {l.shop.verified && <VerifiedBadge shop />}</a>}
+                      {l.shop && <a className="card-shop" href={'/shop/' + l.shop.slug}><ShopName shop={l.shop} as="span" prefix="🏪 " /></a>}
                       <div className="ai-result-foot"><span className="ai-price">{formatPrice(l.price, l.currency)}</span></div>
                       <div className="ai-result-actions">
                         <a className="btn btn-call sm" href={`tel:${String(l.phone || '').replace(/\s/g, '')}`} onClick={() => incCall(l.id)}>📞 {t('call')}</a>

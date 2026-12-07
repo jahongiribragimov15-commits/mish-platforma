@@ -1,5 +1,5 @@
 import { supaFetch } from '@/lib/telegramServer'
-import { verifyOwner } from '@/lib/ownerServer'
+import { verifyAdmin } from '@/lib/ownerServer'
 import { getIdentity, fail, isId, secureServer } from '@/lib/server/session'
 import { removeVoiceFiles } from '@/lib/server/voice'
 import { removeImages } from '@/lib/server/images'
@@ -9,10 +9,7 @@ async function authorize(req, id) {
   if (!secureServer()) return { error: fail('not_configured', 503) }
   if (!isId(id)) return { error: fail('bad_input') }
   const identity = await getIdentity(req)
-  const admin = await verifyOwner({
-    accessToken: identity?.token || '',
-    ownerProof: req.headers.get('x-mish-owner') || '',
-  })
+  const admin = await verifyAdmin(req, identity)
   if (!identity && !admin) return { error: fail('auth', 401) }
   const r = await supaFetch(`/listings?id=eq.${id}&select=*&limit=1`)
   const row = r?.ok ? (await r.json())[0] : null
