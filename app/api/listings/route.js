@@ -8,6 +8,7 @@ import { cleanupExpiredUrgent } from '@/lib/server/cleanup'
 import { findShop, isAdmin } from '@/lib/server/shops'
 import { queryListings } from '@/lib/server/query'
 import { storeImages } from '@/lib/server/images'
+import { getProfile } from '@/lib/server/profiles'
 
 export const dynamic = 'force-dynamic'
 // Обуначиларга хабар жавобдан кейин юборилади — унга қўшимча вақт.
@@ -40,6 +41,8 @@ export async function POST(req) {
   const identity = await getIdentity(req)
   if (!identity) return fail(secureServer() ? 'auth' : 'not_configured', secureServer() ? 401 : 503)
   if (!(await rateLimit('post:' + identity.uid, 10, 60000))) return fail('too_many', 429)
+  // Админ шикоят бўйича блоклаган фойдаланувчи эълон бера олмайди.
+  if ((await getProfile(identity.uid).catch(() => null))?.blocked) return fail('banned', 403)
 
   let body
   try { body = await req.json() } catch { return fail('bad_input') }

@@ -3,12 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import { isValidPhone, normalizePhone } from '@/lib/validation'
+import Link from 'next/link'
 import Logo from './Logo'
+import PasswordAuth from './PasswordAuth'
 import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
-  const [step, setStep] = useState('choose')      // choose | otp | email | telegram
+  const [step, setStep] = useState('choose')      // choose | otp | email | telegram | password
   const [email, setEmail] = useState('')
   const [emailCode, setEmailCode] = useState('')
   const [phone, setPhone] = useState('+998 ')
@@ -297,6 +299,11 @@ export default function AccountModal({ open, onClose }) {
                   <span className="provider-ic">G</span>
                   <span className="provider-label">{t('loginGoogle')}</span>
                 </button>
+                {/* 3) Телефон/Email + парол — SMS кодсиз, бепул */}
+                <button type="button" className="login-provider password" onClick={() => { setMsg(''); setStep('password') }} disabled={busy}>
+                  <span className="provider-ic">🔑</span>
+                  <span className="provider-label">{t('loginPassword')}</span>
+                </button>
               </div>
 
               {freeCta && (
@@ -329,6 +336,8 @@ export default function AccountModal({ open, onClose }) {
               {msg && <p className="form-error">{msg}</p>}
             </>
           )}
+
+          {step === 'password' && <PasswordAuth onDone={finish} onCancel={() => { setStep('choose'); setMsg('') }} />}
 
           {step === 'otp' && (
             <form onSubmit={verifyCode}>
@@ -404,6 +413,9 @@ export default function AccountModal({ open, onClose }) {
             </div>
           )}
 
+          <p className="legal-note">
+            {t('legalNote1')} <Link href="/terms" onClick={onClose}>{t('legalTerms')}</Link> {t('pwAgree2')} <Link href="/privacy" onClick={onClose}>{t('legalPrivacy')}</Link>{t('legalNote2')}
+          </p>
         </div>
       </div>
     </div>

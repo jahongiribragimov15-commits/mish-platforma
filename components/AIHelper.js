@@ -10,6 +10,7 @@ import { TYPE_ICON, carTitle, isGoods } from '@/lib/categories'
 import { fromRow } from '@/lib/fromRow'
 import { listingQuery } from '@/lib/useListings'
 import { api } from '@/lib/api'
+import Sticker from './Stickers'
 import VerifiedBadge, { ShopName } from './VerifiedBadge'
 
 const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiNoKey', ai_busy: 'aiBusy' }
@@ -104,12 +105,15 @@ export default function AIHelper({ open, onClose }) {
     <div className="ai-panel" ref={panelRef} role="dialog" aria-modal="true">
       <div className="ai-head">
         <button type="button" className="full-back" onClick={onClose}>← {t('back')}</button>
-        <div className="ai-head-title"><strong>✨ {t('hubAI')}</strong></div>
+        <div className="ai-head-title ai-head-sticker"><Sticker name="ai" size={34} /><strong>{t('hubAI')}</strong></div>
         <button type="button" className="full-close" onClick={onClose} aria-label={t('close')}>✕</button>
       </div>
 
       <div className="ai-body" ref={bodyRef}>
-        <div className="msg ai">{t('aiHello')}</div>
+        <div className="ai-hello">
+          <Sticker name="ai" size={104} />
+          <div className="msg ai">{t('aiHello')}</div>
+        </div>
         {messages.map((m) => {
           if (m.role === 'user') return <div className="msg user" key={m.id}>{m.image && <img className="msg-img" src={m.image} alt="" />}{m.text}</div>
           const found = (m.results || []).map(decorate).filter((l) => !l.hidden)

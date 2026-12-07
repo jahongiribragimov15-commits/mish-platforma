@@ -1,5 +1,5 @@
 import { supaConfig, supaFetch } from '@/lib/telegramServer'
-import { fail, rateLimit } from '@/lib/server/session'
+import { fail, rateLimit, sessionResponse } from '@/lib/server/session'
 import {
   HANDOFF_TTL, MAX_CODE_TRIES, isToken, isScanned, quickCode,
   findSession, moveSession, removeSession, confirmSession, accountFor,
@@ -16,7 +16,7 @@ export async function GET(req) {
   if (!supaConfig().ok) return fail('not_configured', 503)
   const { row, error } = await findSession(t)
   if (error) return fail('db_error', 502)
-  if (row?.status === 'confirmed' && row.telegram_id) return Response.json(accountFor(row))
+  if (row?.status === 'confirmed' && row.telegram_id) return sessionResponse(await accountFor(row))
   if (row && isScanned(row.status)) return Response.json({ ok: true, status: 'scanned' })
   return Response.json({ ok: true, status: row?.status === 'pending' ? 'pending' : 'none' })
 }
@@ -43,7 +43,7 @@ export async function POST(req) {
     const r = await supaFetch(`/login_sessions?code=eq.${b.handoff}&status=eq.handoff`, { method: 'DELETE', headers: { Prefer: 'return=representation' } })
     const row = r?.ok ? (await r.json())[0] : null
     const fresh = row && Date.now() - new Date(row.created_at).getTime() < HANDOFF_TTL
-    return fresh ? Response.json(accountFor(row)) : fail('expired', 410)
+    return fresh ? sessionResponse(await accountFor(row)) : fail('expired', 410)
   }
 
   const code = String(b.code || '').replace(/\D/g, '')
@@ -59,5 +59,5 @@ export async function POST(req) {
   if (!(await moveSession(b.token, row.status, { status: next }))) return fail('bad_code')
   if (code !== quickCode(b.token, row.telegram_id)) return fail('bad_code')
   if (!(await confirmSession({ ...row, status: next }))) return fail('db_error', 502)
-  return Response.json(accountFor(row))
+  return sessionResponse(await accountFor(row))
 }

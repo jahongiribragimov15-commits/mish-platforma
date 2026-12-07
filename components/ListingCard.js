@@ -12,6 +12,7 @@ import { attrPills } from '@/lib/attrs'
 import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import { listingTitle } from '@/lib/listingTitle'
+import SafetyActions from './SafetyActions'
 
 const viewedOnce = new Set()
 
@@ -52,7 +53,7 @@ function useOnceView(id, incView) {
 }
 
 export default function ListingCard({ listing, onOpenReviews, onCart }) {
-  const { t, lang, incView, incCall, getRating, getStats, reportListing, favorites, toggleFavorite, openChat, myUid } = useStore()
+  const { t, lang, incView, incCall, getRating, getStats, favorites, toggleFavorite, openChat, myUid } = useStore()
   const ref = useOnceView(listing.id, incView)
   const rating = getRating(listing.id)
   const stats = getStats(listing.id)
@@ -63,7 +64,6 @@ export default function ListingCard({ listing, onOpenReviews, onCart }) {
   const images = (listing.images && listing.images.length ? listing.images : [])
   const [idx, setIdx] = useState(0)
   const [imgErr, setImgErr] = useState(false)
-  const [reported, setReported] = useState(false)
   const [revealed, setRevealed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [shared, setShared] = useState(false)
@@ -143,12 +143,6 @@ export default function ListingCard({ listing, onOpenReviews, onCart }) {
     } catch {
       /* нусхалаш имконсиз */
     }
-  }
-
-  const handleReport = () => {
-    if (reported) return
-    reportListing(listing.id)
-    setReported(true)
   }
 
   const priceUnit = goods ? '' : isHouse
@@ -343,9 +337,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart }) {
             <button className="icon-btn" onClick={shareListing} title={t('share')} aria-label={t('share')}>
               {shared ? '✓' : '🔗'}
             </button>
-            <button className={'icon-btn report' + (reported ? ' done' : '')} onClick={handleReport} disabled={reported} title={t('report')} aria-label={t('report')}>
-              {reported ? '✓' : '⚠️'}
-            </button>
+            {!mine && <SafetyActions type="listing" id={listing.id} ownerUid={listing.ownerKey} ownerName={listing.name} />}
           </div>
         </div>
       </div>

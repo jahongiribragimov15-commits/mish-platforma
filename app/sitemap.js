@@ -23,6 +23,9 @@ export default async function sitemap() {
   const pages = [
     { url: SITE_URL + '/', changeFrequency: 'daily', priority: 1 },
     { url: SITE_URL + '/shops', changeFrequency: 'daily', priority: 0.8 },
+    { url: SITE_URL + '/privacy', changeFrequency: 'yearly', priority: 0.3 },
+    { url: SITE_URL + '/terms', changeFrequency: 'yearly', priority: 0.3 },
+    { url: SITE_URL + '/delete-account', changeFrequency: 'yearly', priority: 0.2 },
   ]
   if (!supaConfig().ok) return pages
   const filters = listingFilters(new URLSearchParams()).join('&')

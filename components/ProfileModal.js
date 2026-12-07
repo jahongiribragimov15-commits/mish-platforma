@@ -9,6 +9,9 @@ import RegionSelect from './RegionSelect'
 import ReferralBox from './ReferralBox'
 import SavedSearches from './SavedSearches'
 import ThemeToggle from './ThemeToggle'
+import AccountSecurity from './AccountSecurity'
+import BlockedUsers from './BlockedUsers'
+import DeleteAccount from './DeleteAccount'
 
 // «👤 Профил созламалари (Аккаунт)».
 export default function ProfileModal({ open, welcome, onClose }) {
@@ -104,13 +107,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
             <RegionSelect region={f.region} district={f.district} onChange={(region, district) => setF((v) => ({ ...v, region, district }))} />
           </div>
 
-          {profile?.telegramLinked ? (
-            <p className="form-ok">✅ {t('tgNotifyOn')}</p>
-          ) : link ? (
-            <a className="btn btn-tg" href={link} target="_blank" rel="noopener noreferrer">✈️ {t('tgNotifyOpen')}</a>
-          ) : (
-            <button type="button" className="btn btn-ghost" onClick={connectTelegram} disabled={busy}>🔔 {t('tgNotifyConnect')}</button>
-          )}
+          {profile?.telegramLinked && <p className="form-ok">✅ {t('tgNotifyOn')}</p>}
 
           <ReferralBox />
           <SavedSearches />
@@ -123,6 +120,14 @@ export default function ProfileModal({ open, welcome, onClose }) {
             <button type="submit" className="btn btn-primary" disabled={busy}>{t('saveBtn')}</button>
           </div>
         </form>
+        <div className="modal-body profile-extra">
+          <AccountSecurity telegramLinked={!!profile?.telegramLinked} onLinkTelegram={connectTelegram} tgLink={link} busyTg={busy} />
+          <BlockedUsers />
+          <DeleteAccount onDeleted={() => onClose(false)} />
+          <p className="legal-note">
+            <Link href="/privacy" onClick={() => onClose(false)}>{t('legalPrivacy')}</Link> · <Link href="/terms" onClick={() => onClose(false)}>{t('legalTerms')}</Link>
+          </p>
+        </div>
       </div>
     </div>
   )

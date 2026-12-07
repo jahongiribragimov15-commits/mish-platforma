@@ -17,6 +17,8 @@ import CatalogSection from './CatalogSection'
 import ProfileModal from './ProfileModal'
 import ChatModal from './ChatModal'
 import { isGoods } from '@/lib/categories'
+import SiteFooter from './SiteFooter'
+import Notice from './Notice'
 
 function Shell() {
   const {
@@ -29,12 +31,12 @@ function Shell() {
   const [reviewListing, setReviewListing] = useState(null)
   const [accountModal, setAccountModal] = useState(false)
   const [myListings, setMyListings] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState(null)
   const [aiOpen, setAiOpen] = useState(false)
 
-  const flash = (m) => {
-    setToast(m)
-    setTimeout(() => setToast(''), 2800)
+  const flash = (m, sticker = '') => {
+    setToast({ text: m, sticker })
+    setTimeout(() => setToast(null), sticker ? 3400 : 2800)
   }
 
   useAuthSync(login)
@@ -94,7 +96,7 @@ function Shell() {
   const closeAdd = (saved, savedType) => {
     setAddModal({ open: false, type: '', rent: '' })
     if (!saved) return
-    flash(t('posted'))
+    flash(t('posted'), 'posted')
     setTab(savedType === 'employer' ? 'work' : savedType)
   }
 
@@ -125,6 +127,7 @@ function Shell() {
           </>
         )}
       </main>
+      <SiteFooter />
 
       <AIHelper open={aiOpen} onClose={() => setAiOpen(false)} />
       <ChatModal />
@@ -139,7 +142,7 @@ function Shell() {
       />
       <MyListingsModal open={myListings} onClose={() => setMyListings(false)} />
 
-      {toast && <div className="toast">✅ {toast}</div>}
+      {toast ? <Notice text={toast.text} sticker={toast.sticker} /> : <Notice />}
     </div>
   )
 }

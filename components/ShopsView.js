@@ -9,11 +9,12 @@ import ShopQr from './ShopQr'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import { Pager } from './Pagination'
+import { ShopSkeleton } from './Skeleton'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', network: 'errNetwork', auth: 'errRelogin' }
 
 function Shops({ openAccount }) {
-  const { t, account, hydrated, myUid } = useStore()
+  const { t, account, hydrated, myUid, blockedSet } = useStore()
   const [list, setList] = useState(null)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
@@ -95,10 +96,10 @@ function Shops({ openAccount }) {
       </div>
 
       {error && <p className="form-error">{t(error)}</p>}
-      {list === null && <p className="chat-note">⏳</p>}
+      {list === null && !error && <ShopSkeleton count={6} />}
       {list?.length === 0 && !error && <div className="empty"><div className="empty-emoji">🏪</div><h3>{t('shopsEmpty')}</h3></div>}
       <div className="grid">
-        {(list || []).map((s) => <ShopCard key={s.id} shop={s} />)}
+        {(list || []).filter((s) => !blockedSet.has(s.ownerKey)).map((s) => <ShopCard key={s.id} shop={s} />)}
       </div>
       <Pager page={page} hasMore={hasMore} onPage={setPage} />
 

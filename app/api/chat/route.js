@@ -3,6 +3,7 @@ import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/se
 import { getProfile } from '@/lib/server/profiles'
 import { rows, notifyTelegram } from '@/lib/server/chat'
 import { ownVoiceUrl, voiceSeconds } from '@/lib/server/voice'
+import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,6 +25,8 @@ export async function GET(req) {
   try {
     if (listing) {
       if (!isId(listing) || !isId(peer)) return fail('bad_input')
+      // Блокланган фойдаланувчи хабарлари кўрсатилмайди.
+      if ((await isBlockedBetween(me.uid, peer)).mine) return Response.json({ ok: true, messages: [], blocked: true })
       const list = await rows(`/messages?listing_id=eq.${listing}&${between(me.uid, peer)}&select=*&order=created_at.desc&limit=200`)
       if (list.some((m) => m.receiver_uid === me.uid && !m.read_at)) {
         await supaFetch(`/messages?listing_id=eq.${listing}&sender_uid=eq.${peer}&receiver_uid=eq.${me.uid}&read_at=is.null`, {
@@ -37,10 +40,12 @@ export async function GET(req) {
     }
 
     const all = await rows(`/messages?or=(sender_uid.eq.${me.uid},receiver_uid.eq.${me.uid})&select=*&order=created_at.desc&limit=500`)
+    const hidden = new Set((await blockedBy(me.uid)).map((b) => b.blocked_uid))
     const threads = new Map()
     for (const m of all) {
       const mine = m.sender_uid === me.uid
       const other = mine ? m.receiver_uid : m.sender_uid
+      if (hidden.has(other)) continue
       const key = m.listing_id + '|' + other
       if (!threads.has(key)) {
         threads.set(key, { listingId: m.listing_id, peer: other, title: m.listing_title || '', peerName: '', last: m.body, at: m.created_at, unread: 0 })
@@ -94,6 +99,10 @@ export async function POST(req) {
     }
 
     const profile = await getProfile(me.uid)
+    if (profile?.blocked) return fail('banned', 403)
+    const block = await isBlockedBetween(me.uid, receiver)
+    if (block.mine) return fail('you_blocked', 403)
+    if (block.theirs) return fail('blocked', 403)
     // Қисқа вақтдаги кетма-кет хабарлар учун битта Telegram билдиришнома етарли.
     const since = encodeURIComponent(new Date(Date.now() - 60000).toISOString())
     const recent = await rows(`/messages?listing_id=eq.${listingId}&sender_uid=eq.${me.uid}&receiver_uid=eq.${receiver}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`)

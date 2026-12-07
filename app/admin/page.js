@@ -6,6 +6,7 @@ import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { supabase } from '@/lib/supabase'
 import AdminShops from '@/components/AdminShops'
+import AdminReports from '@/components/AdminReports'
 import { Pager } from '@/components/Pagination'
 import AdminUsers from '@/components/AdminUsers'
 import AdminMigrate from '@/components/AdminMigrate'
@@ -177,6 +178,7 @@ export default function AdminPage() {
 
       {tab === 'reports' && (
         <div className="admin-list">
+          <AdminReports />
           {!flagged.loading && flagged.items.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
           {flagged.items.map((l) => (
             <div className={'admin-row' + (l.hidden ? ' is-hidden' : '')} key={l.id}>

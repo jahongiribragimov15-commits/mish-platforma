@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { compressImage } from '@/lib/image'
+import Sticker from './Stickers'
 
 const ERRORS = { verify_not_ready: 'verNotReady', bad_input: 'verNeed', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', auth: 'errRelogin' }
 
@@ -69,7 +70,7 @@ export default function ShopVerification() {
   return (
     <div className="field verify-box">
       <strong>🛡️ {t('verTitle')}</strong>
-      {info?.verified && <p className="verify-ok">✓ {t('shopVerified')}</p>}
+      {info?.verified && <p className="verify-ok verify-sticker"><Sticker name="verified" size={72} /> {t('shopVerified')}</p>}
       {!info?.verified && status === 'pending' && <p className="field-note">⏳ {t('verPending')}</p>}
       {!info?.verified && status === 'rejected' && <p className="form-error">❌ {t('verRejected')}: {info.request.reason}</p>}
 

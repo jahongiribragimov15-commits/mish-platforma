@@ -17,11 +17,14 @@ import ShopQr from './ShopQr'
 import ShopOrders from './ShopOrders'
 import CartModal, { useCart, cartTotal } from './ShopCart'
 import { useListings } from '@/lib/useListings'
+import SafetyActions from './SafetyActions'
+import Sticker from './Stickers'
+import { StorefrontSkeleton } from './Skeleton'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
 
 function Storefront({ slug, summary, openAccount }) {
-  const { t, account, hydrated, myUid, openChat } = useStore()
+  const { t, account, hydrated, myUid, openChat, blockedSet, unblockPerson } = useStore()
   const [shop, setShop] = useState(null)
   const [error, setError] = useState('')
   const [editor, setEditor] = useState(false)
@@ -45,7 +48,16 @@ function Storefront({ slug, summary, openAccount }) {
   const goods = useListings(shop ? { shop: shop.id, mine: owner } : null)
 
   if (error) return <div className="empty"><div className="empty-emoji">🏪</div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
-  if (!shop) return summary ? <SeoSummary summary={summary} /> : <p className="chat-note">⏳</p>
+  if (!shop) return summary ? <SeoSummary summary={summary} /> : <StorefrontSkeleton />
+  if (!owner && blockedSet.has(shop.ownerKey)) {
+    return (
+      <div className="empty">
+        <Sticker name="block" size={110} />
+        <h3>{t('shopBlockedNote')}</h3>
+        <button type="button" className="btn btn-ghost" onClick={() => unblockPerson(shop.ownerKey)}>{t('unblock')}</button>
+      </div>
+    )
+  }
 
   const mine = owner
   const toCart = (l, now) => {
@@ -66,6 +78,7 @@ function Storefront({ slug, summary, openAccount }) {
         <div className="storefront-body">
           {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
           <ShopName shop={shop} as="h1" />
+          {shop.verified && <Sticker name="verified" size={64} className="storefront-sticker" title={t('shopVerifiedSticker')} />}
           <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours ? ' · 🕘 ' + shop.hours : ''}</p>
           {shop.address && <p className="storefront-meta">📍 {shop.address}</p>}
           {shop.description && <p>{shop.description}</p>}
@@ -83,6 +96,11 @@ function Storefront({ slug, summary, openAccount }) {
             <ShopQr shop={shop} />
             {shop.phone && <a className="btn btn-call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}>📞 {t('call')}</a>}
           </div>
+          {!mine && (
+            <div className="safety-row">
+              <SafetyActions type="shop" id={shop.id} ownerUid={shop.ownerKey} ownerName={shop.name} variant="buttons" />
+            </div>
+          )}
         </div>
       </div>
 

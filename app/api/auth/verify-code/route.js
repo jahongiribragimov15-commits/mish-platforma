@@ -1,6 +1,6 @@
 import { gatewayCheck, cleanPhone, supaConfig, supaFetch } from '@/lib/telegramServer'
 import { issueOwnerPhoneProof } from '@/lib/ownerServer'
-import { uidFor, issueSession, safeImage, rateLimit } from '@/lib/server/session'
+import { uidFor, issueSession, safeImage, rateLimit, sessionResponse } from '@/lib/server/session'
 import { upsertProfile } from '@/lib/server/profiles'
 
 // Киритилган 5 хонали кодни тасдиқлайди, сўнг фойдаланувчи профилини яратади.
@@ -55,5 +55,5 @@ export async function POST(req) {
   const session = issueSession({ uid, phone, provider: 'phone' })
 
   const ownerProof = phoneProven ? issueOwnerPhoneProof(phone) : ''
-  return Response.json({ ok: true, phone, profile, ownerProof, uid, session })
+  return sessionResponse({ ok: true, phone, profile, ownerProof, uid, session })
 }

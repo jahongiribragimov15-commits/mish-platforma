@@ -1,5 +1,5 @@
 // MIŞ PWA Service Worker
-const CACHE = 'mish-cache-v12'
+const CACHE = 'mish-cache-v13'
 const OFFLINE_URL = '/offline'
 const PRECACHE = [
   '/',

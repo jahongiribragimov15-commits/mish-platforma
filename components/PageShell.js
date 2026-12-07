@@ -10,6 +10,8 @@ import AccountModal from './AccountModal'
 import ProfileModal from './ProfileModal'
 import MyListingsModal from './MyListingsModal'
 import ChatModal from './ChatModal'
+import SiteFooter from './SiteFooter'
+import Notice from './Notice'
 
 // Алоҳида саҳифалар (/shops, /shop/…, /listing/…) учун умумий қобиқ.
 function Inner({ children }) {
@@ -50,6 +52,8 @@ function Inner({ children }) {
         </div>
         {children(open)}
       </main>
+      <SiteFooter />
+      <Notice />
       <ChatModal />
       <AccountModal open={accountOpen} onClose={() => setAccountOpen(false)} />
       <ProfileModal open={!!account && profileOpen} onClose={() => setProfileOpen(false)} />
