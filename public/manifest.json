@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "MIŞ — Ish va Uy bozori",
+  "name": "MIŞ — Bozor, ish va uy",
   "short_name": "MIŞ",
-  "description": "MIŞ — ustalar, ishchilar va uy ijarasi/oldi-sotdi uchun yagona platforma.",
+  "description": "MIŞ — bozor, do'konlar, avto, uy va ish e'lonlari uchun yagona bepul platforma.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

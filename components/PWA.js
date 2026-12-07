@@ -1,94 +1,83 @@
 'use client'
-import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { useStore } from '@/lib/store'
 
 const PWAContext = createContext(null)
 
-// Ўрнатиш баннерини фақат 1 марта кўрсатамиз — ёпилгандан кейин localStorage'да сақланади.
-const DISMISS_KEY = 'mish_install_dismissed'
+// Тугма ёпилса 3 кундан кейин яна таклиф қилинади.
+const DISMISS_KEY = 'mish_install_hidden_until'
+
+// Android «ўрнатиш» ҳодисаси бир марта келади — саҳифадан саҳифага ўтганда йўқолмаслиги учун модулда сақланади.
+let promptEvent = null
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    promptEvent = e
+  })
+}
 
 export function PWAProvider({ children }) {
   const { t } = useStore()
-  const [deferred, setDeferred] = useState(null)
-  const [installed, setInstalled] = useState(false)
+  const [installed, setInstalled] = useState(true) // аниқлангунча тугма кўрсатилмайди
+  const [mobile, setMobile] = useState(false)
   const [isIOS, setIsIOS] = useState(false)
+  const [hidden, setHidden] = useState(true)
   const [showModal, setShowModal] = useState(false)
-  const [bannerDismissed, setBannerDismissed] = useState(() => {
-    if (typeof window === 'undefined') return false
-    try { return localStorage.getItem(DISMISS_KEY) === '1' } catch { return false }
-  })
-  const [showBanner, setShowBanner] = useState(false)
-  const deferredRef = useRef(null)
 
   useEffect(() => {
-    // Service worker рўйхатдан ўтказиш
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {})
     }
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true
-    setInstalled(standalone)
-
     const ua = window.navigator.userAgent || ''
-    const ios = /iPad|iPhone|iPod/.test(ua) && !window.MSStream
+    // iPad (iPadOS 13+) ўзини Mac деб танитади.
+    const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
     setIsIOS(ios)
+    setMobile(ios || /Android|Mobile/i.test(ua))
+    setInstalled(window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true)
+    try { setHidden(Number(localStorage.getItem(DISMISS_KEY)) > Date.now()) } catch { setHidden(false) }
 
-    const onPrompt = (e) => {
-      e.preventDefault()
-      deferredRef.current = e
-      setDeferred(e)
-      setShowBanner(true)
-    }
-    const onInstalled = () => {
-      setInstalled(true)
-      setShowBanner(false)
-      setDeferred(null)
-      deferredRef.current = null
-    }
-    window.addEventListener('beforeinstallprompt', onPrompt)
+    const onInstalled = () => { promptEvent = null; setInstalled(true) }
     window.addEventListener('appinstalled', onInstalled)
-
-    // iOS учун йўриқномани кўрсатиш
-    if (ios && !standalone) setShowBanner(true)
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt)
-      window.removeEventListener('appinstalled', onInstalled)
-    }
+    return () => window.removeEventListener('appinstalled', onInstalled)
   }, [])
 
+  const visible = mobile && !installed && !hidden
+
+  // Пастдаги бошқа тугмалар (AI, +, саватча) устма-уст тушмаслиги учун.
+  useEffect(() => {
+    document.body.classList.toggle('has-install', visible)
+    return () => document.body.classList.remove('has-install')
+  }, [visible])
+
+  // Android: 1 босишда ўрнатиш. Имкони бўлмаса (iPhone) — қисқа кўрсатма.
   const showInstall = useCallback(async () => {
-    const d = deferredRef.current
-    if (d && d.prompt) {
-      try {
-        d.prompt()
-        const res = await d.userChoice
-        if (res?.outcome === 'accepted') setInstalled(true)
-      } catch {}
-      setShowBanner(false)
-      return
+    const event = promptEvent
+    if (!event) { setShowModal(true); return }
+    promptEvent = null
+    try {
+      await event.prompt()
+      const res = await event.userChoice
+      if (res?.outcome === 'accepted') setInstalled(true)
+    } catch {
+      setShowModal(true)
     }
-    setShowModal(true)
   }, [])
 
-  const dismissBanner = useCallback(() => {
-    setBannerDismissed(true)
-    try { localStorage.setItem(DISMISS_KEY, '1') } catch {}
-  }, [])
+  const dismiss = () => {
+    setHidden(true)
+    try { localStorage.setItem(DISMISS_KEY, String(Date.now() + 3 * 86400000)) } catch {}
+  }
 
-  const value = { installed, showInstall, isIOS }
+  const steps = isIOS ? ['installIos1', 'installIos2', 'installIos3'] : ['installAnd1', 'installAnd2', 'installAnd3']
 
   return (
-    <PWAContext.Provider value={value}>
+    <PWAContext.Provider value={{ installed, showInstall, isIOS }}>
       {children}
 
-      {showBanner && !installed && !bannerDismissed && (
-        <div className="install-banner">
-          <span className="install-banner-ic">📲</span>
-          <span className="install-banner-text">{t('installShort')}</span>
-          <button className="btn btn-primary install-banner-btn" onClick={showInstall}>{t('install')}</button>
-          <button className="install-banner-x" onClick={dismissBanner} aria-label="close">✕</button>
+      {visible && (
+        <div className="install-bar">
+          <button type="button" className="install-bar-btn" onClick={showInstall}>📲 {t('installApp')}</button>
+          <button type="button" className="install-bar-x" onClick={dismiss} aria-label="close">✕</button>
         </div>
       )}
 
@@ -101,19 +90,7 @@ export function PWAProvider({ children }) {
             </div>
             <div className="modal-body">
               <div className="install-steps">
-                {isIOS ? (
-                  <>
-                    <p>1. Safari&apos;да <b>Ulashish</b> (⬆️) tugmasini bosing.</p>
-                    <p>2. <b>Bosh ekranga qo&apos;shish</b> (Add to Home Screen) ni tanlang.</p>
-                    <p>3. <b>Qo&apos;shish</b> ni bosing — MIŞ ilovasi bosh ekranda paydo bo&apos;ladi.</p>
-                  </>
-                ) : (
-                  <>
-                    <p>1. Brauzer menyusini (⋮) oching.</p>
-                    <p>2. <b>Ilovani o&apos;rnatish</b> yoki <b>Bosh ekranga qo&apos;shish</b> ni tanlang.</p>
-                    <p>3. Tasdiqlang — MIŞ ilovasi bosh ekranda paydo bo&apos;ladi.</p>
-                  </>
-                )}
+                {steps.map((key, i) => <p key={key}>{i + 1}. {t(key)}</p>)}
               </div>
               <div className="modal-actions">
                 <button className="btn btn-primary" onClick={() => setShowModal(false)}>{t('installLater')}</button>

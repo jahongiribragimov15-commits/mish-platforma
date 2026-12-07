@@ -390,12 +390,13 @@ a { color: inherit; text-decoration: none; }
 .send-btn { background: linear-gradient(120deg, #8b5cf6, #ec4899); color: #fff; }
 
 /* ---------- Install (ихчам, чап пастда — тугмаларни ёпмайди) ---------- */
-.install-banner { position: fixed; left: 14px; bottom: 14px; z-index: 80; width: auto; max-width: 288px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px 9px; display: flex; align-items: center; gap: 8px; animation: fadeUp .3s ease; }
-.install-banner-ic { font-size: 18px; flex: 0 0 auto; }
-.install-banner-text { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--text); line-height: 1.25; }
-.install-banner-btn { padding: 6px 10px; font-size: 12.5px; border-radius: 9px; flex: 0 0 auto; }
-.install-banner-x { border: 0; background: var(--bg); color: var(--muted); width: 24px; height: 24px; border-radius: 50%; font-size: 14px; line-height: 1; flex: 0 0 auto; }
-.install-banner-x:hover { background: #eef2f9; color: var(--text); }
+.install-bar { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 80; display: flex; align-items: center; gap: 6px; max-width: 480px; margin: 0 auto; padding: 6px; background: #0F1E3D; border: 2px solid #B8924A; border-radius: 16px; box-shadow: var(--shadow-lg); animation: fadeUp .3s ease; }
+.install-bar-btn { flex: 1; min-width: 0; border: 0; background: transparent; color: #fff; font-weight: 800; font-size: 14px; padding: 10px 6px; }
+.install-bar-x { flex: 0 0 auto; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; }
+body.has-install { padding-bottom: 78px; }
+body.has-install .fab { bottom: calc(166px + env(safe-area-inset-bottom)); }
+body.has-install .ai-fab { bottom: calc(92px + env(safe-area-inset-bottom)); }
+body.has-install .cart-bar { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .install-steps { display: flex; flex-direction: column; gap: 10px; color: #334155; font-size: 14.5px; line-height: 1.5; }
 .install-steps p { margin: 0; }
 
@@ -801,3 +802,18 @@ button.brand { border: 0; background: transparent; padding: 0; text-align: left;
 .storefront-body .shop-name-row { justify-content: center; }
 .storefront-body .shop-name-row h1 { margin: 0; font-size: 24px; white-space: normal; overflow-wrap: anywhere; }
 .card-shop .shop-name-row { flex: 1 1 auto; }
+
+/* ---------- v10: Telegram тасдиқ ойнаси ва дўкон верификацияси ---------- */
+.tg-done { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.tg-done-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 380px; text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 28px 22px; box-shadow: var(--shadow-lg); }
+.tg-done-card h1 { margin: 0; font-size: 22px; }
+.tg-done-card p { margin: 0; }
+.verify-box { border: 1px solid var(--line); border-radius: 14px; padding: 12px; gap: 10px; }
+.verify-box p { margin: 0; }
+.verify-ok { color: var(--green-d); font-weight: 800; }
+.verify-preview { max-width: 160px; max-height: 120px; object-fit: cover; border-radius: 10px; }
+.verify-admin { margin-bottom: 18px; }
+.verify-docs { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.verify-docs a { display: flex; flex-direction: column; gap: 4px; max-width: 160px; font-size: 12px; font-weight: 700; color: var(--text); }
+.verify-docs img { width: 150px; height: 110px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.verify-reason { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }

@@ -8,6 +8,7 @@ import { SHOP_CATEGORIES, SLUG_RE, slugify, shopIcon } from '@/lib/shops'
 import MapPicker from './MapPicker'
 import LogoMaker from './LogoMaker'
 import ShopQr from './ShopQr'
+import ShopVerification from './ShopVerification'
 
 const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig' }
 
@@ -79,6 +80,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
         </div>
         <form className="modal-body profile-form" onSubmit={submit}>
           {shop && <ShopQr shop={shop} />}
+          {shop && <ShopVerification />}
           <label className="field"><span className="field-label">{t('shopName')} *</span><input value={f.name} onChange={setName} maxLength={60} placeholder="Baraka" /></label>
           <label className="field">
             <span className="field-label">{t('shopSlug')} *</span>

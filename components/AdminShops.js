@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { Pager } from './Pagination'
+import AdminVerifications from './AdminVerifications'
 
 // Админ: дўконларни тасдиқлаш ва яшириш.
 export default function AdminShops() {
@@ -28,6 +29,7 @@ export default function AdminShops() {
 
   return (
     <div className="admin-list">
+      <AdminVerifications onChange={load} />
       {error && <p className="form-error">{t(error)}</p>}
       {data?.shops.length === 0 && <p className="admin-empty">{t('adminEmpty')}</p>}
       {(data?.shops || []).map((s) => (

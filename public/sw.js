@@ -1,5 +1,5 @@
 // MIŞ PWA Service Worker
-const CACHE = 'mish-cache-v3'
+const CACHE = 'mish-cache-v10'
 const OFFLINE_URL = '/offline'
 const PRECACHE = [
   '/',
@@ -8,6 +8,7 @@ const PRECACHE = [
   '/logo.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
 ]
 
 self.addEventListener('install', (event) => {

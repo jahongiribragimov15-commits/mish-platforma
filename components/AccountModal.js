@@ -4,8 +4,7 @@ import { useStore } from '@/lib/store'
 import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import { isValidPhone, normalizePhone } from '@/lib/validation'
 import Logo from './Logo'
-
-const TG_SESSION_KEY = 'mish_tg_session'
+import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
@@ -17,7 +16,9 @@ export default function AccountModal({ open, onClose }) {
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tgCode, setTgCode] = useState('')
+  const [tgToken, setTgToken] = useState('')
+  const [tgCode, setTgCode] = useState('')       // ботдан келган 6 хонали код
+  const [tgScanned, setTgScanned] = useState(false)
   const [tgLink, setTgLink] = useState('')
   const [freeCta, setFreeCta] = useState(false)   // Gateway баланси етмаганда чиқади
   const doneRef = useRef(false)
@@ -26,16 +27,7 @@ export default function AccountModal({ open, onClose }) {
   const finish = (account) => {
     if (doneRef.current) return
     doneRef.current = true
-    try {
-      localStorage.removeItem(TG_SESSION_KEY)
-    } catch {}
-    try {
-      const url = new URL(window.location.href)
-      if (url.searchParams.has('tg_session')) {
-        url.searchParams.delete('tg_session')
-        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
-      }
-    } catch {}
+    clearToken()
     try {
       login(account)
     } catch {}
@@ -55,52 +47,28 @@ export default function AccountModal({ open, onClose }) {
     setCode('')
     setMsg('')
     setBusy(false)
+    setTgToken('')
     setTgCode('')
+    setTgScanned(false)
     setTgLink('')
     setFreeCta(false)
   }, [open])
 
-  // Ботда тасдиқлашни текшириш — ҳар 1.5 сонияда + браузерга қайтган заҳоти дарҳол.
+  // Текширувни useAuthSync бажаради — ойна фақат натижани эшитади.
   useEffect(() => {
-    if (!open || step !== 'telegram' || !tgCode) return
-    let alive = true
-
-    const check = async () => {
-      if (!alive || doneRef.current) return
-      try {
-        const res = await fetch(`/api/telegram/poll?code=${encodeURIComponent(tgCode)}`, { cache: 'no-store' })
-        const j = await res.json().catch(() => null)
-        if (!alive || !j || !j.ok) return
-        if (j.status === 'confirmed') {
-          finish({
-            provider: 'telegram',
-            uid: j.uid || '',
-            session: j.session || '',
-            name: j.user?.name || j.user?.username || 'Telegram',
-            telegram: j.user?.username || '',
-            photo: j.user?.photo || '',
-            phone: '',
-          })
-        }
-      } catch {}
-    }
-
-    const id = setInterval(check, 1500)
-    check()
-    // Фойдаланувчи Telegram'дан браузерга қайтган заҳоти дарҳол текширамиз.
-    const onVisible = () => { if (document.visibilityState === 'visible') check() }
-    const onFocus = () => check()
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', onFocus)
-    window.addEventListener('pageshow', onFocus)
+    if (!open) return
+    const onLogin = () => onClose()
+    const onScanned = () => setTgScanned(true)
+    const onExpired = () => { setStep('choose'); setTgToken(''); setMsg(t('tgExpired')) }
+    window.addEventListener('mish:tg-login', onLogin)
+    window.addEventListener('mish:tg-scanned', onScanned)
+    window.addEventListener('mish:tg-expired', onExpired)
     return () => {
-      alive = false
-      clearInterval(id)
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', onFocus)
-      window.removeEventListener('pageshow', onFocus)
+      window.removeEventListener('mish:tg-login', onLogin)
+      window.removeEventListener('mish:tg-scanned', onScanned)
+      window.removeEventListener('mish:tg-expired', onExpired)
     }
-  }, [open, step, tgCode])
+  }, [open, onClose, t])
 
   if (!open) return null
 
@@ -233,7 +201,7 @@ export default function AccountModal({ open, onClose }) {
     }
   }
 
-  // Тугма босилганда session_id яратамиз: localStorage га сақлаймиз ва ?tg_session=... ни URL га ёзамиз.
+  // Тугма босилганда ноёб session_token олинади ва шу браузерда сақланади.
   // window.open ИШЛАТИЛМАЙДИ (iPhone Safari'да оппоқ ойна очилишига сабаб бўлади) —
   // балки фойдаланувчи қўлда босадиган ҳақиқий ҳавола кўрсатилади.
   const openTelegram = async () => {
@@ -245,20 +213,36 @@ export default function AccountModal({ open, onClose }) {
     try {
       const res = await fetch('/api/telegram/start', { method: 'POST' })
       const j = await res.json().catch(() => ({}))
-      if (!j.ok || !j.code) { setMsg(t('authError')); return }
-      const link = j.deepLink || `https://t.me/${TELEGRAM_BOT_NAME}?start=login_${j.code}`
-      try { localStorage.setItem(TG_SESSION_KEY, j.code) } catch {}
-      // Манзилга ?tg_session=... қўшамиз — қайтганда сайт шу параметрни ўқиб киритади.
-      try {
-        const url = new URL(window.location.href)
-        url.searchParams.set('tg_session', j.code)
-        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
-      } catch {}
-      setTgCode(j.code)
-      setTgLink(link)
+      if (!j.ok || !j.token) { setMsg(t(j.error === 'too_many' ? 'errTooMany' : 'authError')); return }
+      saveToken(j.token)
+      setTgToken(j.token)
+      setTgCode('')
+      setTgScanned(false)
+      setTgLink(j.deepLink || `https://t.me/${TELEGRAM_BOT_NAME}?start=login_${j.token}`)
       setStep('telegram')
     } catch {
       setMsg(t('authError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const verifyTgCode = async (e) => {
+    e.preventDefault()
+    if (tgCode.length !== 6) { setMsg(t('codeInvalid')); return }
+    try {
+      setBusy(true)
+      setMsg('')
+      const res = await fetch('/api/auth/telegram/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: tgToken, code: tgCode }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (j.ok && j.status === 'confirmed') finishTelegramLogin(login, tgToken, j)
+      else setMsg(t(j.error === 'expired' ? 'tgExpired' : j.error === 'too_many' ? 'errTooMany' : 'codeInvalid'))
+    } catch {
+      setMsg(t('errNetwork'))
     } finally {
       setBusy(false)
     }
@@ -396,23 +380,27 @@ export default function AccountModal({ open, onClose }) {
 
           {step === 'telegram' && (
             <div className="tg-bot-wrap">
-              <p className="modal-sub">{t('tgBotWaiting')}</p>
-              <a
-                className="btn btn-primary tg-open-btn"
-                href={tgLink}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <p className="modal-sub">{t(tgScanned ? 'tgScanned' : 'tgBotWaiting')}</p>
+              <a className="btn btn-primary tg-open-btn" href={tgLink} target="_blank" rel="noopener noreferrer">
                 <span className="provider-ic">✈</span> {t('tgBotOpen')}
               </a>
-              <p className="field-note">{t('tgBotHint')}</p>
               <p className="field-note">{t('tgBotBack')}</p>
+              <form className="phone-form" onSubmit={verifyTgCode}>
+                <label className="field">
+                  <span className="field-label">{t('tgCodeLabel')}</span>
+                  <input
+                    value={tgCode}
+                    onChange={(e) => setTgCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="000000"
+                  />
+                </label>
+                <button type="submit" className="btn btn-primary" disabled={busy || tgCode.length !== 6}>{t('codeVerify')}</button>
+              </form>
+              {msg && <p className="form-error">{msg}</p>}
               <div className="modal-actions">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => { setStep('choose'); setTgCode(''); setTgLink('') }}
-                >
+                <button type="button" className="btn btn-ghost" onClick={() => { clearToken(); setStep('choose'); setTgToken(''); setTgLink(''); setMsg('') }}>
                   {t('cancel')}
                 </button>
               </div>
