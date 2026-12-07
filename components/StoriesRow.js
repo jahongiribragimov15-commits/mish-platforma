@@ -7,11 +7,15 @@ import { uploadFile, UPLOAD_ERRORS } from '@/lib/upload'
 import Icon, { VerifiedTick } from './Icon'
 import StoryViewer, { ShopAvatar } from './StoryViewer'
 import MediaEditor from './MediaEditor'
+import { useFollows } from '@/lib/follows'
 
 const SEEN_KEY = 'mish_seen_stories'
+const FILTER_KEY = 'mish_stories_filter'
 const MAX_VIDEO_SECONDS = 30
 
-const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')) } catch { return new Set() } }
+export const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')) } catch { return new Set() } }
+const writeSeen = (set) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...set].slice(-400))) } catch {} }
+export const rememberSeen = (id) => { const s = readSeen(); if (!s.has(id)) { s.add(id); writeSeen(s) } }
 
 const STORY_ERRORS = { ...UPLOAD_ERRORS, stories_not_ready: 'storiesNotReady', story_limit: 'storyTooMany', profanity: 'errProfanity', bad_input: 'uploadFailed', db_error: 'uploadFailed' }
 
@@ -22,11 +26,21 @@ export default function StoriesRow({ onNeedLogin }) {
   const [mine, setMine] = useState(null)
   const [seen, setSeen] = useState(() => new Set())
   const [open, setOpen] = useState(-1)
+  const [frozen, setFrozen] = useState([]) // кўриш пайтида обуна ўзгарса ҳам рўйхат силжимайди
   const [draft, setDraft] = useState(null) // { file, kind }
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
   const fileRef = useRef(null)
+  const follows = useFollows()
+  const [choice, setChoice] = useState(null) // 'all' | 'subs' — фойдаланувчи танлови (сақланади)
+
+  useEffect(() => { try { const v = localStorage.getItem(FILTER_KEY); if (v === 'all' || v === 'subs') setChoice(v) } catch {} }, [])
+  const choose = (v) => {
+    setChoice(v)
+    setOpen(-1)
+    try { localStorage.setItem(FILTER_KEY, v) } catch {}
+  }
 
   const load = useCallback(async () => {
     const r = await api('/api/stories', { account })
@@ -41,7 +55,7 @@ export default function StoriesRow({ onNeedLogin }) {
       if (s.has(id)) return s
       const n = new Set(s)
       n.add(id)
-      try { localStorage.setItem(SEEN_KEY, JSON.stringify([...n].slice(-400))) } catch {}
+      writeSeen(n)
       return n
     })
   }
@@ -83,7 +97,11 @@ export default function StoriesRow({ onNeedLogin }) {
     if (r.ok) { setOpen(-1); showNotice(t('storyDeleted')); load() }
   }
 
-  const list = groups || []
+  const all = groups || []
+  // Ҳали ҳеч кимга обуна бўлмаган бўлса — стандарт «Ҳаммаси».
+  const canFilter = !!account && follows.loaded
+  const mode = canFilter ? choice || (follows.ids.size ? 'subs' : 'all') : 'all'
+  const list = mode === 'subs' ? all.filter((x) => follows.ids.has(x.shopId) || x.shopId === mine?.shopId) : all
   const myGroup = mine ? list.findIndex((x) => x.shopId === mine.shopId) : -1
   const unseen = (x) => x.stories.some((s) => !seen.has(s.id))
 
@@ -93,6 +111,17 @@ export default function StoriesRow({ onNeedLogin }) {
         <h2><span className="flame"><Icon name="flame" size={16} /></span>{t('storiesTitle')}</h2>
         <span className="chip-24">{t('stories24h')}</span>
       </div>
+      {canFilter && (
+        <div className="seg stories-filter" role="radiogroup" aria-label={t('storiesFilter')}>
+          {['all', 'subs'].map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={mode === v} className={mode === v ? 'on' : ''} onClick={() => choose(v)}>
+              {v === 'subs' && <Icon name="bell" size={14} strokeWidth={2} />}
+              {t(v === 'all' ? 'storiesAll' : 'storiesFollowing')}
+              {v === 'subs' && follows.ids.size > 0 && <b>{follows.ids.size}</b>}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="stories-strip">
         {mine && (
@@ -108,26 +137,32 @@ export default function StoriesRow({ onNeedLogin }) {
           <span key={k} className="story-bubble skel-bubble"><span className="skel story-skel" /><span className="skel story-skel-line" /></span>
         ))}
         {list.map((x, k) => (
-          <button key={x.shopId} type="button" className="story-bubble" onClick={() => setOpen(k)}>
+          <button key={x.shopId} type="button" className="story-bubble" onClick={() => { setFrozen(list); setOpen(k) }}>
             <span className={'story-ring' + (unseen(x) ? '' : ' seen') + (x.verified ? ' gold' : '')}>
               <ShopAvatar shop={x} size={60} />
             </span>
             <span className="story-name">{x.name}{x.verified && <VerifiedTick size={12} />}</span>
           </button>
         ))}
-        {groups && !list.length && !mine && (
+        {groups && mode === 'subs' && !list.length && (
+          <div className="stories-empty">
+            <p>{t(follows.ids.size ? 'storiesFollowEmpty' : 'storiesFollowNone')}</p>
+            <button type="button" onClick={() => choose('all')}>{t('storiesShowAll')} →</button>
+          </div>
+        )}
+        {groups && mode === 'all' && !list.length && !mine && (
           <div className="stories-empty">
             <p>{t('storyEmpty')}</p>
             {account ? <Link href="/shops?manage=1">{t('shopOpen')} →</Link> : <button type="button" onClick={onNeedLogin}>{t('shopOpen')} →</button>}
           </div>
         )}
-        {groups && !list.length && mine && <p className="stories-hint">{t('storyFirst')}</p>}
+        {groups && mode === 'all' && !list.length && mine && <p className="stories-hint">{t('storyFirst')}</p>}
       </div>
 
       <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
 
-      {open >= 0 && list[open] && (
-        <StoryViewer groups={list} start={open} myUid={myUid} onSeen={markSeen} onDelete={remove} onClose={() => setOpen(-1)} />
+      {open >= 0 && frozen[open] && (
+        <StoryViewer groups={frozen} start={open} myUid={myUid} onSeen={markSeen} onDelete={remove} onClose={() => setOpen(-1)} onNeedLogin={() => { setOpen(-1); onNeedLogin?.() }} />
       )}
       {draft && (
         <MediaEditor

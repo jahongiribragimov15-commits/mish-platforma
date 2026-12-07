@@ -33,7 +33,9 @@ export async function GET(req) {
     parts.push('or=' + encodeURIComponent(`(${variants.map((v) => `name.ilike."*${v}*"`).join(',')})`))
   }
 
-  const res = await supaFetch('/shops?' + parts.join('&'))
+  // v15: обуначилар сони; supabase_v15.sql ҳали ишга туширилмаган бўлса — усиз.
+  let res = await supaFetch('/shops?' + parts.join('&').replace(`select=${LIST_COLS}`, `select=${LIST_COLS},subscribers_count`))
+  if (res && res.status === 400) res = await supaFetch('/shops?' + parts.join('&'))
   if (!res?.ok) return dbError(res)
   const list = await res.json()
   return Response.json({ ok: true, page, hasMore: list.length > PAGE_SIZE, shops: list.slice(0, PAGE_SIZE).map(publicShop) })

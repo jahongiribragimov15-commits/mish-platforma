@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Icon, { VerifiedTick } from './Icon'
 import SocialLinks from './SocialLinks'
+import FollowButton from './FollowButton'
 
 const IMAGE_MS = 6000
 
@@ -22,7 +23,7 @@ export function ShopAvatar({ shop, size = 40 }) {
 }
 
 // Тўлиқ экранли история: тепада чизиқлар, чап/ўнг босиш — олдинги/кейинги, ушлаб туриш — пауза.
-export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete, onClose }) {
+export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete, onClose, onNeedLogin }) {
   const { t } = useStore()
   const [g, setG] = useState(start)
   const [i, setI] = useState(0)
@@ -165,6 +166,7 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
                 <em>{ago(t, story.at)}</em>
               </span>
             </Link>
+            {!mine && <FollowButton shop={group} variant="glass" onNeedLogin={onNeedLogin} />}
             {story.mediaType === 'video' && (
               <button type="button" className="story-icon" onClick={() => { setMuted((m) => !m); if (videoRef.current) videoRef.current.muted = !muted }} aria-label="sound">
                 <Icon name={muted ? 'mute' : 'volume'} size={21} />

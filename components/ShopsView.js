@@ -99,7 +99,7 @@ function Shops({ openAccount }) {
       {list === null && !error && <ShopSkeleton count={6} />}
       {list?.length === 0 && !error && <div className="empty"><div className="empty-emoji">🏪</div><h3>{t('shopsEmpty')}</h3></div>}
       <div className="grid">
-        {(list || []).filter((s) => !blockedSet.has(s.ownerKey)).map((s) => <ShopCard key={s.id} shop={s} />)}
+        {(list || []).filter((s) => !blockedSet.has(s.ownerKey)).map((s) => <ShopCard key={s.id} shop={s} onNeedLogin={openAccount} />)}
       </div>
       <Pager page={page} hasMore={hasMore} onPage={setPage} />
 

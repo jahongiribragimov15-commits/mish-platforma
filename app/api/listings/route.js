@@ -1,6 +1,7 @@
 import { after } from 'next/server'
 import { supaFetch, supaConfig, siteOrigin } from '@/lib/telegramServer'
 import { notifyMatches } from '@/lib/server/alerts'
+import { notifyFollowers } from '@/lib/server/follows'
 import { SITE_URL } from '@/lib/siteUrl'
 import { getIdentity, rateLimit, fail, secureServer } from '@/lib/server/session'
 import { buildRow, insertWithFallback } from '@/lib/server/listingRow'
@@ -51,12 +52,14 @@ export async function POST(req) {
 
   // Дўкон товари: фақат дўкон эгаси қўша олади.
   const shopId = String(body.listing.shopId || '')
+  let shop = null
   if (shopId) {
     if (!secureServer()) return fail('not_configured', 503)
     if (!/^[0-9a-f-]{36}$/i.test(shopId)) return fail('bad_input')
     const r = await findShop(`id=eq.${shopId}&owner_key=eq.${encodeURIComponent(identity.uid)}`)
     if (r.error) return r.error
     if (!r.shop) return fail('forbidden', 403)
+    shop = r.shop
     row.shop_id = shopId
     // Дўкон товарлари бир йил фаол туради.
     if (!row.urgent) row.expires_at = new Date(Date.now() + 365 * 86400000).toISOString()
@@ -80,5 +83,6 @@ export async function POST(req) {
   await cleanupExpiredUrgent()
   const origin = siteOrigin(req) || SITE_URL
   after(() => notifyMatches(result.saved, origin).catch((e) => console.error('alerts', e?.message)))
+  if (shop && !result.saved?.hidden) after(() => notifyFollowers(shop, 'product', result.saved, origin).catch((e) => console.error('follows', e?.message)))
   return Response.json({ ok: true, listing: result.saved })
 }

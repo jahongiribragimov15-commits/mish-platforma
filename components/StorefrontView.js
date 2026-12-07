@@ -20,6 +20,9 @@ import { useListings } from '@/lib/useListings'
 import SafetyActions from './SafetyActions'
 import Icon from './Icon'
 import SocialLinks from './SocialLinks'
+import FollowButton, { FollowersCount } from './FollowButton'
+import StoryViewer from './StoryViewer'
+import { rememberSeen, readSeen } from './StoriesRow'
 import { StorefrontSkeleton } from './Skeleton'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
@@ -31,6 +34,10 @@ function Storefront({ slug, summary, openAccount }) {
   const [editor, setEditor] = useState(false)
   const [adding, setAdding] = useState(false)
   const [review, setReview] = useState(null)
+  const [subs, setSubs] = useState(null)
+  const [stories, setStories] = useState(null)
+  const [viewer, setViewer] = useState(false)
+  const [seenAll, setSeenAll] = useState(false)
 
   useEffect(() => {
     if (!hydrated) return
@@ -42,6 +49,35 @@ function Storefront({ slug, summary, openAccount }) {
     })
     return () => { alive = false }
   }, [slug, hydrated, myUid]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Дўкон историялари: логотип атрофида ҳалқа; Telegram'дан ?story=1 билан келса — дарҳол очилади.
+  const loadStories = async (id, auto) => {
+    const r = await api('/api/stories?shop=' + id, { account })
+    const group = (r.ok && r.shops?.[0]) || null
+    setStories(group)
+    if (group) {
+      const seen = readSeen()
+      setSeenAll(group.stories.every((s) => seen.has(s.id)))
+      if (auto) setViewer(true)
+    }
+  }
+  useEffect(() => {
+    if (!shop?.id) return
+    const params = new URLSearchParams(window.location.search)
+    const auto = params.get('story') === '1'
+    if (auto) {
+      params.delete('story')
+      const q = params.toString()
+      window.history.replaceState(window.history.state, '', window.location.pathname + (q ? '?' + q : ''))
+    }
+    loadStories(shop.id, auto)
+  }, [shop?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const removeStory = async (story) => {
+    if (!window.confirm(t('storyDeleteAsk'))) return
+    const r = await api('/api/stories?id=' + encodeURIComponent(story.id), { account, method: 'DELETE' })
+    if (r.ok) { setViewer(false); loadStories(shop.id, false) }
+  }
 
   const [cartOpen, setCartOpen] = useState(false)
   const cart = useCart(shop?.id)
@@ -77,10 +113,18 @@ function Storefront({ slug, summary, openAccount }) {
       <div className="storefront">
         {shop.banner ? <img className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
         <div className="storefront-body">
-          {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
+          {stories ? (
+            <button type="button" className={'storefront-logo-ring' + (seenAll ? ' seen' : '') + (shop.verified ? ' gold' : '')} onClick={() => setViewer(true)} aria-label={t('shopStoriesOpen')} title={t('shopStoriesOpen')}>
+              {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
+            </button>
+          ) : shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
           <ShopName shop={shop} as="h1" />
-          <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours ? ' · 🕘 ' + shop.hours : ''}</p>
-          {shop.address && <p className="storefront-meta">📍 {shop.address}</p>}
+          <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours && <> · <Icon name="clock" size={14} /> {shop.hours}</>}</p>
+          {shop.address && <p className="storefront-meta"><Icon name="pin" size={14} /> {shop.address}</p>}
+          <div className="storefront-follow">
+            <FollowersCount count={subs ?? shop.subscribers} />
+            <FollowButton shop={shop} onCount={setSubs} onNeedLogin={openAccount} />
+          </div>
           {shop.description && <p>{shop.description}</p>}
           <SocialLinks telegram={shop.telegram} instagram={shop.instagram} whatsapp={shop.whatsapp} size={40} className="storefront-socials" />
           {shop.hidden && <p className="form-error">{t('adminHidden')}</p>}
@@ -117,6 +161,16 @@ function Storefront({ slug, summary, openAccount }) {
         </button>
       )}
       {cartOpen && <CartModal shop={shop} cart={cart} onClose={() => setCartOpen(false)} />}
+      {viewer && stories && (
+        <StoryViewer
+          groups={[stories]}
+          start={0}
+          myUid={myUid}
+          onSeen={(id) => { rememberSeen(id); setSeenAll(stories.stories.every((s) => s.id === id || readSeen().has(s.id))) }}
+          onDelete={owner ? removeStory : undefined}
+          onClose={() => setViewer(false)}
+        />
+      )}
 
       {hasPoint && (
         <div className="shop-map">

@@ -1,9 +1,14 @@
-import { supaFetch, supaConfig } from '@/lib/telegramServer'
+import { after } from 'next/server'
+import { supaFetch, supaConfig, siteOrigin } from '@/lib/telegramServer'
+import { notifyFollowers, UUID_RE } from '@/lib/server/follows'
+import { SITE_URL } from '@/lib/siteUrl'
 import { getIdentity, fail, secureServer, rateLimit, clip, isId } from '@/lib/server/session'
 import { BUCKETS, ownFileUrl, removeFiles } from '@/lib/server/storage'
 import { hasProfanity } from '@/lib/validation'
 
 export const dynamic = 'force-dynamic'
+// Обуначиларга хабар жавобдан кейин юборилади — унга қўшимча вақт.
+export const maxDuration = 60
 
 const DAY = 24 * 3600 * 1000
 const MAX_ACTIVE = 10
@@ -20,7 +25,7 @@ async function rows(path) {
 }
 
 async function myShop(uid) {
-  const list = await rows(`/shops?owner_key=eq.${encodeURIComponent(uid)}&select=id,slug,name,logo,verified,hidden&limit=1`)
+  const list = await rows(`/shops?owner_key=eq.${encodeURIComponent(uid)}&select=id,slug,name,logo,verified,hidden,owner_key&limit=1`)
   return list[0] || null
 }
 
@@ -43,8 +48,11 @@ export async function GET(req) {
   const identity = await getIdentity(req).catch(() => null)
   try {
     const now = encodeURIComponent(new Date().toISOString())
+    // ?shop=<id> — фақат битта дўконнинг историялари (дўкон саҳифаси учун).
+    const one = new URL(req.url).searchParams.get('shop') || ''
+    const only = UUID_RE.test(one) ? `&shop_id=eq.${one}` : ''
     const [list, mine] = await Promise.all([
-      rows(`/shop_stories?expires_at=gt.${now}&select=*&order=created_at.asc&limit=400`),
+      rows(`/shop_stories?expires_at=gt.${now}${only}&select=*&order=created_at.asc&limit=400`),
       identity ? myShop(identity.uid).catch(() => null) : null,
     ])
     const ids = [...new Set(list.map((s) => s.shop_id))]
@@ -113,6 +121,8 @@ export async function POST(req) {
       const text = await res?.text().catch(() => '')
       return fail(notReady(text || '') ? 'stories_not_ready' : 'db_error', 502)
     }
+    const origin = siteOrigin(req) || SITE_URL
+    after(() => notifyFollowers(shop, 'story', { caption, price }, origin).catch((e) => console.error('follows', e?.message)))
     return Response.json({ ok: true, story: pubStory((await res.json())[0]) })
   } catch (e) {
     return fail(e.message === 'stories_not_ready' ? 'stories_not_ready' : 'db_error', 502)
