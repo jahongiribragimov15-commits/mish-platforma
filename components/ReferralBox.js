@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
+import Icon, { BrandIcon } from './Icon'
 
 // Профилдаги «Дўстингни таклиф қил» блоки.
 export default function ReferralBox() {
@@ -28,12 +29,12 @@ export default function ReferralBox() {
 
   return (
     <div className="ref-box">
-      <strong>🎁 {t('refTitle')}</strong>
+      <strong className="ref-title"><Icon name="gift" size={18} /> {t('refTitle')}</strong>
       <p>{t('refText')}</p>
       <input readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t('refTitle')} />
       <div className="ref-actions">
-        <button type="button" className="btn btn-ghost sm" onClick={copy}>{copied ? '✓ ' + t('copied') : '🔗 ' + t('refCopy')}</button>
-        <a className="btn btn-tg sm" target="_blank" rel="noopener noreferrer" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t('refShareText'))}`}>✈️ {t('refShare')}</a>
+        <button type="button" className="btn btn-ghost sm" onClick={copy}><Icon name={copied ? 'check' : 'link'} size={16} strokeWidth={2} /> {copied ? t('copied') : t('refCopy')}</button>
+        <a className="btn btn-tg sm" target="_blank" rel="noopener noreferrer" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t('refShareText'))}`}><BrandIcon name="telegram" size={18} /> {t('refShare')}</a>
       </div>
       <p className="ref-stats">{t('refStats', { joined: info.joined, credits: info.credits })}</p>
     </div>

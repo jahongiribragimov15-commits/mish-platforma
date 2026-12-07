@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/lib/store'
-import Sticker from './Stickers'
+import Icon from './Icon'
 
 const REASONS = ['spam', 'fraud', 'offensive', 'prohibited', 'wrong', 'other']
 
@@ -44,13 +44,13 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
       <div className="modal modal-small sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" aria-hidden="true" />
         <div className="modal-head">
-          <h2>{mode === 'block' ? '🚫 ' + t('blockTitle') : '🚩 ' + t('reportTitle')}</h2>
+          <h2 className="sheet-title"><span className={'sheet-ic ' + (mode === 'block' ? 'red' : 'amber')}><Icon name={mode === 'block' ? 'block' : 'flag'} size={18} /></span>{mode === 'block' ? t('blockTitle') : t('reportTitle')}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label={t('close')}>×</button>
         </div>
         <div className="modal-body">
           {done ? (
             <div className="sticker-done">
-              <Sticker name="shield" size={120} />
+              <span className="done-badge"><Icon name="shield" size={46} strokeWidth={1.6} /></span>
               <p><strong>{t('reportThanks')}</strong></p>
               <p className="modal-sub">{t('reportThanksSub')}</p>
               <button type="button" className="btn btn-primary" onClick={() => { onClose(); if (alsoBlock && canBlock) block() }}>{t('close')}</button>
@@ -65,7 +65,7 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
               </ul>
               <div className="modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={onClose}>{t('cancel')}</button>
-                <button type="button" className="btn btn-danger" onClick={() => { block(); onClose() }} disabled={!canBlock}>🚫 {t('blockBtn')}</button>
+                <button type="button" className="btn btn-danger" onClick={() => { block(); onClose() }} disabled={!canBlock}><Icon name="block" size={17} /> {t('blockBtn')}</button>
               </div>
             </>
           ) : (
@@ -91,7 +91,7 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
               {msg && <p className="form-error">{t(msg)}</p>}
               <div className="modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={onClose}>{t('cancel')}</button>
-                <button type="button" className="btn btn-danger" onClick={sendReport} disabled={!reason || busy}>{busy ? '…' : '🚩 ' + t('reportSend')}</button>
+                <button type="button" className="btn btn-danger" onClick={sendReport} disabled={!reason || busy}>{busy ? '…' : <><Icon name="flag" size={17} /> {t('reportSend')}</>}</button>
               </div>
             </>
           )}
@@ -102,7 +102,7 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
   )
 }
 
-// «🚩 Шикоят» ва «🚫 Блоклаш» тугмалари. variant: 'icons' (карточка), 'buttons' (дўкон), 'mini' (чат хабари).
+// «Шикоят» ва «Блоклаш» тугмалари (SVG иконкалар). variant: 'icons' (карточка), 'buttons' (дўкон), 'mini' (чат хабари).
 export default function SafetyActions({ type, id, ownerUid, ownerName, variant = 'icons', onBlocked }) {
   const { t, myUid } = useStore()
   const [sheet, setSheet] = useState('')
@@ -111,11 +111,11 @@ export default function SafetyActions({ type, id, ownerUid, ownerName, variant =
   return (
     <>
       <button type="button" className={cls} onClick={() => setSheet('report')} title={t('reportBtn')} aria-label={t('reportBtn')}>
-        🚩{variant !== 'icons' && ' ' + t('reportBtn')}
+        <Icon name="flag" size={variant === 'mini' ? 14 : 17} />{variant !== 'icons' && ' ' + t('reportBtn')}
       </button>
       {ownerUid && (
         <button type="button" className={cls} onClick={() => setSheet('block')} title={t('blockBtn')} aria-label={t('blockBtn')}>
-          🚫{variant !== 'icons' && ' ' + t('blockBtn')}
+          <Icon name="block" size={variant === 'mini' ? 14 : 17} />{variant !== 'icons' && ' ' + t('blockBtn')}
         </button>
       )}
       {sheet && (

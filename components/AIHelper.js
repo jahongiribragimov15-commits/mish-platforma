@@ -10,7 +10,7 @@ import { TYPE_ICON, carTitle, isGoods } from '@/lib/categories'
 import { fromRow } from '@/lib/fromRow'
 import { listingQuery } from '@/lib/useListings'
 import { api } from '@/lib/api'
-import Sticker from './Stickers'
+import Icon from './Icon'
 import VerifiedBadge, { ShopName } from './VerifiedBadge'
 
 const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiNoKey', ai_busy: 'aiBusy' }
@@ -105,13 +105,13 @@ export default function AIHelper({ open, onClose }) {
     <div className="ai-panel" ref={panelRef} role="dialog" aria-modal="true">
       <div className="ai-head">
         <button type="button" className="full-back" onClick={onClose}>← {t('back')}</button>
-        <div className="ai-head-title ai-head-sticker"><Sticker name="ai" size={34} /><strong>{t('hubAI')}</strong></div>
+        <div className="ai-head-title ai-head-sticker"><span className="ai-orb sm"><Icon name="sparkle" size={18} /></span><strong>{t('hubAI')}</strong></div>
         <button type="button" className="full-close" onClick={onClose} aria-label={t('close')}>✕</button>
       </div>
 
       <div className="ai-body" ref={bodyRef}>
         <div className="ai-hello">
-          <Sticker name="ai" size={104} />
+          <span className="ai-orb"><Icon name="sparkle" size={30} /></span>
           <div className="msg ai">{t('aiHello')}</div>
         </div>
         {messages.map((m) => {
@@ -157,7 +157,7 @@ export default function AIHelper({ open, onClose }) {
       )}
 
       <div className="ai-input">
-        <button type="button" className="mic-btn" onClick={() => fileRef.current?.click()} aria-label={t('aiPhoto')} title={t('aiPhoto')}>📷</button>
+        <button type="button" className="mic-btn" onClick={() => fileRef.current?.click()} aria-label={t('aiPhoto')} title={t('aiPhoto')}><Icon name="camera" size={21} /></button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
         <input
           value={input}
@@ -166,8 +166,8 @@ export default function AIHelper({ open, onClose }) {
           placeholder={listening ? t('aiListening') : t('aiAsk')}
           maxLength={2000}
         />
-        <button type="button" className={'mic-btn' + (listening ? ' on' : '')} onClick={startVoice} aria-label="voice">🎤</button>
-        <button type="button" className="send-btn" onClick={() => send()} disabled={busy} aria-label={t('aiSend')}>➤</button>
+        <button type="button" className={'mic-btn' + (listening ? ' on' : '')} onClick={startVoice} aria-label="voice"><Icon name="mic" size={21} /></button>
+        <button type="button" className="send-btn" onClick={() => send()} disabled={busy} aria-label={t('aiSend')}><Icon name="send" size={20} strokeWidth={2.4} /></button>
       </div>
     </div>
   )

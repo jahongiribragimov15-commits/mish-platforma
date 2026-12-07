@@ -52,11 +52,17 @@ export async function POST(req) {
   if (mine.error) return mine.error
   row.logo = await storeImage('shops', identity.uid, row.logo)
   row.banner = await storeImage('shops', identity.uid, row.banner)
-  const res = await supaFetch(mine.shop ? `/shops?id=eq.${mine.shop.id}` : '/shops', {
+  const save = (data) => supaFetch(mine.shop ? `/shops?id=eq.${mine.shop.id}` : '/shops', {
     method: mine.shop ? 'PATCH' : 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify(mine.shop ? row : { ...row, owner_key: identity.uid }),
+    body: JSON.stringify(mine.shop ? data : { ...data, owner_key: identity.uid }),
   })
+  let res = await save(row)
+  // supabase_v14.sql ҳали ишга туширилмаган бўлса — ижтимоий тармоқларсиз сақланади.
+  if (res && !res.ok && /PGRST204|Could not find the/i.test(await res.clone().text().catch(() => ''))) {
+    const { telegram, instagram, whatsapp, ...rest } = row
+    res = await save(rest)
+  }
   if (!res?.ok) return dbError(res)
   // Алмаштирилган эски расмлар ўчирилади.
   if (mine.shop) await removeImages('shops', [mine.shop.logo, mine.shop.banner].filter((u) => u && u !== row.logo && u !== row.banner), identity.uid)

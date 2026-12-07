@@ -4,8 +4,43 @@ import { getProfile } from '@/lib/server/profiles'
 import { rows, notifyTelegram } from '@/lib/server/chat'
 import { ownVoiceUrl, voiceSeconds } from '@/lib/server/voice'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
+import { BUCKETS, ownFileUrl, kindOf } from '@/lib/server/storage'
 
 export const dynamic = 'force-dynamic'
+
+const PEAKS_RE = /^\d{1,3}(,\d{1,3}){7,63}$/
+const missingColumn = (text) => /PGRST204|Could not find the|column .* does not exist/i.test(text || '')
+
+const pubMessage = (m, me) => ({
+  id: m.id,
+  mine: m.sender_uid === me,
+  body: m.body,
+  voiceUrl: m.voice_url || '',
+  voiceSeconds: m.voice_seconds || 0,
+  voicePeaks: m.voice_peaks || '',
+  media: m.media_url ? { url: m.media_url, kind: m.media_kind || 'file', name: m.media_name || '', size: m.media_size || 0, meta: m.media_meta || {} } : null,
+  at: m.created_at,
+  read: !!m.read_at,
+})
+
+// Суҳбатдош: дўкон (мижоз дўкон билан ёзишаётган бўлса) ёки профил — аватар, тасдиқ, ижтимоий тармоқлар.
+// Профил маълумоти фақат ёзишма бор ёки суҳбатдош эълон эгаси бўлганда берилади.
+async function peerInfo(listingId, peer, me, hasMessages) {
+  if (listingId.startsWith('shop-')) {
+    const id = encodeURIComponent(listingId.slice(5))
+    const shop = (await rows(`/shops?id=eq.${id}&select=*&limit=1`).catch(() => []))[0]
+    if (shop && shop.owner_key !== me) {
+      return { kind: 'shop', name: shop.name, photo: shop.logo || '', verified: !!shop.verified, slug: shop.slug, socials: { telegram: shop.telegram || '', instagram: shop.instagram || '', whatsapp: shop.whatsapp || '' } }
+    }
+  } else if (!hasMessages) {
+    const own = await rows(`/listings?id=eq.${listingId}&owner_key=eq.${encodeURIComponent(peer)}&select=id&limit=1`).catch(() => [])
+    if (!own.length) return null
+  }
+  const p = (await rows(`/profiles?uid=eq.${encodeURIComponent(peer)}&select=*&limit=1`).catch(() => []))[0]
+  if (!p) return null
+  const photo = p.photo_url && !String(p.photo_url).includes('api.telegram.org') ? p.photo_url : ''
+  return { kind: 'user', name: [p.first_name, p.last_name].filter(Boolean).join(' ') || p.name || '', photo, verified: !!p.is_verified, socials: { telegram: p.telegram || '', instagram: p.instagram || '', whatsapp: p.whatsapp || '' } }
+}
 
 const between = (a, b) => `or=(and(sender_uid.eq.${a},receiver_uid.eq.${b}),and(sender_uid.eq.${b},receiver_uid.eq.${a}))`
 
@@ -33,10 +68,8 @@ export async function GET(req) {
           method: 'PATCH', body: JSON.stringify({ read_at: new Date().toISOString() }),
         })
       }
-      return Response.json({
-        ok: true,
-        messages: list.reverse().map((m) => ({ id: m.id, mine: m.sender_uid === me.uid, body: m.body, voiceUrl: m.voice_url || '', voiceSeconds: m.voice_seconds || 0, at: m.created_at, read: !!m.read_at })),
-      })
+      const info = q.get('info') ? await peerInfo(listing, peer, me.uid, list.length > 0).catch(() => null) : undefined
+      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid)), ...(info !== undefined ? { peer: info } : {}) })
     }
 
     const all = await rows(`/messages?or=(sender_uid.eq.${me.uid},receiver_uid.eq.${me.uid})&select=*&order=created_at.desc&limit=500`)
@@ -48,7 +81,7 @@ export async function GET(req) {
       if (hidden.has(other)) continue
       const key = m.listing_id + '|' + other
       if (!threads.has(key)) {
-        threads.set(key, { listingId: m.listing_id, peer: other, title: m.listing_title || '', peerName: '', last: m.body, at: m.created_at, unread: 0 })
+        threads.set(key, { listingId: m.listing_id, peer: other, title: m.listing_title || '', peerName: '', last: m.body, lastKind: m.media_kind || (m.voice_url ? 'voice' : ''), at: m.created_at, unread: 0 })
       }
       const t = threads.get(key)
       if (!t.peerName) t.peerName = (mine ? m.receiver_name : m.sender_name) || ''
@@ -69,7 +102,31 @@ export async function POST(req) {
   const listingId = String(b.listingId || '')
   const text = clip(b.body, 1500)
   const voice = b.voiceUrl ? ownVoiceUrl(b.voiceUrl, me.uid) : ''
-  if (!isId(listingId) || (b.voiceUrl && !voice) || (!text && !voice)) return fail('bad_input')
+  const peaks = voice && PEAKS_RE.test(String(b.voicePeaks || '')) ? String(b.voicePeaks) : ''
+  // v14: расм, видео ёки исталган файл (фақат ўз папкасидан).
+  let media = null
+  if (b.media) {
+    const url = ownFileUrl(BUCKETS.chat, b.media.url, me.uid)
+    const overlay = b.media.overlay ? ownFileUrl(BUCKETS.chat, b.media.overlay, me.uid) : ''
+    if (!url || (b.media.overlay && !overlay)) return fail('bad_input')
+    const kind = ['image', 'video'].includes(b.media.kind) && kindOf(b.media.mime) === b.media.kind ? b.media.kind : 'file'
+    const trim = Array.isArray(b.media.trim) && b.media.trim.length === 2 && b.media.trim.every((n) => Number.isFinite(Number(n)) && Number(n) >= 0) ? b.media.trim.map(Number) : null
+    const w = Math.round(Number(b.media.w) || 0)
+    const h = Math.round(Number(b.media.h) || 0)
+    media = {
+      media_url: url,
+      media_kind: kind,
+      media_name: clip(b.media.name, 120) || null,
+      media_size: Math.max(0, Math.min(26214400, Math.round(Number(b.media.size) || 0))),
+      media_meta: {
+        ...(overlay ? { overlay } : {}),
+        ...(trim && trim[1] > trim[0] ? { trim } : {}),
+        ...(w > 0 && h > 0 && w < 20000 && h < 20000 ? { w, h } : {}),
+        mime: clip(b.media.mime, 100),
+      },
+    }
+  }
+  if (!isId(listingId) || (b.voiceUrl && !voice) || (!text && !voice && !media)) return fail('bad_input')
 
   try {
     // «shop-<id>» — дўкон билан суҳбат.
@@ -107,20 +164,27 @@ export async function POST(req) {
     const since = encodeURIComponent(new Date(Date.now() - 60000).toISOString())
     const recent = await rows(`/messages?listing_id=eq.${listingId}&sender_uid=eq.${me.uid}&receiver_uid=eq.${receiver}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`)
 
-    const r = await supaFetch('/messages', {
-      method: 'POST',
-      body: JSON.stringify({
-        listing_id: listingId,
-        listing_title: clip(title, 120),
-        sender_uid: me.uid,
-        receiver_uid: receiver,
-        sender_name: clip(profile?.name || b.senderName, 80) || 'MIŞ',
-        receiver_name: clip(receiverName, 80),
-        body: text,
-        ...(voice ? { voice_url: voice, voice_seconds: voiceSeconds(b.voiceSeconds) } : {}),
-      }),
-    })
-    if (!r?.ok) return fail(voice ? 'voice_not_ready' : 'db_error', 502)
+    const row = {
+      listing_id: listingId,
+      listing_title: clip(title, 120),
+      sender_uid: me.uid,
+      receiver_uid: receiver,
+      sender_name: clip(profile?.name || b.senderName, 80) || 'MIŞ',
+      receiver_name: clip(receiverName, 80),
+      body: text,
+      ...(voice ? { voice_url: voice, voice_seconds: voiceSeconds(b.voiceSeconds) } : {}),
+      ...(peaks ? { voice_peaks: peaks } : {}),
+      ...(media || {}),
+    }
+    const insert = (data) => supaFetch('/messages', { method: 'POST', body: JSON.stringify(data) })
+    let r = await insert(row)
+    if (!r?.ok) {
+      const errText = r ? await r.text().catch(() => '') : ''
+      // supabase_v14.sql ҳали ишга туширилмаган: овоз тўлқинсиз кетади, файл эса аниқ хато қайтаради.
+      if (media && (missingColumn(errText) || /messages_body_check/.test(errText))) return fail('media_not_ready', 503)
+      if (peaks && missingColumn(errText)) { delete row.voice_peaks; r = await insert(row) }
+    }
+    if (!r?.ok) return fail(media ? 'media_not_ready' : voice ? 'voice_not_ready' : 'db_error', 502)
     const notified = recent.length ? false : await notifyTelegram(receiver).catch(() => false)
     return Response.json({ ok: true, peer: receiver, notified })
   } catch {

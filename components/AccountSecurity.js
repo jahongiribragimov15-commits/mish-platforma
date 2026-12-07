@@ -2,13 +2,14 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
+import Icon, { BrandIcon } from './Icon'
 
 const ERRORS = {
   exists: 'pwExists', pw_short: 'pwShort', pw_long: 'pwShort', pw_weak: 'pwWeak', bad_login: 'pwBadLogin',
   bad_current: 'pwBadCurrent', too_many: 'errTooMany', in_use: 'pwInUse', not_configured: 'errConfig', auth: 'errRelogin',
 }
 
-// 🔐 «Кириш усуллари»: Telegram, телефон ва Email'ни битта аккаунтга боғлаш, парол қўйиш/алмаштириш.
+// «Кириш усуллари»: Telegram, телефон ва Email'ни битта аккаунтга боғлаш, парол қўйиш/алмаштириш.
 export default function AccountSecurity({ telegramLinked, onLinkTelegram, tgLink, busyTg }) {
   const { t, account } = useStore()
   const [logins, setLogins] = useState(null)
@@ -49,20 +50,20 @@ export default function AccountSecurity({ telegramLinked, onLinkTelegram, tgLink
 
   return (
     <section className="profile-section">
-      <h3>🔐 {t('secTitle')}</h3>
+      <h3 className="ref-title"><Icon name="shield" size={18} /> {t('secTitle')}</h3>
       <p className="field-hint">{t('secHint')}</p>
       <ul className="login-list">
         <li>
-          <span>✈️ Telegram</span>
+          <span className="login-kind"><BrandIcon name="telegram" size={20} /> Telegram</span>
           {telegramLinked
-            ? <b className="ok">✅ {t('secLinked')}</b>
+            ? <b className="ok"><Icon name="check" size={15} strokeWidth={2.4} /> {t('secLinked')}</b>
             : tgLink
               ? <a className="btn btn-tg sm" href={tgLink} target="_blank" rel="noopener noreferrer">{t('tgNotifyOpen')}</a>
               : <button type="button" className="btn btn-ghost sm" onClick={onLinkTelegram} disabled={busyTg}>{t('secLink')}</button>}
         </li>
         {(logins || []).map((l) => (
           <li key={l.login}>
-            <span>{l.kind === 'phone' ? '📱' : '✉️'} {l.login} {l.verified && <em className="ok">✓</em>}</span>
+            <span className="login-kind"><Icon name={l.kind === 'phone' ? 'phone' : 'mail'} size={18} /> {l.login} {l.verified && <em className="ok"><Icon name="check" size={14} strokeWidth={2.4} /></em>}</span>
             <button type="button" className="btn-link" onClick={() => remove(l.login)}>{t('secUnlink')}</button>
           </li>
         ))}
@@ -70,7 +71,7 @@ export default function AccountSecurity({ telegramLinked, onLinkTelegram, tgLink
       </ul>
       {!open ? (
         <button type="button" className="btn btn-ghost" onClick={() => { setOpen(true); setOk(''); setLogin(logins?.[0]?.login || account?.login || '') }}>
-          🔑 {logins?.length ? t('secChange') : t('secAdd')}
+          <Icon name="key" size={17} /> {logins?.length ? t('secChange') : t('secAdd')}
         </button>
       ) : (
         <div className="pw-box">
@@ -96,7 +97,7 @@ export default function AccountSecurity({ telegramLinked, onLinkTelegram, tgLink
         </div>
       )}
       {msg && <p className="form-error">{t(msg)}</p>}
-      {ok && <p className="form-ok">✅ {t(ok)}</p>}
+      {ok && <p className="form-ok"><Icon name="check" size={16} strokeWidth={2.4} /> {t(ok)}</p>}
     </section>
   )
 }

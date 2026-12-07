@@ -25,7 +25,7 @@ const START = { q: '', region: '', district: '', urgent: false, favOnly: false, 
 
 export const attrParams = (attrs) => Object.fromEntries(Object.entries(attrs).map(([k, v]) => ['a_' + k, v]))
 
-// «Миш Маркет», «Авто савдо» ва «Қурилиш ва жиҳозлар» бўлимлари.
+// «Miş Market», «Авто савдо» ва «Қурилиш ва жиҳозлар» бўлимлари.
 export default function CatalogSection({ type, onAdd, onOpenReviews }) {
   const { t, favorites, account } = useStore()
   const [f, setF] = useState(START)

@@ -30,7 +30,7 @@ export default function AdminReports() {
 
   return (
     <div className="verify-admin">
-      <h3>🚩 {t('adminReportQueue')}{list ? ` · ${list.length}` : ''}</h3>
+      <h3>{t('adminReportQueue')}{list ? ` · ${list.length}` : ''}</h3>
       {note && <p className="form-error">{t(note)}</p>}
       {list && list.length === 0 && !note && <p className="admin-empty">{t('adminEmpty')}</p>}
       {(list || []).map((r) => (
@@ -47,7 +47,7 @@ export default function AdminReports() {
           <div className="admin-row-actions">
             {r.type === 'listing' && <a className="btn btn-ghost sm" href={'/listing/' + r.target} target="_blank" rel="noreferrer">👁️</a>}
             {(r.type === 'listing' || r.type === 'shop') && <button className="btn btn-ghost sm" disabled={!!busy} onClick={() => act(r.id, 'hide')}>{t('adminHide')}</button>}
-            {r.targetUid && <button className="btn btn-danger sm" disabled={!!busy} onClick={() => act(r.id, 'ban')}>🚫 {t('adminBan')}</button>}
+            {r.targetUid && <button className="btn btn-danger sm" disabled={!!busy} onClick={() => act(r.id, 'ban')}>{t('adminBan')}</button>}
             <button className="btn btn-ghost sm" disabled={!!busy} onClick={() => act(r.id, 'dismiss')}>{t('adminDismiss')}</button>
           </div>
         </div>

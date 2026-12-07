@@ -1,0 +1,196 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import Link from 'next/link'
+import { useStore } from '@/lib/store'
+import Icon, { VerifiedTick } from './Icon'
+import SocialLinks from './SocialLinks'
+
+const IMAGE_MS = 6000
+
+export function ago(t, at) {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60000))
+  if (m < 2) return t('storyNow')
+  if (m < 60) return t('storyMinAgo', { n: m })
+  return t('storyHourAgo', { n: Math.round(m / 60) })
+}
+
+export function ShopAvatar({ shop, size = 40 }) {
+  return shop.logo
+    ? <img className="shop-ava" src={shop.logo} alt="" style={{ width: size, height: size }} />
+    : <span className="shop-ava letter" style={{ width: size, height: size, fontSize: size * 0.42 }}>{(shop.name || 'M').charAt(0).toUpperCase()}</span>
+}
+
+// Тўлиқ экранли история: тепада чизиқлар, чап/ўнг босиш — олдинги/кейинги, ушлаб туриш — пауза.
+export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete, onClose }) {
+  const { t } = useStore()
+  const [g, setG] = useState(start)
+  const [i, setI] = useState(0)
+  const [progress, setProgress] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const videoRef = useRef(null)
+  const timer = useRef({})
+  const group = groups[g]
+  const story = group?.stories[i]
+  const mine = !!group && group.ownerKey === myUid
+
+  const next = () => {
+    if (!group) return
+    if (i < group.stories.length - 1) setI(i + 1)
+    else if (g < groups.length - 1) { setG(g + 1); setI(0) }
+    else onClose()
+  }
+  const prev = () => {
+    if (i > 0) setI(i - 1)
+    else if (g > 0) { setG(g - 1); setI(groups[g - 1].stories.length - 1) }
+  }
+
+  useEffect(() => {
+    if (story) onSeen?.(story.id)
+    setProgress(0)
+  }, [story?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Расм: 6 сония таймер.
+  useEffect(() => {
+    if (!story || story.mediaType === 'video' || paused) return
+    const began = performance.now() - progress * IMAGE_MS
+    let raf
+    const step = (now) => {
+      const p = (now - began) / IMAGE_MS
+      if (p >= 1) { next(); return }
+      setProgress(p)
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [story?.id, paused]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Видео: овоз билан бошлашга уринамиз, браузер рухсат бермаса — овозсиз.
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || story?.mediaType !== 'video') return
+    if (story.trim) v.currentTime = story.trim[0]
+    v.muted = muted
+    v.play().catch(() => { v.muted = true; setMuted(true); v.play().catch(() => {}) })
+  }, [story?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    if (paused) v.pause()
+    else v.play().catch(() => {})
+  }, [paused])
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'ArrowRight') next()
+      if (e.key === 'ArrowLeft') prev()
+    }
+    window.addEventListener('keydown', onKey)
+    const html = document.documentElement
+    const prevOverflow = html.style.overflow
+    html.style.overflow = 'hidden'
+    return () => { window.removeEventListener('keydown', onKey); html.style.overflow = prevOverflow }
+  })
+
+  if (!group || !story) return null
+
+  const onVideoTime = (e) => {
+    const v = e.currentTarget
+    const a = story.trim ? story.trim[0] : 0
+    const b = story.trim ? story.trim[1] : Math.min(30, Number.isFinite(v.duration) ? v.duration : 30)
+    const p = (v.currentTime - a) / Math.max(0.5, b - a)
+    setProgress(Math.max(0, Math.min(1, p)))
+    if (v.currentTime >= b - 0.05) next()
+  }
+
+  // Босиш: чап учдан бир — орқага, қолгани — олдинга. Ушлаб туриш — пауза.
+  const down = () => {
+    timer.current.at = Date.now()
+    timer.current.hold = setTimeout(() => setPaused(true), 220)
+  }
+  const up = (e) => {
+    clearTimeout(timer.current.hold)
+    const held = Date.now() - (timer.current.at || 0) > 220
+    setPaused(false)
+    if (held) return
+    const r = e.currentTarget.getBoundingClientRect()
+    if (e.clientX - r.left < r.width / 3) prev()
+    else next()
+  }
+
+  return createPortal(
+    <div className="story-viewer" role="dialog" aria-modal="true" aria-label={group.name}>
+      <div className="story-stage">
+        {story.mediaType === 'video' ? (
+          <video
+            key={story.id}
+            ref={videoRef}
+            className="story-media"
+            src={story.mediaUrl}
+            playsInline
+            autoPlay
+            muted={muted}
+            onTimeUpdate={onVideoTime}
+            onEnded={next}
+          />
+        ) : (
+          <img key={story.id} className="story-media" src={story.mediaUrl} alt="" />
+        )}
+        {story.overlayUrl && <img className="story-media overlay" src={story.overlayUrl} alt="" />}
+        <div className="story-shade top" />
+        <div className="story-shade bottom" />
+
+        <div
+          className="story-tap"
+          onPointerDown={down}
+          onPointerUp={up}
+          onPointerCancel={() => { clearTimeout(timer.current.hold); setPaused(false) }}
+          onContextMenu={(e) => e.preventDefault()}
+        />
+
+        <div className="story-top">
+          <div className="story-bars">
+            {group.stories.map((s, k) => (
+              <span key={s.id}><i style={{ width: (k < i ? 100 : k === i ? progress * 100 : 0) + '%' }} /></span>
+            ))}
+          </div>
+          <div className="story-head">
+            <Link href={'/shop/' + group.slug} className="story-who" onClick={onClose}>
+              <ShopAvatar shop={group} size={36} />
+              <span>
+                <strong>{group.name}{group.verified && <VerifiedTick size={15} />}</strong>
+                <em>{ago(t, story.at)}</em>
+              </span>
+            </Link>
+            {story.mediaType === 'video' && (
+              <button type="button" className="story-icon" onClick={() => { setMuted((m) => !m); if (videoRef.current) videoRef.current.muted = !muted }} aria-label="sound">
+                <Icon name={muted ? 'mute' : 'volume'} size={21} />
+              </button>
+            )}
+            {mine && (
+              <button type="button" className="story-icon" onClick={() => onDelete?.(story, group)} aria-label={t('storyDelete')} title={t('storyDelete')}>
+                <Icon name="trash" size={20} />
+              </button>
+            )}
+            <button type="button" className="story-icon" onClick={onClose} aria-label={t('close')}><Icon name="close" size={22} /></button>
+          </div>
+        </div>
+
+        <div className="story-foot">
+          {story.price && <span className="story-price"><Icon name="tag" size={16} /> {story.price}</span>}
+          {story.caption && <p className="story-caption">{story.caption}</p>}
+          <div className="story-actions">
+            <Link href={'/shop/' + group.slug} className="story-cta" onClick={onClose}>
+              <Icon name="store" size={19} /> {t('storyOpenShop')} <Icon name="arrowRight" size={18} strokeWidth={2.2} />
+            </Link>
+            <SocialLinks {...group.socials} size={36} />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}

@@ -5,6 +5,7 @@ import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
+import { cleanSocial } from '@/lib/socials'
 import RegionSelect from './RegionSelect'
 import ReferralBox from './ReferralBox'
 import SavedSearches from './SavedSearches'
@@ -12,8 +13,17 @@ import ThemeToggle from './ThemeToggle'
 import AccountSecurity from './AccountSecurity'
 import BlockedUsers from './BlockedUsers'
 import DeleteAccount from './DeleteAccount'
+import SocialLinks from './SocialLinks'
+import Icon, { BrandIcon } from './Icon'
+import { CategoryTile } from './CategoryIcons'
 
-// «👤 Профил созламалари (Аккаунт)».
+const SOCIAL_FIELDS = [
+  { key: 'telegram', name: 'Telegram', ph: '@username', mode: 'text' },
+  { key: 'instagram', name: 'Instagram', ph: '@instagram', mode: 'text' },
+  { key: 'whatsapp', name: 'WhatsApp', ph: '+998 90 123 45 67', mode: 'tel' },
+]
+
+// Профил созламалари — iOS услубидаги гуруҳли рўйхат.
 export default function ProfileModal({ open, welcome, onClose }) {
   const { t, account, profile, saveProfile } = useStore()
   const [f, setF] = useState(null)
@@ -30,6 +40,8 @@ export default function ProfileModal({ open, welcome, onClose }) {
       lastName: profile?.lastName || parts.slice(1).join(' '),
       phone: profile?.phone || account?.phone || '+998 ',
       telegram: profile?.telegram || account?.telegram || '',
+      instagram: profile?.instagram || '',
+      whatsapp: profile?.whatsapp || '',
       region: profile?.region || '',
       district: profile?.district || '',
       photo: profile?.photo || account?.photo || '',
@@ -48,27 +60,34 @@ export default function ProfileModal({ open, welcome, onClose }) {
       const photo = await fileToDataUrl(file, 320, 0.8)
       setF((v) => ({ ...v, photo }))
     } catch {
-      setMsg('photoError')
+      setMsg(t('photoError'))
     }
   }
 
   const submit = async (e) => {
     e.preventDefault()
-    if (!f.firstName.trim() || !f.lastName.trim()) { setMsg('errNames'); return }
-    if (!isValidPhone(f.phone)) { setMsg('errPhone'); return }
-    if (hasProfanity(f.firstName + ' ' + f.lastName)) { setMsg('errProfanity'); return }
+    if (!f.firstName.trim() || !f.lastName.trim()) { setMsg(t('errNames')); return }
+    if (!isValidPhone(f.phone)) { setMsg(t('errPhone')); return }
+    if (hasProfanity(f.firstName + ' ' + f.lastName)) { setMsg(t('errProfanity')); return }
+    const social = {}
+    for (const s of SOCIAL_FIELDS) {
+      const v = cleanSocial(s.key, f[s.key])
+      if (v === null) { setMsg(t('socialBad', { name: s.name })); return }
+      social[s.key] = v
+    }
     setBusy(true)
     setMsg('')
     const r = await saveProfile({
       ...f,
+      ...social,
       firstName: f.firstName.trim(),
       lastName: f.lastName.trim(),
       phone: normalizePhone(f.phone).value,
-      telegram: f.telegram.trim().replace(/^@/, ''),
     })
     setBusy(false)
     if (r.ok) onClose(true)
-    else setMsg(r.error === 'not_configured' ? 'profileLocalOnly' : r.error === 'auth' ? 'errRelogin' : 'errProfileSave')
+    else if (r.error === 'bad_social') setMsg(t('socialBad', { name: SOCIAL_FIELDS.find((s) => s.key === r.field)?.name || '' }))
+    else setMsg(t(r.error === 'not_configured' ? 'profileLocalOnly' : r.error === 'auth' ? 'errRelogin' : 'errProfileSave'))
   }
 
   const connectTelegram = async () => {
@@ -76,45 +95,84 @@ export default function ProfileModal({ open, welcome, onClose }) {
     const r = await api('/api/telegram/link', { account, method: 'POST' })
     setBusy(false)
     if (r.ok) setLink(r.deepLink)
-    else setMsg(r.error === 'not_configured' ? 'errConfig' : 'errProfileSave')
+    else setMsg(t(r.error === 'not_configured' ? 'errConfig' : 'errProfileSave'))
   }
+
+  const fullName = [f.firstName, f.lastName].filter(Boolean).join(' ')
 
   return (
     <div className="modal-overlay" onClick={() => onClose(false)}>
-      <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-small profile-v14" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" aria-hidden="true" />
         <div className="modal-head">
-          <h2>👤 {t('profileTitle')}</h2>
-          <button type="button" className="modal-close" onClick={() => onClose(false)} aria-label="close">×</button>
+          <h2>{t('profileTitle')}</h2>
+          <button type="button" className="modal-close" onClick={() => onClose(false)} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
         <form className="modal-body profile-form" onSubmit={submit}>
-          {welcome && <p className="autofill-note">🤝 {t('profileWelcome')}</p>}
-          <div className="theme-row">
-            <span>{t('themeTitle')}</span>
-            <ThemeToggle withLabel />
-          </div>
-          <div className="profile-photo">
-            {f.photo
-              ? <img src={f.photo} alt="" referrerPolicy="no-referrer" />
-              : <span>{(f.firstName || 'M').charAt(0).toUpperCase()}</span>}
-            <button type="button" className="btn btn-ghost sm" onClick={() => fileRef.current?.click()}>📷 {t('changePhoto')}</button>
+          {welcome && <p className="autofill-note">{t('profileWelcome')}</p>}
+
+          <div className="profile-hero">
+            <button type="button" className="profile-ava" onClick={() => fileRef.current?.click()} aria-label={t('changePhoto')}>
+              {f.photo
+                ? <img src={f.photo} alt="" referrerPolicy="no-referrer" />
+                : <span>{(f.firstName || 'M').charAt(0).toUpperCase()}</span>}
+              <b className="ava-cam"><Icon name="camera" size={15} strokeWidth={2} /></b>
+            </button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
+            <strong>{fullName || t('profileTitle')}</strong>
+            {f.phone.replace(/\D/g, '').length > 3 && <em>{f.phone}</em>}
+            <SocialLinks telegram={f.telegram} instagram={f.instagram} whatsapp={f.whatsapp} size={30} />
           </div>
-          <div className="form-grid">
-            <label className="field"><span className="field-label">{t('firstName')} *</span><input value={f.firstName} onChange={set('firstName')} autoComplete="given-name" maxLength={40} /></label>
-            <label className="field"><span className="field-label">{t('lastName')} *</span><input value={f.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={40} /></label>
-            <label className="field"><span className="field-label">{t('phoneLabel')} *</span><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="+998 90 123 45 67" /></label>
-            <label className="field"><span className="field-label">{t('telegramLabel')}</span><input value={f.telegram} onChange={set('telegram')} placeholder="@username" autoCapitalize="none" /></label>
+
+          <h3 className="ios-h">{t('profilePersonal')}</h3>
+          <div className="ios-group">
+            <label className="ios-row"><span>{t('firstName')}</span><input value={f.firstName} onChange={set('firstName')} autoComplete="given-name" maxLength={40} required /></label>
+            <label className="ios-row"><span>{t('lastName')}</span><input value={f.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={40} required /></label>
+            <label className="ios-row"><span>{t('phoneLabel')}</span><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="+998 90 123 45 67" /></label>
+          </div>
+          <div className="ios-group ios-fields">
             <RegionSelect region={f.region} district={f.district} onChange={(region, district) => setF((v) => ({ ...v, region, district }))} />
           </div>
 
-          {profile?.telegramLinked && <p className="form-ok">✅ {t('tgNotifyOn')}</p>}
+          <h3 className="ios-h">{t('socialTitle')}</h3>
+          <div className="ios-group">
+            {SOCIAL_FIELDS.map((s) => (
+              <label key={s.key} className="ios-row social">
+                <BrandIcon name={s.key} size={28} />
+                <input
+                  value={f[s.key]}
+                  onChange={set(s.key)}
+                  placeholder={s.ph}
+                  inputMode={s.mode}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={120}
+                  aria-label={s.name}
+                />
+                {cleanSocial(s.key, f[s.key]) ? <Icon name="check" size={18} className="ok-tick" strokeWidth={2.4} /> : null}
+              </label>
+            ))}
+          </div>
+          <p className="field-hint">{t('socialHint')}</p>
+
+          <h3 className="ios-h">{t('profileAppearance')}</h3>
+          <div className="ios-group">
+            <div className="ios-row"><span>{t('themeTitle')}</span><ThemeToggle withLabel /></div>
+          </div>
+
+          {profile?.telegramLinked && <p className="form-ok"><Icon name="check" size={16} strokeWidth={2.4} /> {t('tgNotifyOn')}</p>}
 
           <ReferralBox />
           <SavedSearches />
 
-          <Link className="btn btn-ghost" href="/shops?manage=1" onClick={() => onClose(false)}>🏪 {t('shopOpen')} / {t('shopManage')}</Link>
+          <Link className="ios-link" href="/shops?manage=1" onClick={() => onClose(false)}>
+            <CategoryTile name="shops" size={36} glyph={21} />
+            <span>{t('shopOpen')} / {t('shopManage')}</span>
+            <Icon name="chevron" size={18} />
+          </Link>
 
-          {msg && <p className="form-error">{t(msg)}</p>}
+          {msg && <p className="form-error">{msg}</p>}
           <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={() => onClose(false)}>{welcome ? t('later') : t('cancel')}</button>
             <button type="submit" className="btn btn-primary" disabled={busy}>{t('saveBtn')}</button>

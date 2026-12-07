@@ -2,18 +2,21 @@
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import GlobalSearch from './GlobalSearch'
+import StoriesRow from './StoriesRow'
+import { CategoryTile } from './CategoryIcons'
+import Icon from './Icon'
 
 const CARDS = [
-  { id: 'market', icon: '🛍️', title: 'catMarket', sub: 'catMarketSub', tab: 'market' },
-  { id: 'auto', icon: '🚗', title: 'catAuto', sub: 'catAutoSub', tab: 'auto' },
-  { id: 'sale', icon: '🏡', title: 'catHouseSale', sub: 'catHouseSaleSub', tab: 'house', rent: 'sale' },
-  { id: 'rent', icon: '🔑', title: 'catHouseRent', sub: 'catHouseRentSub', tab: 'house', rent: 'rent' },
-  { id: 'job', icon: '💼', title: 'catJobs', sub: 'catJobsSub', tab: 'work' },
-  { id: 'build', icon: '🧱', title: 'catBuild', sub: 'catBuildSub', tab: 'build' },
+  { id: 'market', title: 'catMarket', sub: 'catMarketSub', tab: 'market' },
+  { id: 'auto', title: 'catAuto', sub: 'catAutoSub', tab: 'auto' },
+  { id: 'sale', title: 'catHouseSale', sub: 'catHouseSaleSub', tab: 'house', rent: 'sale' },
+  { id: 'rent', title: 'catHouseRent', sub: 'catHouseRentSub', tab: 'house', rent: 'rent' },
+  { id: 'job', title: 'catJobs', sub: 'catJobsSub', tab: 'work' },
+  { id: 'build', title: 'catBuild', sub: 'catBuildSub', tab: 'build' },
 ]
 
-// Бош саҳифа: фақат саломлашув, 7 та йўналиш ва «MIŞ ҳақида».
-export default function WelcomeHub({ onOpenAI, onAdd }) {
+// Бош саҳифа: саломлашув, қидирув, дўконлар историяси, 7 йўналиш ва «MIŞ ҳақида».
+export default function WelcomeHub({ onOpenAI, onAdd, onNeedLogin }) {
   const { t, setTab, setHouseRent, setWorkScope } = useStore()
 
   const go = (c) => {
@@ -23,8 +26,9 @@ export default function WelcomeHub({ onOpenAI, onAdd }) {
   }
 
   return (
-    <section className="hub">
+    <section className="hub hub-v14">
       <div className="hub-hero">
+        <span className="hub-hero-glow" aria-hidden="true" />
         <h1>{t('hubTitle')}</h1>
         <p className="hub-greet">{t('hubGreet')}</p>
         <p className="hub-text">{t('hubText')}</p>
@@ -32,28 +36,32 @@ export default function WelcomeHub({ onOpenAI, onAdd }) {
 
       <GlobalSearch />
 
-      <div className="hub-grid">
-        {CARDS.map((c) => (
-          <button key={c.id} type="button" className={'hub-card hub-' + c.id} onClick={() => go(c)}>
-            <span className="hub-ic">{c.icon}</span>
-            <span className="hub-card-title">{t(c.title)}</span>
-            <span className="hub-card-sub">{t(c.sub)}</span>
+      <StoriesRow onNeedLogin={onNeedLogin} />
+
+      <div className="cat-grid">
+        {CARDS.map((c, k) => (
+          <button key={c.id} type="button" className={'cat-card cat-card-' + c.id} onClick={() => go(c)} style={{ animationDelay: k * 0.04 + 's' }}>
+            <CategoryTile name={c.id} />
+            <span className="cat-text">
+              <span className="cat-title">{t(c.title)}</span>
+              <span className="cat-sub">{t(c.sub)}</span>
+            </span>
+            <Icon name="chevron" size={18} className="cat-chev" />
           </button>
         ))}
+        <Link className="cat-card cat-card-shops wide" href="/shops">
+          <CategoryTile name="shops" />
+          <span className="cat-text">
+            <span className="cat-title">{t('hubShops')}</span>
+            <span className="cat-sub">{t('hubShopsSub')}</span>
+          </span>
+          <Icon name="arrowRight" size={20} className="cat-chev" />
+        </Link>
       </div>
 
-      <Link className="hub-shops" href="/shops">
-        <span className="hub-shops-ic">🏪</span>
-        <span>
-          <strong>{t('hubShops')}</strong>
-          <em>{t('hubShopsSub')}</em>
-        </span>
-        <b>→</b>
-      </Link>
-
       <div className="hub-actions">
-        <button type="button" className="hub-ai" onClick={onOpenAI}>✨ {t('hubAI')}</button>
-        <button type="button" className="hub-post" onClick={() => onAdd('')}>+ {t('hubPost')}</button>
+        <button type="button" className="hub-ai" onClick={onOpenAI}><Icon name="sparkle" size={19} /> {t('hubAI')}</button>
+        <button type="button" className="hub-post" onClick={() => onAdd('')}><Icon name="plus" size={19} strokeWidth={2.2} /> {t('hubPost')}</button>
       </div>
 
       <div className="hub-about">

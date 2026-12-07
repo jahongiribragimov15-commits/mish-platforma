@@ -4,7 +4,7 @@ import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { formatPrice } from '@/lib/format'
 import { isValidPhone, normalizePhone } from '@/lib/validation'
-import Sticker from './Stickers'
+import Icon from './Icon'
 
 const MAX_QTY = 99
 
@@ -83,7 +83,7 @@ export default function CartModal({ shop, cart, onClose }) {
         </div>
         {done ? (
           <div className="modal-body sticker-done">
-            <Sticker name="order" size={132} />
+            <span className="done-badge green"><Icon name="check" size={46} strokeWidth={2.2} /></span>
             <p className="order-done">{t(done)}</p>
             <button type="button" className="btn btn-primary" onClick={onClose}>{t('close')}</button>
           </div>

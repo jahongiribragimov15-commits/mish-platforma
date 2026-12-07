@@ -1,18 +1,29 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api, uploadVoice, VOICE_ERRORS } from '@/lib/api'
+import { uploadFile, UPLOAD_ERRORS, fileSize, MAX_FILE_BYTES } from '@/lib/upload'
+import { compressImage } from '@/lib/image'
 import AudioPlayer from './AudioPlayer'
 import VoiceRecorder from './VoiceRecorder'
+import MediaEditor from './MediaEditor'
+import SocialLinks from './SocialLinks'
+import { SafetySheet } from './SafetyActions'
+import Icon, { VerifiedTick } from './Icon'
 import { useFullScreen } from '@/lib/useFullScreen'
-import Sticker, { CHAT_STICKERS, stickerOf, stickerToken } from './Stickers'
-import SafetyActions from './SafetyActions'
 import { ChatSkeleton } from './Skeleton'
 
 const ERRORS = {
   not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany',
-  blocked: 'chatBlocked', you_blocked: 'chatYouBlocked', banned: 'errBanned',
+  blocked: 'chatBlocked', you_blocked: 'chatYouBlocked', banned: 'errBanned', media_not_ready: 'mediaNotReady',
+  ...UPLOAD_ERRORS,
 }
+
+const LEGACY_STICKER = /^\[\[sticker:[a-z]+\]\]$/
+const BG_KEY = 'mish_chat_bg'
+export const CHAT_BACKGROUNDS = ['default', 'aurora', 'night', 'mint', 'sand', 'pattern']
+const DARK_BG = ['night']
 
 const when = (v) => {
   const d = new Date(v)
@@ -20,22 +31,107 @@ const when = (v) => {
     ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })
 }
+const time = (v) => new Date(v).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+
+function dayLabel(t, v) {
+  const d = new Date(v)
+  const today = new Date()
+  const y = new Date(Date.now() - 86400000)
+  if (d.toDateString() === today.toDateString()) return t('today')
+  if (d.toDateString() === y.toDateString()) return t('yesterday')
+  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
+}
+
+const readBg = () => { try { return JSON.parse(localStorage.getItem(BG_KEY) || 'null') || { preset: 'default' } } catch { return { preset: 'default' } } }
+
+// Исмдан барқарор градиент рангли аватар.
+export function Avatar({ photo, name, size = 40 }) {
+  if (photo) return <img className="avatar" src={photo} alt="" style={{ width: size, height: size }} referrerPolicy="no-referrer" />
+  const s = String(name || 'M')
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360
+  return (
+    <span className="avatar letter" style={{ width: size, height: size, fontSize: size * 0.42, background: `linear-gradient(135deg, hsl(${h} 70% 58%), hsl(${(h + 40) % 360} 72% 46%))` }}>
+      {s.trim().charAt(0).toUpperCase() || 'M'}
+    </span>
+  )
+}
+
+function ChatVideo({ media, ratio }) {
+  const trim = media.meta?.trim
+  return (
+    <div className="bubble-media video" style={ratio ? { aspectRatio: String(ratio) } : undefined} onClick={(e) => e.stopPropagation()}>
+      <video
+        src={media.url + (trim ? `#t=${trim[0]},${trim[1]}` : '')}
+        controls
+        playsInline
+        preload="metadata"
+        onTimeUpdate={(e) => { if (trim && e.currentTarget.currentTime > trim[1]) { e.currentTarget.pause(); e.currentTarget.currentTime = trim[0] } }}
+      />
+      {media.meta?.overlay && <img className="video-overlay" src={media.meta.overlay} alt="" />}
+    </div>
+  )
+}
+
+function MessageMedia({ media, onOpen, t }) {
+  const m = media.meta || {}
+  const ratio = m.w && m.h ? Math.max(0.5, Math.min(2, m.w / m.h)) : 0
+  if (media.kind === 'image') {
+    return (
+      <button type="button" className="bubble-media" style={ratio ? { aspectRatio: String(ratio) } : undefined} onClick={(e) => { e.stopPropagation(); onOpen(media.url) }}>
+        <img src={media.url} alt="" loading="lazy" />
+      </button>
+    )
+  }
+  if (media.kind === 'video') return <ChatVideo media={media} ratio={ratio} />
+  const ext = (/\.([a-z0-9]{1,5})$/i.exec(media.name || '')?.[1] || 'file').toUpperCase()
+  return (
+    <a className="bubble-file" href={media.url + '?download=' + encodeURIComponent(media.name || 'file')} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+      <span className="file-ic"><Icon name="file" size={24} /><b>{ext}</b></span>
+      <span className="file-text"><strong>{media.name || t('kindFile')}</strong><em>{fileSize(media.size)}</em></span>
+      <Icon name="download" size={20} />
+    </a>
+  )
+}
+
+function lastLine(t, th) {
+  if (LEGACY_STICKER.test(th.last || '')) return <><Icon name="sparkle" size={14} /> {t('stickerLabel')}</>
+  const kind = th.lastKind
+  const icon = { image: 'image', video: 'video', file: 'file', voice: 'mic' }[kind]
+  const label = { image: 'kindPhoto', video: 'kindVideo', file: 'kindFile', voice: 'voiceMessage' }[kind]
+  if (icon && !th.last) return <><Icon name={icon} size={14} /> {t(label)}</>
+  if (icon) return <><Icon name={icon} size={14} /> {th.last}</>
+  return th.last || <><Icon name="mic" size={14} /> {t('voiceMessage')}</>
+}
 
 // Ички чат: суҳбатлар рўйхати ва харидор ↔ сотувчи ёзишмаси.
 export default function ChatModal() {
-  const { t, account, profile, chat, openChat, closeChat, inbox, refreshInbox, blockedSet, unblockPerson } = useStore()
+  const { t, account, profile, chat, openChat, closeChat, inbox, refreshInbox, blockedSet, unblockPerson, showNotice } = useStore()
   const panelRef = useRef(null)
   const bodyRef = useRef(null)
+  const inputRef = useRef(null)
+  const cameraRef = useRef(null)
+  const galleryRef = useRef(null)
+  const fileRef = useRef(null)
   const countRef = useRef(0)
   const [messages, setMessages] = useState(null)
+  const [peerData, setPeerData] = useState(null)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [voice, setVoice] = useState(null)
   const [recording, setRecording] = useState(false)
-  const [stickers, setStickers] = useState(false)
   const [activeMsg, setActiveMsg] = useState('')
   const [inboxLoaded, setInboxLoaded] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [sheet, setSheet] = useState('') // '' | 'bg' | 'peer'
+  const [safety, setSafety] = useState(null)
+  const [bg, setBg] = useState({ preset: 'default' })
+  const [draft, setDraft] = useState(null)
+  const [draftError, setDraftError] = useState('')
+  const [progress, setProgress] = useState(0)
+  const [pending, setPending] = useState(null)
+  const [lightbox, setLightbox] = useState('')
+  const [toolsOpen, setToolsOpen] = useState(false)
   const open = !!chat && !!account
   const listingId = chat?.listingId || ''
   const peer = chat?.peer || ''
@@ -43,101 +139,210 @@ export default function ChatModal() {
 
   useFullScreen(panelRef, open)
 
-  const load = useCallback(async () => {
+  useEffect(() => { setBg(readBg()) }, [])
+
+  const load = useCallback(async (withInfo) => {
     if (!listingId || !peer) return
-    const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}`, { account })
-    if (r.ok) { setMessages(r.messages); setError('') }
-    else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
+    const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}${withInfo ? '&info=1' : ''}`, { account })
+    if (r.ok) {
+      setMessages(r.messages)
+      if (withInfo) setPeerData(r.peer || null)
+      setError('')
+    } else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
   }, [listingId, peer, account])
 
   useEffect(() => {
     if (!open) return
     setMessages(null)
+    setPeerData(null)
     setText('')
-    setVoice(null)
     setRecording(false)
-    setStickers(false)
     setActiveMsg('')
+    setMenu(false)
+    setSheet('')
+    setSafety(null)
+    setDraft(null)
+    setPending(null)
     setError(inThread && !peer ? 'chatNoOwner' : '')
     countRef.current = 0
     if (!inThread) {
       refreshInbox().then((r) => { setInboxLoaded(true); if (r && !r.ok) setError(ERRORS[r.error] || 'chatError') })
       return
     }
-    load().then(() => refreshInbox())
+    load(true).then(() => refreshInbox())
     const id = setInterval(() => { if (document.visibilityState === 'visible') load() }, 4000)
     return () => clearInterval(id)
   }, [open, listingId, peer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const n = messages?.length || 0
+    const n = (messages?.length || 0) + (pending ? 1 : 0)
     if (n !== countRef.current && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
     countRef.current = n
-  }, [messages])
+  }, [messages, pending])
+
+  // Матн майдони ўзи кенгаяди (5 қаторгача).
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(124, el.scrollHeight) + 'px'
+  }, [text, open])
 
   if (!open) return null
 
   const blockedPeer = inThread && !!peer && blockedSet.has(peer)
+  const peerName = peerData?.name || chat.peerName || t('chatSeller')
+  const canWrite = inThread && peer && !blockedPeer
 
-  const send = async (e, sticker) => {
-    e?.preventDefault()
-    const body = sticker ? stickerToken(sticker) : voice ? '' : text.trim()
-    if ((!body && !voice) || busy || !peer) return
-    setStickers(false)
-    setBusy(true)
-    setError('')
-    let sound = {}
-    if (voice) {
-      const up = await uploadVoice(account, voice)
-      if (!up.ok) {
-        setBusy(false)
-        setError(VOICE_ERRORS[up.error] || ERRORS[up.error] || 'voiceFailed')
-        return
-      }
-      sound = { voiceUrl: up.voiceUrl, voiceSeconds: up.voiceSeconds }
-    }
+  const post = async (payload) => {
     const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
-    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, body, senderName, ...sound } })
-    setBusy(false)
-    if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return }
-    if (sticker) { /* матн майдони ўзгармайди */ }
-    else if (voice) setVoice(null)
-    else setText('')
+    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, senderName, body: '', ...payload } })
+    if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
+    setError('')
     await load()
     refreshInbox()
+    return true
   }
 
+  const sendText = async (e) => {
+    e?.preventDefault()
+    const body = text.trim()
+    if (!body || busy || !peer) return
+    setBusy(true)
+    const ok = await post({ body })
+    setBusy(false)
+    if (ok) { setText(''); setToolsOpen(false) }
+  }
+
+  const sendVoice = async (voice) => {
+    setBusy(true)
+    setError('')
+    const up = await uploadVoice(account, voice)
+    if (!up.ok) {
+      setBusy(false)
+      setError(VOICE_ERRORS[up.error] || ERRORS[up.error] || 'voiceFailed')
+      return false
+    }
+    const ok = await post({ voiceUrl: up.voiceUrl, voiceSeconds: up.voiceSeconds, voicePeaks: voice.peaks })
+    setBusy(false)
+    return ok
+  }
+
+  // 📷 / 🖼️: расм ёки видео → муҳаррир.  GIF анимацияси бузилмаслиги учун тўғридан-тўғри кетади.
+  const pickMedia = (file) => {
+    if (!file) return
+    setError('')
+    if (file.size > MAX_FILE_BYTES) { setError('fileTooBig'); return }
+    const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : ''
+    if (!kind) { sendFile(file); return }
+    if (file.type === 'image/gif') { sendFile(file, 'image'); return }
+    setDraftError('')
+    setDraft({ file, kind })
+  }
+
+  const sendEdited = async (out) => {
+    setBusy(true)
+    setDraftError('')
+    setProgress(0)
+    const up = await uploadFile(account, out.blob, { purpose: 'chat', name: out.name, onProgress: setProgress })
+    if (!up.ok) { setBusy(false); setDraftError(ERRORS[up.error] || 'uploadFailed'); return }
+    let overlay = ''
+    if (out.overlay) {
+      const ov = await uploadFile(account, out.overlay, { purpose: 'chat', name: 'overlay.png' })
+      if (ov.ok) overlay = ov.url
+    }
+    const ok = await post({
+      body: out.caption,
+      media: { url: up.url, kind: out.kind, name: out.name, size: out.blob.size, mime: out.blob.type, overlay, trim: out.trim, w: out.w, h: out.h },
+    })
+    setBusy(false)
+    if (ok) setDraft(null)
+    else setDraftError('uploadFailed')
+  }
+
+  // 📎: исталган файл (25 МБ гача) — ҳужжат сифатида, асл ҳолида.
+  const sendFile = async (file, kind = 'file') => {
+    if (!file) return
+    if (file.size > MAX_FILE_BYTES) { setError('fileTooBig'); return }
+    setError('')
+    setPending({ name: file.name, size: file.size, progress: 0 })
+    const up = await uploadFile(account, file, { purpose: 'chat', name: file.name, onProgress: (p) => setPending((v) => v && { ...v, progress: p }) })
+    if (!up.ok) { setPending(null); setError(ERRORS[up.error] || 'uploadFailed'); return }
+    await post({ media: { url: up.url, kind, name: file.name, size: file.size, mime: file.type } })
+    setPending(null)
+  }
+
+  const chooseBg = async (preset, file) => {
+    let next = { preset }
+    if (file) {
+      try {
+        next = { preset: 'custom', custom: await compressImage(file, { maxSide: 1280, maxBytes: 360 * 1024, quality: 0.78 }) }
+      } catch { showNotice(t('photoError'), 'error'); return }
+    }
+    try { localStorage.setItem(BG_KEY, JSON.stringify(next)) } catch { if (file) { showNotice(t('chatBgTooBig'), 'error'); return } }
+    setBg(next)
+  }
+
+  const back = () => (inThread && chat.fromList ? openChat({}) : closeChat())
+  const bgClass = 'chat-bg-' + (bg.preset || 'default') + (DARK_BG.includes(bg.preset) || bg.preset === 'custom' ? ' on-dark' : '')
+
+  let lastDay = ''
+
   return (
-    <div className="ai-panel chat-panel" ref={panelRef} role="dialog" aria-modal="true">
-      <div className="ai-head chat-head">
-        <button type="button" className="full-back" onClick={() => (inThread && chat.fromList ? openChat({}) : closeChat())}>← {t('back')}</button>
-        <div className="chat-head-title">
-          <strong>{inThread ? chat.peerName || t('chatSeller') : '💬 ' + t('myMessages')}</strong>
-          {inThread && <span>{chat.title}</span>}
-        </div>
-        {inThread && peer && !blockedPeer && (
-          <div className="chat-safety">
-            <SafetyActions type="user" id={peer} ownerUid={peer} ownerName={chat.peerName} onBlocked={() => openChat({})} />
-          </div>
+    <div className="ai-panel chat-panel chat-v14" ref={panelRef} role="dialog" aria-modal="true">
+      <div className="chat-bar">
+        <button type="button" className="bar-btn" onClick={back} aria-label={t('back')}><Icon name="back" size={25} strokeWidth={2.1} /></button>
+        {inThread ? (
+          <button type="button" className="chat-peer" onClick={() => setSheet('peer')}>
+            <Avatar photo={peerData?.photo} name={peerName} size={38} />
+            <span className="chat-peer-text">
+              <strong><span>{peerName}</span>{peerData?.verified && <VerifiedTick size={15} />}</strong>
+              <em>{chat.title}</em>
+            </span>
+          </button>
+        ) : (
+          <div className="chat-peer static"><strong>{t('myMessages')}</strong>{inbox.unread > 0 && <em>{inbox.unread} {t('chatUnread')}</em>}</div>
         )}
-        <button type="button" className="full-close" onClick={closeChat} aria-label={t('close')}>✕</button>
+        {inThread && peer ? (
+          <button type="button" className={'bar-btn' + (menu ? ' on' : '')} onClick={() => setMenu((v) => !v)} aria-label={t('chatMenu')} aria-expanded={menu}><Icon name="more" size={22} /></button>
+        ) : (
+          <button type="button" className="bar-btn" onClick={() => setSheet('bg')} aria-label={t('chatBg')}><Icon name="palette" size={21} /></button>
+        )}
       </div>
 
-      <div className="ai-body" ref={bodyRef}>
+      {menu && (
+        <>
+          <div className="pop-scrim" onClick={() => setMenu(false)} />
+          <div className="pop-menu" role="menu">
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('bg') }}><Icon name="palette" size={20} /> {t('chatBg')}</button>
+            {!blockedPeer && <button type="button" role="menuitem" onClick={() => { setMenu(false); setSafety({ mode: 'report', type: 'user', id: peer }) }}><Icon name="flag" size={20} /> {t('reportBtn')}</button>}
+            {blockedPeer ? (
+              <button type="button" role="menuitem" onClick={() => { setMenu(false); unblockPerson(peer) }}><Icon name="block" size={20} /> {t('unblock')}</button>
+            ) : (
+              <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); setSafety({ mode: 'block', type: 'user', id: peer }) }}><Icon name="block" size={20} /> {t('blockBtn')}</button>
+            )}
+          </div>
+        </>
+      )}
+
+      <div className={'ai-body chat-body ' + bgClass} ref={bodyRef} style={bg.preset === 'custom' && bg.custom ? { backgroundImage: `url(${bg.custom})` } : undefined}>
         {error && <p className="chat-note">{t(error)}</p>}
         {!inThread && !error && !inboxLoaded && inbox.threads.length === 0 && <ChatSkeleton />}
-        {!inThread && !error && inboxLoaded && inbox.threads.length === 0 && <p className="chat-note">{t('chatEmpty')}</p>}
+        {!inThread && !error && inboxLoaded && inbox.threads.length === 0 && (
+          <div className="chat-empty"><span className="chat-empty-ic"><Icon name="chat" size={30} /></span><p>{t('chatEmpty')}</p></div>
+        )}
         {!inThread && inbox.threads.filter((th) => !blockedSet.has(th.peer)).map((th) => (
           <button
             key={th.listingId + th.peer}
             type="button"
-            className="thread"
+            className="thread v14"
             onClick={() => openChat({ listingId: th.listingId, peer: th.peer, title: th.title, peerName: th.peerName, fromList: true })}
           >
+            <Avatar name={th.peerName || 'MIŞ'} size={48} />
             <span className="thread-main">
               <strong>{th.peerName || 'MIŞ'}</strong>
               <em>{th.title}</em>
-              <span>{stickerOf(th.last) ? '🖼️ ' + t('stickerLabel') : th.last || '🎙️ ' + t('voiceMessage')}</span>
+              <span className="thread-last">{lastLine(t, th)}</span>
             </span>
             <span className="thread-side">
               <span>{when(th.at)}</span>
@@ -147,64 +352,174 @@ export default function ChatModal() {
         ))}
         {blockedPeer && (
           <div className="chat-note chat-blocked">
-            <p>🚫 {t('chatYouBlocked')}</p>
+            <span className="chat-empty-ic"><Icon name="block" size={28} /></span>
+            <p>{t('chatYouBlocked')}</p>
             <button type="button" className="btn btn-ghost sm" onClick={() => unblockPerson(peer)}>{t('unblock')}</button>
           </div>
         )}
-        {inThread && peer && !blockedPeer && messages === null && !error && <ChatSkeleton bubbles />}
-        {inThread && peer && !blockedPeer && messages && messages.length === 0 && <p className="chat-note">{t('chatStart')}</p>}
+        {canWrite && messages === null && !error && <ChatSkeleton bubbles />}
+        {canWrite && messages && messages.length === 0 && (
+          <div className="chat-empty"><Avatar photo={peerData?.photo} name={peerName} size={64} /><p>{t('chatStart')}</p></div>
+        )}
         {inThread && !blockedPeer && (messages || []).map((m) => {
-          const st = stickerOf(m.body)
+          const day = dayLabel(t, m.at)
+          const showDay = day !== lastDay
+          lastDay = day
+          const visual = m.media && (m.media.kind === 'image' || m.media.kind === 'video')
+          const legacy = LEGACY_STICKER.test(m.body || '')
           return (
-            <div
-              key={m.id}
-              className={'msg ' + (m.mine ? 'user' : 'ai') + (st ? ' msg-sticker' : '') + (activeMsg === m.id ? ' active' : '')}
-              onClick={() => !m.mine && setActiveMsg((v) => (v === m.id ? '' : m.id))}
-            >
-              {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} />}
-              {st ? <Sticker name={st} size={112} /> : m.body}
-              <small>{when(m.at)}{m.mine ? (m.read ? ' ✓✓' : ' ✓') : ''}</small>
+            <div key={m.id} className="msg-row">
+              {showDay && <div className="day-chip"><span>{day}</span></div>}
+              <div
+                className={'bubble ' + (m.mine ? 'out' : 'in') + (visual ? ' has-media' : '') + (visual && !m.body ? ' bare' : '') + (activeMsg === m.id ? ' active' : '')}
+                onClick={() => !m.mine && setActiveMsg((v) => (v === m.id ? '' : m.id))}
+              >
+                {m.media && <MessageMedia media={m.media} onOpen={setLightbox} t={t} />}
+                {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} />}
+                {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : m.body && <span className="bubble-text">{m.body}</span>}
+                <small className="bubble-meta">{time(m.at)}{m.mine && <Icon name={m.read ? 'checks' : 'check'} size={15} className={m.read ? 'read' : ''} />}</small>
+              </div>
               {!m.mine && activeMsg === m.id && (
-                <span className="msg-actions" onClick={(e) => e.stopPropagation()}>
-                  <SafetyActions type="message" id={m.id} ownerUid={peer} ownerName={chat.peerName} variant="mini" onBlocked={() => openChat({})} />
-                </span>
+                <button type="button" className="msg-report" onClick={() => setSafety({ mode: 'report', type: 'message', id: m.id })}><Icon name="flag" size={15} /> {t('reportBtn')}</button>
               )}
             </div>
           )
         })}
+        {pending && (
+          <div className="msg-row">
+            <div className="bubble out uploading">
+              <span className="bubble-file">
+                <span className="file-ic progress" style={{ '--p': Math.round(pending.progress * 100) + '%' }}><b>{Math.round(pending.progress * 100)}%</b></span>
+                <span className="file-text"><strong>{pending.name}</strong><em>{t('uploading')} · {fileSize(pending.size)}</em></span>
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
-      {inThread && peer && !blockedPeer && (
+      {canWrite && (
         <>
-          {messages && messages.length === 0 && (
-            <div className="ai-quick">
+          {messages && messages.length === 0 && !recording && (
+            <div className="ai-quick chat-quick">
               {[t('chatQuick1'), t('chatQuick2'), t('chatQuick3')].map((q) => (
                 <button key={q} type="button" className="quick-btn" onClick={() => setText(q)}>{q}</button>
               ))}
             </div>
           )}
-          {stickers && (
-            <div className="sticker-tray" role="listbox" aria-label={t('stickerLabel')}>
-              {CHAT_STICKERS.map((s) => (
-                <button key={s} type="button" className="sticker-pick" onClick={() => send(null, s)} disabled={busy} aria-label={s}>
-                  <Sticker name={s} size={64} />
-                </button>
-              ))}
-            </div>
-          )}
-          <form className="ai-input" onSubmit={send}>
-            {!recording && !voice && (
-              <button type="button" className={'sticker-toggle' + (stickers ? ' on' : '')} onClick={() => setStickers((v) => !v)} aria-label={t('stickerLabel')} aria-expanded={stickers}>
-                <Sticker name="hello" size={30} />
+          <form className={'chat-composer' + (recording ? ' rec' : '')} onSubmit={sendText}>
+            {!recording && (
+              <>
+                {!text.trim() || toolsOpen ? (
+                  <div className="chat-tools">
+                    <button type="button" className="chat-tool" onClick={() => cameraRef.current?.click()} aria-label={t('chatCamera')} title={t('chatCamera')}><Icon name="camera" size={22} /></button>
+                    <button type="button" className="chat-tool" onClick={() => galleryRef.current?.click()} aria-label={t('chatGallery')} title={t('chatGallery')}><Icon name="image" size={22} /></button>
+                    <button type="button" className="chat-tool" onClick={() => fileRef.current?.click()} aria-label={t('chatFile')} title={t('chatFile')}><Icon name="clip" size={22} /></button>
+                  </div>
+                ) : (
+                  <button type="button" className="chat-tool more" onClick={() => setToolsOpen(true)} aria-label={t('chatAttach')}><Icon name="plus" size={22} /></button>
+                )}
+                <div className="chat-field">
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={text}
+                    onChange={(e) => { setText(e.target.value); if (toolsOpen && e.target.value) setToolsOpen(false) }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) sendText(e) }}
+                    maxLength={1500}
+                    placeholder={t('chatPlaceholder')}
+                    enterKeyHint="send"
+                  />
+                </div>
+              </>
+            )}
+            {text.trim() && !recording ? (
+              <button type="submit" className="chat-send" disabled={busy} aria-label={t('aiSend')}>
+                {busy ? <span className="spin light" /> : <Icon name="send" size={21} strokeWidth={2.4} />}
               </button>
+            ) : (
+              <VoiceRecorder key={listingId + peer} compact onRecording={setRecording} onSend={sendVoice} busy={busy} />
             )}
-            {!recording && !voice && (
-              <input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setStickers(false)} maxLength={1500} placeholder={t('chatPlaceholder')} enterKeyHint="send" />
-            )}
-            <VoiceRecorder key={listingId + peer} compact value={voice} onChange={setVoice} onRecording={setRecording} />
-            {!recording && <button type="submit" className="send-btn" disabled={busy} aria-label={t('aiSend')}>{busy ? '…' : '➤'}</button>}
           </form>
+          <input ref={cameraRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { pickMedia(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={galleryRef} type="file" accept="image/*,video/*" hidden onChange={(e) => { pickMedia(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={fileRef} type="file" hidden onChange={(e) => { sendFile(e.target.files?.[0]); e.target.value = '' }} />
         </>
+      )}
+
+      {sheet === 'bg' && (
+        <div className="modal-overlay sheet-overlay" onClick={() => setSheet('')}>
+          <div className="modal modal-small sheet chat-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-grip" aria-hidden="true" />
+            <div className="modal-head"><h2>{t('chatBgTitle')}</h2><button type="button" className="modal-close" onClick={() => setSheet('')} aria-label={t('close')}><Icon name="close" size={20} /></button></div>
+            <div className="modal-body">
+              <div className="bg-grid">
+                {CHAT_BACKGROUNDS.map((p) => (
+                  <button key={p} type="button" className={'bg-swatch chat-bg-' + p + (bg.preset === p ? ' on' : '')} onClick={() => chooseBg(p)}>
+                    <span className="bg-demo"><i /><i /></span>
+                    <em>{t('bg_' + p)}</em>
+                  </button>
+                ))}
+                <label className={'bg-swatch gallery' + (bg.preset === 'custom' ? ' on' : '')} style={bg.custom ? { backgroundImage: `url(${bg.custom})` } : undefined}>
+                  <span className="bg-demo"><Icon name="image" size={26} /></span>
+                  <em>{t('chatBgGallery')}</em>
+                  <input type="file" accept="image/*" hidden onChange={(e) => { chooseBg('custom', e.target.files?.[0]); e.target.value = '' }} />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sheet === 'peer' && (
+        <div className="modal-overlay sheet-overlay" onClick={() => setSheet('')}>
+          <div className="modal modal-small sheet chat-sheet peer-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-grip" aria-hidden="true" />
+            <div className="modal-body">
+              <Avatar photo={peerData?.photo} name={peerName} size={86} />
+              <h2>{peerName}{peerData?.verified && <VerifiedTick size={20} />}</h2>
+              {chat.title && <p className="modal-sub">{chat.title}</p>}
+              {peerData?.socials && <SocialLinks {...peerData.socials} size={40} labels />}
+              {peerData?.kind === 'shop' && peerData.slug && (
+                <Link className="btn btn-primary" href={'/shop/' + peerData.slug} onClick={closeChat}><Icon name="store" size={18} /> {t('storyOpenShop')}</Link>
+              )}
+              <button type="button" className="btn btn-ghost" onClick={() => setSheet('')}>{t('close')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {safety && (
+        <SafetySheet
+          mode={safety.mode}
+          type={safety.type}
+          id={safety.id}
+          ownerUid={peer}
+          ownerName={peerName}
+          onClose={() => setSafety(null)}
+          onBlocked={() => openChat({})}
+        />
+      )}
+
+      {draft && (
+        <MediaEditor
+          file={draft.file}
+          kind={draft.kind}
+          busy={busy}
+          progress={progress}
+          error={draftError}
+          onCancel={() => { if (!busy) setDraft(null) }}
+          onDone={sendEdited}
+        />
+      )}
+
+      {lightbox && (
+        <div className="lightbox" onClick={() => setLightbox('')} role="dialog" aria-modal="true">
+          <img src={lightbox} alt="" />
+          <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
+            <a className="story-icon" href={lightbox + '?download=photo.jpg'} target="_blank" rel="noopener noreferrer" aria-label="download"><Icon name="download" size={21} /></a>
+            <button type="button" className="story-icon" onClick={() => setLightbox('')} aria-label={t('close')}><Icon name="close" size={22} /></button>
+          </div>
+        </div>
       )}
     </div>
   )

@@ -2,8 +2,9 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/lib/store'
+import Icon from './Icon'
 
-// 🗑️ Аккаунт ва барча маълумотларни ўчириш (тасдиқлаш ойнаси билан).
+// Аккаунт ва барча маълумотларни ўчириш (тасдиқлаш ойнаси билан).
 export default function DeleteAccount({ onDeleted }) {
   const { t, deleteAccount, showNotice } = useStore()
   const [open, setOpen] = useState(false)
@@ -23,11 +24,11 @@ export default function DeleteAccount({ onDeleted }) {
 
   return (
     <section className="profile-section danger-zone">
-      <button type="button" className="btn btn-danger" onClick={() => { setOpen(true); setSure(false); setMsg('') }}>🗑️ {t('delTitle')}</button>
+      <button type="button" className="btn btn-danger" onClick={() => { setOpen(true); setSure(false); setMsg('') }}><Icon name="trash" size={17} /> {t('delTitle')}</button>
       {open && createPortal(
         <div className="modal-overlay confirm-overlay" onClick={() => !busy && setOpen(false)}>
           <div className="modal modal-small sheet" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head"><h2>⚠️ {t('delConfirmTitle')}</h2></div>
+            <div className="modal-head"><h2 className="ref-title"><Icon name="alert" size={20} className="ic-danger" /> {t('delConfirmTitle')}</h2></div>
             <div className="modal-body">
               <p>{t('delConfirmText')}</p>
               <ul className="del-list">

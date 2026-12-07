@@ -18,7 +18,8 @@ import ShopOrders from './ShopOrders'
 import CartModal, { useCart, cartTotal } from './ShopCart'
 import { useListings } from '@/lib/useListings'
 import SafetyActions from './SafetyActions'
-import Sticker from './Stickers'
+import Icon from './Icon'
+import SocialLinks from './SocialLinks'
 import { StorefrontSkeleton } from './Skeleton'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
@@ -52,7 +53,7 @@ function Storefront({ slug, summary, openAccount }) {
   if (!owner && blockedSet.has(shop.ownerKey)) {
     return (
       <div className="empty">
-        <Sticker name="block" size={110} />
+        <span className="done-badge red"><Icon name="block" size={44} /></span>
         <h3>{t('shopBlockedNote')}</h3>
         <button type="button" className="btn btn-ghost" onClick={() => unblockPerson(shop.ownerKey)}>{t('unblock')}</button>
       </div>
@@ -78,10 +79,10 @@ function Storefront({ slug, summary, openAccount }) {
         <div className="storefront-body">
           {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
           <ShopName shop={shop} as="h1" />
-          {shop.verified && <Sticker name="verified" size={64} className="storefront-sticker" title={t('shopVerifiedSticker')} />}
           <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours ? ' · 🕘 ' + shop.hours : ''}</p>
           {shop.address && <p className="storefront-meta">📍 {shop.address}</p>}
           {shop.description && <p>{shop.description}</p>}
+          <SocialLinks telegram={shop.telegram} instagram={shop.instagram} whatsapp={shop.whatsapp} size={40} className="storefront-socials" />
           {shop.hidden && <p className="form-error">{t('adminHidden')}</p>}
           <div className="shops-hero-actions">
             {mine ? (

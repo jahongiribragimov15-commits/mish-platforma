@@ -9,8 +9,16 @@ import MapPicker from './MapPicker'
 import LogoMaker from './LogoMaker'
 import ShopQr from './ShopQr'
 import ShopVerification from './ShopVerification'
+import { BrandIcon } from './Icon'
+import { cleanSocial } from '@/lib/socials'
 
-const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig' }
+const SOCIAL_FIELDS = [
+  { key: 'telegram', name: 'Telegram', ph: '@shop_username', mode: 'text' },
+  { key: 'instagram', name: 'Instagram', ph: '@shop.instagram', mode: 'text' },
+  { key: 'whatsapp', name: 'WhatsApp', ph: '+998 90 123 45 67', mode: 'tel' },
+]
+
+const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig', bad_social: 'socialBadShort' }
 
 // Дўкон очиш ва таҳрирлаш ойнаси.
 export default function ShopEditor({ shop, onClose, onSaved }) {
@@ -25,6 +33,9 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     address: shop?.address || '',
     logo: shop?.logo || '',
     banner: shop?.banner || '',
+    telegram: shop?.telegram || '',
+    instagram: shop?.instagram || '',
+    whatsapp: shop?.whatsapp || '',
   }))
   const [point, setPoint] = useState(shop?.latitude != null ? { lat: shop.latitude, lng: shop.longitude } : null)
   const [slugTouched, setSlugTouched] = useState(!!shop)
@@ -58,12 +69,18 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     if (!SLUG_RE.test(slug)) { setError('shopSlugBad'); return }
     if (!isValidPhone(f.phone)) { setError('errPhone'); return }
     if (hasProfanity(f.name + ' ' + f.description)) { setError('errProfanity'); return }
+    const social = {}
+    for (const s of SOCIAL_FIELDS) {
+      const v = cleanSocial(s.key, f[s.key])
+      if (v === null) { setError('socialBadShort'); return }
+      social[s.key] = v
+    }
     setBusy(true)
     setError('')
     const r = await api('/api/shops', {
       account,
       method: 'POST',
-      body: { ...f, slug, phone: normalizePhone(f.phone).value, latitude: point?.lat ?? null, longitude: point?.lng ?? null },
+      body: { ...f, ...social, slug, phone: normalizePhone(f.phone).value, latitude: point?.lat ?? null, longitude: point?.lng ?? null },
     })
     setBusy(false)
     if (r.ok) onSaved(r.shop)
@@ -98,6 +115,19 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <label className="field"><span className="field-label">{t('phoneLabel')} *</span><input value={f.phone} onChange={set('phone')} inputMode="tel" /></label>
           <label className="field"><span className="field-label">{t('shopAddress')}</span><input value={f.address} onChange={set('address')} maxLength={160} /></label>
           <MapPicker value={point} onChange={setPoint} label={t('shopOnMap')} />
+
+          <div className="field">
+            <span className="field-label">{t('socialTitle')}</span>
+            <div className="ios-group">
+              {SOCIAL_FIELDS.map((s) => (
+                <label key={s.key} className="ios-row social">
+                  <BrandIcon name={s.key} size={28} />
+                  <input value={f[s.key]} onChange={set(s.key)} placeholder={s.ph} inputMode={s.mode} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={120} aria-label={s.name} />
+                </label>
+              ))}
+            </div>
+            <span className="field-note">{t('socialHint')}</span>
+          </div>
 
           <div className="field">
             <span className="field-label">{t('shopLogo')}</span>

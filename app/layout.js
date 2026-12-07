@@ -1,6 +1,7 @@
 import 'leaflet/dist/leaflet.css'
 import './globals.css'
 import './theme-dark.css'
+import './v14.css'
 import { StoreProvider } from '@/lib/store'
 import { SITE_URL, SITE_NAME } from '@/lib/siteUrl'
 
