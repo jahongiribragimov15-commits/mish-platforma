@@ -3,6 +3,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
+import ThemeToggle from './ThemeToggle'
 
 // Ҳар бир тилга 1 босишда ўтилади.
 const LANGS = [
@@ -23,11 +24,8 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
     <header className="app-header">
       <div className="header-top">
         <button type="button" className="brand" onClick={onHome} aria-label="MIŞ">
-          <Logo size={46} className="brand-logo" />
-          <div className="brand-text">
-            <span className="brand-name">MIŞ</span>
-            <span className="brand-tagline">{t('brandTagline')}</span>
-          </div>
+          <Logo variant="wordmark" size={44} className="brand-logo" />
+          <span className="brand-tagline">{t('brandTagline')}</span>
         </button>
 
         <div className="header-controls">
@@ -38,6 +36,8 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
               </button>
             ))}
           </div>
+
+          <ThemeToggle />
 
           <button className="btn-icon install-mini" onClick={onInstall} title={t('install')} aria-label={t('install')}>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

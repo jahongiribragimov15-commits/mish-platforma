@@ -53,7 +53,7 @@ a { color: inherit; text-decoration: none; }
 .header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 .brand { display: flex; align-items: center; gap: 11px; }
-.brand-logo { flex: 0 0 auto; }
+.brand-logo { flex: 0 0 auto; display: block; color: var(--logo-ink); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.05; }
 .brand-name {
   font-size: 26px; font-weight: 800; letter-spacing: 1px;
@@ -308,7 +308,7 @@ a { color: inherit; text-decoration: none; }
 .phone-form { display: flex; flex-direction: column; gap: 10px; }
 .phone-form .btn { justify-content: center; }
 .auth-logo { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.auth-logo-mark { flex: 0 0 auto; }
+.auth-logo-mark { flex: 0 0 auto; display: block; color: var(--logo-ink); }
 .auth-logo-text { display: flex; flex-direction: column; line-height: 1.1; }
 .auth-logo-name {
   font-size: 24px; font-weight: 800; letter-spacing: 1px;
@@ -636,7 +636,7 @@ body.has-install .cart-bar { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .header-top { gap: 6px; }
   .header-controls { gap: 4px; }
   .brand { gap: 6px; }
-  .brand-logo { width: 38px; height: 38px; }
+  .brand-logo { height: 36px; width: auto; }
   .brand-name { font-size: 20px; }
   .install-mini { display: none; }
   .lang-switch button { padding: 7px 6px; font-size: 12px; }
@@ -812,3 +812,35 @@ button.brand { border: 0; background: transparent; padding: 0; text-align: left;
 .save-search { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 16px; }
 .save-search .form-ok, .save-search .form-error { margin: 0; }
 .seo-summary { padding: 18px; overflow-wrap: anywhere; }
+
+/* ---------- Тун / кун режими (v12) ----------
+   Ёруғ ва тўқ ранглар жуфти app/theme-dark.css'да автоматик ясалади (scripts/dark-css.mjs).
+   Бу ерда: ўзгарувчилар ва автоматикага сиғмайдиган бир нечта махсус жой. */
+:root { color-scheme: light; --logo-ink: #0F1E3D; --logo-road: #B8924A; }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1220; --card: #131c2e; --text: #e6ebf5; --muted: #94a3b8; --line: #243049;
+  --blue: #3b82f6; --blue-d: #60a5fa; --green-d: #34d399;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, .35); --shadow: 0 10px 30px rgba(0, 0, 0, .45); --shadow-lg: 0 24px 60px rgba(0, 0, 0, .6);
+  --logo-ink: #F6F1E7; --logo-road: #D9B872;
+}
+html[data-theme="dark"] .app-header { background: rgba(11, 18, 32, .86); border-bottom-color: rgba(36, 48, 73, .9); }
+html[data-theme="dark"] .brand-name,
+html[data-theme="dark"] .auth-logo-name,
+html[data-theme="dark"] .footer-brand,
+html[data-theme="dark"] .offline-card h1 { background: linear-gradient(120deg, #F6F1E7, #D9B872); -webkit-background-clip: text; background-clip: text; }
+html[data-theme="dark"] .slide-dots .dot { background: rgba(255, 255, 255, .6); }
+html[data-theme="dark"] .slide-dots .dot.on { background: #fff; }
+html[data-theme="dark"] .chip-near.on { background: #B8924A; border-color: #B8924A; color: #0F1E3D; }
+html[data-theme="dark"] .stars-bg { color: #334155; }
+html[data-theme="dark"] .leaflet-container { filter: brightness(.86) contrast(1.05); }
+
+.theme-toggle {
+  display: inline-grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+  box-shadow: var(--shadow-sm); font-size: 17px; line-height: 1; padding: 0; transition: .2s;
+}
+.theme-toggle:hover { border-color: var(--blue); }
+.theme-toggle.with-label { display: inline-flex; gap: 8px; width: auto; padding: 0 14px; font-weight: 700; font-size: 14px; }
+.theme-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; font-weight: 700; color: var(--muted); font-size: 13.5px; }
+@media (max-width: 480px) { .theme-toggle:not(.with-label) { width: 34px; height: 34px; font-size: 15px; border-radius: 10px; } }

@@ -1,7 +1,11 @@
 import 'leaflet/dist/leaflet.css'
 import './globals.css'
+import './theme-dark.css'
 import { StoreProvider } from '@/lib/store'
 import { SITE_URL, SITE_NAME } from '@/lib/siteUrl'
+
+// Сайт чизилмасдан олдин тун/кун режимини қўяди: сақланган танлов, бўлмаса тизим режими.
+const THEME_SCRIPT = "(function(){try{var t=localStorage.getItem('mish_theme');if(t!=='dark'&&t!=='light')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)}catch(e){}})()"
 
 const TITLE = "MIŞ (Mish) — ish, uy, avto va bozor e'lonlari"
 const DESCRIPTION =
@@ -23,6 +27,7 @@ export const metadata = {
   },
   icons: {
     icon: [
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
       { url: '/logo.svg', type: 'image/svg+xml' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -41,7 +46,10 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="uz">
+    <html lang="uz" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <StoreProvider>{children}</StoreProvider>
       </body>

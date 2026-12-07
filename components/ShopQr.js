@@ -2,10 +2,23 @@
 import { useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { useStore } from '@/lib/store'
+import { BRAND, iconSvg, wordmarkSvg } from '@/lib/brandLogo'
 
-// Чоп этишга тайёр PNG: дўкон номи, QR ва манзил.
-function drawQr(shop, url, hint) {
-  const qr = qrcode(0, 'M')
+const loadSvg = (svg) => new Promise((resolve) => {
+  const img = new Image()
+  img.onload = () => resolve(img)
+  img.onerror = () => resolve(null)
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+})
+
+// Чоп этишга тайёр PNG: дўкон номи, MIŞ логотипи, ўртасида логотипли QR ва манзил.
+// QR "H" даражада: 30% гача шикастланса ҳам ўқилади, шунинг учун марказга логотип сиғади.
+async function drawQr(shop, url, hint) {
+  const [mark, icon] = await Promise.all([
+    loadSvg(wordmarkSvg({ ink: BRAND.ivory, road: BRAND.goldLight })),
+    loadSvg(iconSvg({ size: 512 })),
+  ])
+  const qr = qrcode(0, 'H')
   qr.addData(url)
   qr.make()
   const n = qr.getModuleCount()
@@ -23,12 +36,24 @@ function drawQr(shop, url, hint) {
   c.fillStyle = '#f3d9a0'
   c.font = 'bold 52px sans-serif'
   c.fillText(shop.name, 450, 85, 840)
-  c.font = '30px sans-serif'
-  c.fillText('MIŞ' + (shop.verified ? '  ✓' : ''), 450, 138)
+  if (mark) {
+    const h = 46, w = (h * 506) / 290
+    c.drawImage(mark, 450 - w / 2 - (shop.verified ? 14 : 0), 106, w, h)
+    if (shop.verified) { c.font = '30px sans-serif'; c.fillText('✓', 450 + w / 2 + 4, 140) }
+  } else {
+    c.font = '30px sans-serif'
+    c.fillText('MIŞ' + (shop.verified ? '  ✓' : ''), 450, 138)
+  }
   const left = (900 - size) / 2
   c.fillStyle = '#000000'
   for (let r = 0; r < n; r++) {
     for (let k = 0; k < n; k++) if (qr.isDark(r, k)) c.fillRect(left + k * cell, 230 + r * cell, cell, cell)
+  }
+  if (icon) {
+    const box = Math.round(size * 0.22), x = 450 - box / 2, y = 230 + size / 2 - box / 2
+    c.fillStyle = '#ffffff'
+    c.fillRect(x - 10, y - 10, box + 20, box + 20)
+    c.drawImage(icon, x, y, box, box)
   }
   c.fillStyle = '#0F1E3D'
   c.font = 'bold 32px sans-serif'
@@ -41,7 +66,7 @@ function drawQr(shop, url, hint) {
 export default function ShopQr({ shop }) {
   const { t } = useStore()
   const [image, setImage] = useState('')
-  const open = () => setImage(drawQr(shop, `${window.location.origin}/shop/${shop.slug}`, t('qrScan')))
+  const open = async () => setImage(await drawQr(shop, `${window.location.origin}/shop/${shop.slug}`, t('qrScan')))
 
   return (
     <>

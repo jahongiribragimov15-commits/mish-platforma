@@ -257,11 +257,8 @@ export default function AccountModal({ open, onClose }) {
         </div>
         <div className="modal-body">
           <div className="auth-logo">
-            <Logo size={54} className="auth-logo-mark" />
-            <div className="auth-logo-text">
-              <span className="auth-logo-name">MIŞ</span>
-              <span className="auth-logo-sub">{t('brandTagline')}</span>
-            </div>
+            <Logo variant="wordmark" size={50} className="auth-logo-mark" />
+            <span className="auth-logo-sub">{t('brandTagline')}</span>
           </div>
           <p className="modal-sub">{t('loginSubtitle')}</p>
 

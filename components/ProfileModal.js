@@ -8,6 +8,7 @@ import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
 import RegionSelect from './RegionSelect'
 import ReferralBox from './ReferralBox'
 import SavedSearches from './SavedSearches'
+import ThemeToggle from './ThemeToggle'
 
 // «👤 Профил созламалари (Аккаунт)».
 export default function ProfileModal({ open, welcome, onClose }) {
@@ -84,6 +85,10 @@ export default function ProfileModal({ open, welcome, onClose }) {
         </div>
         <form className="modal-body profile-form" onSubmit={submit}>
           {welcome && <p className="autofill-note">🤝 {t('profileWelcome')}</p>}
+          <div className="theme-row">
+            <span>{t('themeTitle')}</span>
+            <ThemeToggle withLabel />
+          </div>
           <div className="profile-photo">
             {f.photo
               ? <img src={f.photo} alt="" referrerPolicy="no-referrer" />
