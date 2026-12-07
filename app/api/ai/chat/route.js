@@ -173,7 +173,7 @@ export async function POST(req) {
   ].filter(([key]) => key)
   if (!providers.length) return fail('ai_not_configured', 503, { reason: 'GROQ_API_KEY / GEMINI_API_KEY' })
   const ip = (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
-  if (!rateLimit('ai:' + ip, 15, 60000) || !rateLimit('ai:all', 120, 60000)) return fail('ai_busy', 429)
+  if (!(await rateLimit('ai:' + ip, 15, 60000)) || !(await rateLimit('ai:all', 120, 60000))) return fail('ai_busy', 429)
 
   const b = await req.json().catch(() => ({}))
   const recent = (Array.isArray(b.messages) ? b.messages : []).slice(-12)
@@ -184,7 +184,7 @@ export async function POST(req) {
     picture = recent[i]?.role !== 'ai' ? parseImage(recent[i]?.image) : null
     if (picture) pictureAt = i
   }
-  if (picture && !rateLimit('ai-img:' + ip, 6, 60000)) return fail('ai_busy', 429)
+  if (picture && !(await rateLimit('ai-img:' + ip, 6, 60000))) return fail('ai_busy', 429)
   const turns = recent
     .map((m, i) => ({ at: i, role: m.role === 'ai' ? 'assistant' : 'user', text: clip(m.text, 2000) }))
     .filter((m) => m.text || m.at === pictureAt)

@@ -6,7 +6,7 @@ import { VOICE_EXT, MAX_VOICE_BYTES, uploadVoiceFile } from '@/lib/server/voice'
 export async function POST(req) {
   const identity = await getIdentity(req)
   if (!identity) return fail(secureServer() ? 'auth' : 'not_configured', secureServer() ? 401 : 503)
-  if (!rateLimit('voice:' + identity.uid, 12, 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('voice:' + identity.uid, 12, 60000))) return fail('too_many', 429)
 
   const type = String(req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
   const ext = VOICE_EXT[type]

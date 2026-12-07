@@ -6,6 +6,8 @@ import { api } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
 import RegionSelect from './RegionSelect'
+import ReferralBox from './ReferralBox'
+import SavedSearches from './SavedSearches'
 
 // «👤 Профил созламалари (Аккаунт)».
 export default function ProfileModal({ open, welcome, onClose }) {
@@ -104,6 +106,9 @@ export default function ProfileModal({ open, welcome, onClose }) {
           ) : (
             <button type="button" className="btn btn-ghost" onClick={connectTelegram} disabled={busy}>🔔 {t('tgNotifyConnect')}</button>
           )}
+
+          <ReferralBox />
+          <SavedSearches />
 
           <Link className="btn btn-ghost" href="/shops?manage=1" onClick={() => onClose(false)}>🏪 {t('shopOpen')} / {t('shopManage')}</Link>
 

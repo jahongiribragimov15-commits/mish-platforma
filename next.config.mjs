@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Meta-тег'лар ҳар доим <head>'да берилади: Telegram боти JavaScript ишлатмайди.
+  htmlLimitedBots: /.*/,
   async redirects() {
     // Аввал улашилган эски ҳаволалар ҳам ишласин.
     return [{ source: '/:type(work|employer|house|market|auto|build)/:id', destination: '/listing/:id', permanent: false }];

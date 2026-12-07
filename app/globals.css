@@ -75,23 +75,6 @@ a { color: inherit; text-decoration: none; }
 .lang-switch button.active { background: linear-gradient(120deg, var(--green), var(--blue)); color: #fff; }
 .lang-sub { opacity: .8; font-weight: 500; }
 
-.lang-wrap { position: relative; display: flex; align-items: center; gap: 6px; }
-.lang-globe { font-size: 16px; padding: 8px 10px; }
-.lang-globe.on { border-color: var(--blue); color: var(--blue); background: #eff6ff; }
-.lang-menu {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 51; background: #fff;
-  border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg);
-  padding: 8px; min-width: 190px;
-}
-.lang-menu button {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
-  text-align: left; border: 0; background: transparent; padding: 10px 12px; border-radius: 10px;
-  font-weight: 700; color: var(--text);
-}
-.lang-menu button:hover { background: var(--bg); }
-.lang-menu button.active { background: #eff6ff; color: var(--blue-d); }
-.lang-menu-sub { font-size: 12px; font-weight: 600; color: var(--muted); }
-
 .btn-icon {
   display: inline-flex; align-items: center; gap: 6px; background: #fff; color: var(--text);
   border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; font-weight: 600;
@@ -651,16 +634,15 @@ body.has-install .cart-bar { bottom: calc(84px + env(safe-area-inset-bottom)); }
 /* Тор телефонларда сарлавҳа экрандан чиқиб, саҳифани кенгайтирмаслиги учун. */
 @media (max-width: 480px) {
   .header-top { gap: 6px; }
-  .header-controls, .lang-wrap { gap: 4px; }
+  .header-controls { gap: 4px; }
   .brand { gap: 6px; }
   .brand-logo { width: 38px; height: 38px; }
   .brand-name { font-size: 20px; }
   .install-mini { display: none; }
-  .lang-switch button { padding: 7px 8px; font-size: 12px; }
-  .lang-globe { padding: 7px 8px; }
+  .lang-switch button { padding: 7px 6px; font-size: 12px; }
   .btn-account.login { padding: 8px 10px; font-size: 13px; white-space: nowrap; }
 }
-@media (max-width: 360px) { .brand-text { display: none; } }
+@media (max-width: 420px) { .brand-text { display: none; } }
 
 .phone-form .field, .map-field { flex: 0 0 auto; }
 
@@ -817,3 +799,16 @@ button.brand { border: 0; background: transparent; padding: 0; text-align: left;
 .verify-docs a { display: flex; flex-direction: column; gap: 4px; max-width: 160px; font-size: 12px; font-weight: 700; color: var(--text); }
 .verify-docs img { width: 150px; height: 110px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
 .verify-reason { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+
+/* ---------- v11: таклиф, обуна, SEO матни ---------- */
+.badge-top { background: #B8924A; }
+.ref-box { display: flex; flex-direction: column; gap: 8px; border: 1.5px solid #B8924A; background: #fffbeb; border-radius: 16px; padding: 14px; }
+.ref-box p { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+.ref-box input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: #fff; min-width: 0; }
+.ref-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ref-box .ref-stats { color: #0F1E3D; font-weight: 800; }
+.alert-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; }
+.alert-row span { min-width: 0; overflow-wrap: anywhere; }
+.save-search { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 16px; }
+.save-search .form-ok, .save-search .form-error { margin: 0; }
+.seo-summary { padding: 18px; overflow-wrap: anywhere; }

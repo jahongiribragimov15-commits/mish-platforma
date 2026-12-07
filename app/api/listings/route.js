@@ -1,4 +1,7 @@
-import { supaFetch, supaConfig } from '@/lib/telegramServer'
+import { after } from 'next/server'
+import { supaFetch, supaConfig, siteOrigin } from '@/lib/telegramServer'
+import { notifyMatches } from '@/lib/server/alerts'
+import { SITE_URL } from '@/lib/siteUrl'
 import { getIdentity, rateLimit, fail, secureServer } from '@/lib/server/session'
 import { buildRow, insertWithFallback } from '@/lib/server/listingRow'
 import { cleanupExpiredUrgent } from '@/lib/server/cleanup'
@@ -7,6 +10,8 @@ import { queryListings } from '@/lib/server/query'
 import { storeImages } from '@/lib/server/images'
 
 export const dynamic = 'force-dynamic'
+// Обуначиларга хабар жавобдан кейин юборилади — унга қўшимча вақт.
+export const maxDuration = 60
 
 // Рўйхат: фильтр + 12 тадан саҳифалаш.  ?mine=1 — ўзимники;  ?admin=1 — барчаси (эга).
 export async function GET(req) {
@@ -34,7 +39,7 @@ export async function POST(req) {
 
   const identity = await getIdentity(req)
   if (!identity) return fail(secureServer() ? 'auth' : 'not_configured', secureServer() ? 401 : 503)
-  if (!rateLimit('post:' + identity.uid, 10, 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('post:' + identity.uid, 10, 60000))) return fail('too_many', 429)
 
   let body
   try { body = await req.json() } catch { return fail('bad_input') }
@@ -70,5 +75,7 @@ export async function POST(req) {
   const result = await insertWithFallback(row, send).catch(() => ({ error: 'db_error' }))
   if (result.error) return fail(result.error, 502, { code: result.code })
   await cleanupExpiredUrgent()
+  const origin = siteOrigin(req) || SITE_URL
+  after(() => notifyMatches(result.saved, origin).catch((e) => console.error('alerts', e?.message)))
   return Response.json({ ok: true, listing: result.saved })
 }

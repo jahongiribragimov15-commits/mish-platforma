@@ -4,18 +4,20 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
 
+// Ҳар бир тилга 1 босишда ўтилади.
+const LANGS = [
+  { key: 'lat', label: "O'zb", sub: '(Lotin)' },
+  { key: 'cyr', label: 'Ўзб', sub: '(Кирилл)' },
+  { key: 'ru', label: 'Ru' },
+  { key: 'en', label: 'En' },
+]
+
 export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyListings, onInstall }) {
   const { t, lang, setLang, account, profile, logout, notify, setNotify, isOwner, inbox, openChat } = useStore()
   const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account?.name || account?.phone || ''
   const photo = profile?.photo || account?.photo || ''
   const phone = profile?.phone || account?.phone || ''
   const [menuOpen, setMenuOpen] = useState(false)
-  const [langMenu, setLangMenu] = useState(false)
-
-  // Ўзбекча — Крил/Лотин алмаштиргичи ишлайдиган режим.
-  const isUz = lang === 'cyr' || lang === 'lat'
-  const pickUz = () => { setLang(isUz ? lang : 'lat'); setLangMenu(false) }
-  const pickLang = (l) => { setLang(l); setLangMenu(false) }
 
   return (
     <header className="app-header">
@@ -29,44 +31,12 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
         </button>
 
         <div className="header-controls">
-          <div className="lang-wrap">
-            <div className="lang-switch" role="group" aria-label="Language">
-              <button
-                className={lang === 'cyr' ? 'active' : ''}
-                onClick={() => setLang('cyr')}
-              >
-                Ўзб <span className="lang-sub">(Кирилл)</span>
+          <div className="lang-switch" role="group" aria-label="Language">
+            {LANGS.map((l) => (
+              <button key={l.key} type="button" className={lang === l.key ? 'active' : ''} aria-pressed={lang === l.key} onClick={() => setLang(l.key)}>
+                {l.label}{l.sub && <span className="lang-sub"> {l.sub}</span>}
               </button>
-              <button
-                className={lang === 'lat' ? 'active' : ''}
-                onClick={() => setLang('lat')}
-              >
-                O&apos;zb <span className="lang-sub">(Lotin)</span>
-              </button>
-            </div>
-            <button
-              className={'btn-icon lang-globe' + (langMenu ? ' on' : '')}
-              onClick={() => setLangMenu((v) => !v)}
-              title={t('langUz')}
-              aria-label="Language"
-              aria-haspopup="menu"
-              aria-expanded={langMenu}
-            >
-              🌐
-            </button>
-            {langMenu && (
-              <>
-                <div className="menu-backdrop" onClick={() => setLangMenu(false)} />
-                <div className="lang-menu">
-                  <button className={isUz ? 'active' : ''} onClick={pickUz}>
-                    {t('langUz')}
-                    <span className="lang-menu-sub">{lang === 'cyr' ? 'Кирилл' : 'Lotin'}</span>
-                  </button>
-                  <button className={lang === 'ru' ? 'active' : ''} onClick={() => pickLang('ru')}>{t('langRu')}</button>
-                  <button className={lang === 'en' ? 'active' : ''} onClick={() => pickLang('en')}>{t('langEn')}</button>
-                </div>
-              </>
-            )}
+            ))}
           </div>
 
           <button className="btn-icon install-mini" onClick={onInstall} title={t('install')} aria-label={t('install')}>

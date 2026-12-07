@@ -10,7 +10,8 @@ import AudioPlayer from './AudioPlayer'
 import VerifiedBadge, { ShopName } from './VerifiedBadge'
 import { attrPills } from '@/lib/attrs'
 import { formatPrice } from '@/lib/format'
-import { TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
+import { TYPE_ICON, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
+import { listingTitle } from '@/lib/listingTitle'
 
 const viewedOnce = new Set()
 
@@ -28,23 +29,6 @@ const HOUSE_PLACEHOLDER =
       <rect x='230' y='165' width='22' height='22' rx='3' fill='#eff6ff'/>
     </svg>`
   )
-
-// Эълон мавзуси — карточка сарлавҳаси (одам исми эмас).
-function listingTitle(listing, t) {
-  if (listing.type === 'auto') return carTitle(listing) || t('catAuto')
-  if (isGoods(listing.type)) return listing.profession || t(listing.type === 'build' ? 'catBuild' : 'catMarket')
-  if (listing.type === 'house') {
-    const rooms = listing.rooms ? `${listing.rooms} ${t('roomsWord')} ` : ''
-    const suffix =
-      listing.rentType === 'daily' ? t('titleHouseDaily')
-        : listing.rentType === 'monthly' ? t('titleHouseMonthly')
-          : listing.rentType === 'sale' ? t('titleHouseSale')
-            : ''
-    return `${rooms}${t('houseWord')}${suffix ? ' — ' + suffix : ''}`
-  }
-  const prof = listing.profession || t('noProfession')
-  return listing.type === 'employer' ? `${prof} — ${t('titleNeeded')}` : prof
-}
 
 function useOnceView(id, incView) {
   const ref = useRef(null)
@@ -223,6 +207,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart }) {
         )}
 
         {listing.urgent && <span className="badge badge-urgent">🔥 {t('badgeUrgent')}{hoursLeft ? ' · ' + t('nHours', { n: hoursLeft }) : ''}</span>}
+        {!listing.urgent && listing.topUntil > Date.now() && <span className="badge badge-urgent badge-top">🔥 TOP</span>}
         <span className="badge badge-views">👁 {stats.views}</span>
         <span className={'card-days' + (daysLeft <= 0 ? ' expired' : daysLeft <= 5 ? ' soon' : '')}>
           {daysLeft > 0 ? `📅 ${t('daysActive', { n: daysLeft })}` : `⌛ ${t('expired')}`}

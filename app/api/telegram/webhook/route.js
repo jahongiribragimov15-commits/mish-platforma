@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { isId } from '@/lib/server/session'
 import { upsertProfile } from '@/lib/server/profiles'
+import { removeAlertByTelegram } from '@/lib/server/alerts'
 import { supaFetch, supaConfig, tg, getUserPhoto, webhookSecret, siteOrigin } from '@/lib/telegramServer'
 import { isToken, isScanned, quickCode, findSession, moveSession, removeSession, confirmSession, createHandoff } from '@/lib/server/telegramLogin'
 
@@ -51,6 +52,16 @@ async function onButton(req, query) {
   const [action, token] = String(query.data || '').split(':')
   const chatId = query.message?.chat?.id
   const messageId = query.message?.message_id
+  if (action === 'unsub') {
+    const removed = await removeAlertByTelegram(token, query.from?.id).catch(() => false)
+    await tg('answerCallbackQuery', { callback_query_id: query.id, text: removed ? '🔕 Obuna bekor qilindi' : "Bekor qilib bo'lmadi, qayta bosing" })
+    // Эълон ҳаволаси қолади, фақат бекор қилиш тугмаси олинади.
+    if (removed && chatId) {
+      const keep = (query.message?.reply_markup?.inline_keyboard || []).filter((row) => !row.some((b) => b.callback_data))
+      await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: keep } })
+    }
+    return
+  }
   const reply = async (text, keyboard) => {
     await tg('answerCallbackQuery', { callback_query_id: query.id })
     if (chatId) await tg('editMessageText', { chat_id: chatId, message_id: messageId, text, reply_markup: { inline_keyboard: keyboard || [] } })

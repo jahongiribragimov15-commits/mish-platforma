@@ -1,5 +1,7 @@
 'use client'
+import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
+import { api } from '@/lib/api'
 import { localize } from '@/lib/translit'
 import { StarsDisplay } from './Stars'
 import { carTitle, isGoods } from '@/lib/categories'
@@ -7,8 +9,29 @@ import { useListings } from '@/lib/useListings'
 import { Pager } from './Pagination'
 
 export default function MyListingsModal({ open, onClose }) {
-  const { t, lang, getStats, getRating, deleteListing, renewListing } = useStore()
+  const { t, lang, account, getStats, getRating, deleteListing, renewListing, refreshData } = useStore()
   const result = useListings(open ? { mine: true } : null)
+  const [credits, setCredits] = useState(0)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  // Дўстлар учун берилган бепул TOP ҳуқуқлари.
+  useEffect(() => {
+    if (!open || !account) return
+    let alive = true
+    setNote('')
+    api('/api/referral', { account }).then((r) => { if (alive) setCredits(r.ok ? r.credits : 0) })
+    return () => { alive = false }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const boost = async (id) => {
+    setBusy(true)
+    const r = await api('/api/referral/boost', { account, method: 'POST', body: { listingId: id } })
+    setBusy(false)
+    setNote(r.ok ? 'topDone' : 'topFailed')
+    if (r.ok) { setCredits((n) => Math.max(0, n - 1)); refreshData() }
+  }
+
   if (!open) return null
   const mine = result.items
 
@@ -20,6 +43,7 @@ export default function MyListingsModal({ open, onClose }) {
           <button className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <div className="modal-body">
+          {note && <p className={note === 'topDone' ? 'form-ok' : 'form-error'}>{t(note)}</p>}
           {result.loading && !mine.length ? <p className="chat-note">⏳ {t('loading')}</p> : result.error ? <p className="form-error">{t(result.error === 'auth' ? 'errRelogin' : 'loadError')}</p> : mine.length === 0 ? (
             <div className="empty small">
               <div className="empty-emoji">📭</div>
@@ -32,6 +56,7 @@ export default function MyListingsModal({ open, onClose }) {
                 const r = getRating(l.id)
                 const daysLeft = Math.max(0, Math.ceil(((l.expiresAt || 0) - Date.now()) / 86400000))
                 const expired = daysLeft <= 0
+                const onTop = l.topUntil > Date.now()
                 return (
                   <div className="mylist-item" key={l.id}>
                     <div className="mylist-main">
@@ -39,6 +64,7 @@ export default function MyListingsModal({ open, onClose }) {
                         <span className={'type-dot ' + (l.type === 'house' ? 'house' : l.type === 'employer' ? 'employer' : 'work')} />
                         {l.type === 'auto' ? carTitle(l) : isGoods(l.type) ? l.profession : localize(l.name, lang)}
                         {l.urgent && <span className="badge badge-urgent sm">🔥</span>}
+                        {onTop && <span className="badge badge-urgent sm">🔥 TOP</span>}
                         {l.verified && <span className="admin-badge green">{t('verifiedBadge')}</span>}
                       </div>
                       <div className="mylist-meta">
@@ -57,6 +83,9 @@ export default function MyListingsModal({ open, onClose }) {
                       </div>
                     </div>
                     <div className="mylist-actions">
+                      {credits > 0 && !onTop && !expired && !l.urgent && !l.hidden && (
+                        <button className="btn-renew urgent" disabled={busy} onClick={() => boost(l.id)}>🔥 {t('topBoost', { n: credits })}</button>
+                      )}
                       {!l.urgent && (
                         <button className={'btn-renew' + (expired ? ' urgent' : '')} onClick={() => renewListing(l.id)} title={t('renew')}>
                           ♻️ {t('renew')}

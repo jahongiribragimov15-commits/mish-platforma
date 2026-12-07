@@ -5,7 +5,7 @@ import { rateLimit } from '@/lib/server/session'
 export async function POST(req) {
   // Паролни танлаб топишга қарши.
   const ip = (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
-  if (!rateLimit('admin:' + ip, 8, 10 * 60000)) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
+  if (!(await rateLimit('admin:' + ip, 8, 10 * 60000))) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
 
   let body
   try {

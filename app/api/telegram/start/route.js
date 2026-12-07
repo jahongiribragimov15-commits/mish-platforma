@@ -9,7 +9,7 @@ export async function POST(req) {
     return Response.json({ ok: false, error: 'supabase_yoq' }, { status: 500 })
   }
   const ip = (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
-  if (!rateLimit('tg-start:' + ip, 10, 10 * 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('tg-start:' + ip, 10, 10 * 60000))) return fail('too_many', 429)
 
   const token = newToken()
 

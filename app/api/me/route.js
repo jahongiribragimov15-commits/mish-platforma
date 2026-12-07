@@ -15,7 +15,7 @@ export async function PUT(req) {
   if (!secureServer()) return fail('not_configured', 503)
   const identity = await getIdentity(req)
   if (!identity) return fail('auth', 401)
-  if (!rateLimit('me:' + identity.uid, 20, 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('me:' + identity.uid, 20, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => null)
   if (!b) return fail('bad_input')
   const first = clip(b.firstName, 40)

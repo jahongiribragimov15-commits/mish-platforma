@@ -12,6 +12,7 @@ import AddListingModal from './AddListingModal'
 import ReviewsModal from './ReviewsModal'
 import ListingResults from './ListingResults'
 import { ShopName } from './VerifiedBadge'
+import SeoSummary from './SeoSummary'
 import ShopQr from './ShopQr'
 import ShopOrders from './ShopOrders'
 import CartModal, { useCart, cartTotal } from './ShopCart'
@@ -19,7 +20,7 @@ import { useListings } from '@/lib/useListings'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
 
-function Storefront({ slug, openAccount }) {
+function Storefront({ slug, summary, openAccount }) {
   const { t, account, hydrated, myUid, openChat } = useStore()
   const [shop, setShop] = useState(null)
   const [error, setError] = useState('')
@@ -44,7 +45,7 @@ function Storefront({ slug, openAccount }) {
   const goods = useListings(shop ? { shop: shop.id, mine: owner } : null)
 
   if (error) return <div className="empty"><div className="empty-emoji">🏪</div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
-  if (!shop) return <p className="chat-note">⏳</p>
+  if (!shop) return summary ? <SeoSummary summary={summary} /> : <p className="chat-note">⏳</p>
 
   const mine = owner
   const toCart = (l, now) => {
@@ -123,6 +124,6 @@ function Storefront({ slug, openAccount }) {
   )
 }
 
-export default function StorefrontView({ slug }) {
-  return <PageShell>{(p) => <Storefront slug={slug} {...p} />}</PageShell>
+export default function StorefrontView({ slug, summary }) {
+  return <PageShell>{(p) => <Storefront slug={slug} summary={summary} {...p} />}</PageShell>
 }

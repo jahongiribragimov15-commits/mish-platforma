@@ -5,10 +5,11 @@ import { useStore } from '@/lib/store'
 import PageShell from './PageShell'
 import ListingCard from './ListingCard'
 import ReviewsModal from './ReviewsModal'
+import SeoSummary from './SeoSummary'
 import { useListings } from '@/lib/useListings'
 
 // Улашилган ҳавола орқали очиладиган битта эълон.
-function Single({ id }) {
+function Single({ id, summary }) {
   const { t } = useStore()
   const [review, setReview] = useState(null)
   const { items, loading } = useListings({ ids: id })
@@ -16,7 +17,7 @@ function Single({ id }) {
 
   if (!listing) {
     return loading
-      ? <p className="chat-note">⏳ {t('loading')}</p>
+      ? (summary ? <SeoSummary summary={summary} /> : <p className="chat-note">⏳ {t('loading')}</p>)
       : <div className="empty"><div className="empty-emoji">📭</div><h3>{t('noResults')}</h3><Link className="btn btn-primary" href="/">{t('backHome')}</Link></div>
   }
   return (
@@ -27,6 +28,6 @@ function Single({ id }) {
   )
 }
 
-export default function ListingView({ id }) {
-  return <PageShell>{() => <Single id={id} />}</PageShell>
+export default function ListingView({ id, summary }) {
+  return <PageShell>{() => <Single id={id} summary={summary} />}</PageShell>
 }

@@ -5,6 +5,7 @@ import { useListings } from '@/lib/useListings'
 import RegionSelect from './RegionSelect'
 import AttrFields from './AttrFields'
 import ListingResults from './ListingResults'
+import SaveSearchButton from './SaveSearchButton'
 import HousesMap from './HousesMap'
 import { attrParams } from './CatalogSection'
 
@@ -17,7 +18,7 @@ const SORTS = [
 const START = { q: '', region: '', district: '', urgent: false, favOnly: false, nearMe: false, priceMin: '', priceMax: '', roomsMin: '', areaMin: '', sort: 'new' }
 
 export default function HouseSection({ onAdd, onOpenReviews }) {
-  const { t, favorites, myRegion, setMyRegion, houseRent: rentType, setHouseRent: setRentType } = useStore()
+  const { t, account, favorites, myRegion, setMyRegion, houseRent: rentType, setHouseRent: setRentType } = useStore()
   const [mapView, setMapView] = useState(false)
   const [f, setF] = useState(START)
   const [attrs, setAttrs] = useState({})
@@ -112,6 +113,8 @@ export default function HouseSection({ onAdd, onOpenReviews }) {
 
       <button type="button" className="btn btn-map-all" onClick={() => setMapView(true)}>{t('showOnMap')} 🗺️</button>
       {mapView && <HousesMap params={params} onClose={() => setMapView(false)} />}
+
+      <SaveSearchButton params={params} onLogin={account ? undefined : () => onAdd('house')} />
 
       <ListingResults
         result={result}

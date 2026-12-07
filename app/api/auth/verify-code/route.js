@@ -15,7 +15,7 @@ export async function POST(req) {
   }
 
   // 5 хонали кодни танлаб топишга қарши.
-  if (!rateLimit('code:' + phone, 6, 10 * 60000)) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
+  if (!(await rateLimit('code:' + phone, 6, 10 * 60000))) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
 
   const { ok: hasDb } = supaConfig()
   if (!hasDb) return Response.json({ ok: false, error: 'supabase_yoq' }, { status: 500 })

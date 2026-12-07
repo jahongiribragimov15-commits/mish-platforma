@@ -59,7 +59,7 @@ export async function GET(req) {
 export async function POST(req) {
   const { me, error } = await guard(req)
   if (error) return error
-  if (!rateLimit('chat:' + me.uid, 30, 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('chat:' + me.uid, 30, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
   const listingId = String(b.listingId || '')
   const text = clip(b.body, 1500)

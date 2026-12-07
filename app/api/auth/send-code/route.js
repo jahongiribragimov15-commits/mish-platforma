@@ -11,7 +11,7 @@ export async function POST(req) {
   const phone = cleanPhone(body.phone)
   if (!phone) return Response.json({ ok: false, error: 'phone_invalid' }, { status: 400 })
 
-  if (!rateLimit('send:' + phone, 3, 10 * 60000)) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
+  if (!(await rateLimit('send:' + phone, 3, 10 * 60000))) return Response.json({ ok: false, error: 'too_many' }, { status: 429 })
 
   const { ok: hasDb } = supaConfig()
   const save = async (row) => {

@@ -27,7 +27,11 @@ export async function GET(req) {
   const category = q.get('category')
   if (SHOP_CATEGORIES.some((c) => c.key === category)) parts.push('category=eq.' + category)
   const search = clip(q.get('q'), 40).replace(/[%*,()\\"]/g, ' ').trim()
-  if (search) parts.push('name=ilike.' + encodeURIComponent(`*${search}*`))
+  if (search) {
+    // «mish» деб ёзилганда «MIŞ» ҳам топилади.
+    const variants = [...new Set([search, search.replace(/mish/gi, 'miş'), search.replace(/miş/gi, 'mish')])]
+    parts.push('or=' + encodeURIComponent(`(${variants.map((v) => `name.ilike."*${v}*"`).join(',')})`))
+  }
 
   const res = await supaFetch('/shops?' + parts.join('&'))
   if (!res?.ok) return dbError(res)
@@ -40,7 +44,7 @@ export async function POST(req) {
   if (!secureServer()) return fail('not_configured', 503)
   const identity = await getIdentity(req)
   if (!identity) return fail('auth', 401)
-  if (!rateLimit('shop:' + identity.uid, 10, 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('shop:' + identity.uid, 10, 60000))) return fail('too_many', 429)
   const { row, error } = buildShop(await req.json().catch(() => null))
   if (error) return fail(error)
 

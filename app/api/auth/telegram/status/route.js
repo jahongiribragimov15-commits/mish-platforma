@@ -34,7 +34,7 @@ export async function DELETE(req) {
 export async function POST(req) {
   if (!supaConfig().ok) return fail('not_configured', 503)
   const ip = (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
-  if (!rateLimit('tg-code:' + ip, 20, 10 * 60000)) return fail('too_many', 429)
+  if (!(await rateLimit('tg-code:' + ip, 20, 10 * 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
 
   if (b.handoff) {

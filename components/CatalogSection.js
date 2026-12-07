@@ -7,6 +7,7 @@ import { useListings } from '@/lib/useListings'
 import RegionSelect from './RegionSelect'
 import AttrFields from './AttrFields'
 import ListingResults from './ListingResults'
+import SaveSearchButton from './SaveSearchButton'
 
 const SORTS = [
   { key: 'new', label: 'sortNew' },
@@ -26,7 +27,7 @@ export const attrParams = (attrs) => Object.fromEntries(Object.entries(attrs).ma
 
 // «Миш Маркет», «Авто савдо» ва «Қурилиш ва жиҳозлар» бўлимлари.
 export default function CatalogSection({ type, onAdd, onOpenReviews }) {
-  const { t, favorites } = useStore()
+  const { t, favorites, account } = useStore()
   const [f, setF] = useState(START)
   const [attrs, setAttrs] = useState({})
   const isAuto = type === 'auto'
@@ -121,6 +122,8 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
           <span className="count-note">{result.total} {t('resultsCount')}</span>
         </div>
       </div>
+
+      <SaveSearchButton params={{ ...filters, ...attrParams(attrs), type }} onLogin={account ? undefined : () => onAdd(type)} />
 
       <ListingResults
         result={result}

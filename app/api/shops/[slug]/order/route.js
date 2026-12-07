@@ -21,7 +21,7 @@ export async function POST(req, { params }) {
   if (error) return error
   if (shop.hidden) return fail('not_found', 404)
   const ip = (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
-  if (!rateLimit('order:' + ip, 5, 600000) || !rateLimit('order-shop:' + shop.id, 40, 3600000)) return fail('too_many', 429)
+  if (!(await rateLimit('order:' + ip, 5, 600000)) || !(await rateLimit('order-shop:' + shop.id, 40, 3600000))) return fail('too_many', 429)
 
   const b = await req.json().catch(() => ({}))
   const name = clip(b.name, 60)

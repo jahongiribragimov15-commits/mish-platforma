@@ -7,6 +7,7 @@ import { useListings } from '@/lib/useListings'
 import RegionSelect from './RegionSelect'
 import AttrFields, { ProfessionOptions } from './AttrFields'
 import ListingResults from './ListingResults'
+import SaveSearchButton from './SaveSearchButton'
 import { attrParams } from './CatalogSection'
 
 const SCOPES = [
@@ -25,7 +26,7 @@ const TYPES = { all: 'work,employer', worker: 'work', employer: 'employer' }
 const START = { q: '', region: '', district: '', group: '', profession: '', urgent: false, favOnly: false, nearMe: false, priceMin: '', priceMax: '', sort: 'new' }
 
 export default function WorkSection({ onAdd, onOpenReviews }) {
-  const { t, lang, professions, favorites, myRegion, setMyRegion, workScope: scope, setWorkScope: setScope } = useStore()
+  const { t, lang, account, professions, favorites, myRegion, setMyRegion, workScope: scope, setWorkScope: setScope } = useStore()
   const [f, setF] = useState(START)
   const [attrs, setAttrs] = useState({})
   const set = (key) => (e) => setF((v) => ({ ...v, [key]: e.target.value }))
@@ -116,6 +117,11 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
           <span className="count-note">{result.total} {t('resultsCount')}</span>
         </div>
       </div>
+
+      <SaveSearchButton
+        params={{ ...filters, ...attrParams(attrs), type: TYPES[scope] || TYPES.all, range: true, ...(nearMe && activeRegion ? { region: activeRegion } : {}) }}
+        onLogin={account ? undefined : () => onAdd('work')}
+      />
 
       <ListingResults
         result={result}

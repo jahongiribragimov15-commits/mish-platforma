@@ -36,7 +36,7 @@ export async function POST(req) {
   if (error) return error
   if (shop.verified) return fail('already_verified', 409)
   if (current?.status === 'pending') return fail('already_pending', 409)
-  if (!rateLimit('verify:' + identity.uid, 4, 3600000)) return fail('too_many', 429)
+  if (!(await rateLimit('verify:' + identity.uid, 4, 3600000))) return fail('too_many', 429)
 
   const b = await req.json().catch(() => ({}))
   const type = BUSINESS_TYPES.includes(b.businessType) ? b.businessType : ''

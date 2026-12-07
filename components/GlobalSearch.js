@@ -6,6 +6,7 @@ import { useListings } from '@/lib/useListings'
 import ShopCard from './ShopCard'
 import ListingResults from './ListingResults'
 import ReviewsModal from './ReviewsModal'
+import SaveSearchButton from './SaveSearchButton'
 
 // Бош саҳифадаги умумий қидирув: дўконлар ва барча эълонлар (тасдиқ белгиси билан).
 export default function GlobalSearch() {
@@ -39,6 +40,7 @@ export default function GlobalSearch() {
             </>
           )}
           <h3>📋 {t('searchListingsTitle')} · {result.total}</h3>
+          <SaveSearchButton params={{ q }} />
           <ListingResults result={result} onOpenReviews={setReview} />
         </div>
       )}
