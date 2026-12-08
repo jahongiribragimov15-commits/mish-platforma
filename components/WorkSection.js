@@ -1,4 +1,5 @@
 'use client'
+import TypeIcon from './TypeIcon'
 import { useState } from 'react'
 import { useStore } from '@/lib/store'
 import { PROFESSION_GROUPS } from '@/lib/professions'
@@ -128,7 +129,7 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
         onOpenReviews={onOpenReviews}
         empty={(
           <div className="empty">
-            <div className="empty-emoji">🛠️</div>
+            <div className="empty-emoji"><TypeIcon type="work" size={72} /></div>
             <h3>{t('noResults')}</h3>
             <p>{t('tryOtherFilter')}</p>
             <button className="btn btn-primary btn-work" onClick={() => onAdd('work')}>+ {t('postNow')}</button>

@@ -10,7 +10,9 @@ import AudioPlayer from './AudioPlayer'
 import VerifiedBadge, { ShopName } from './VerifiedBadge'
 import { attrPills } from '@/lib/attrs'
 import { formatPrice } from '@/lib/format'
-import { TYPE_ICON, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
+import { fuelKey, transmissionKey, isGoods } from '@/lib/categories'
+import TypeIcon from './TypeIcon'
+import Icon from './Icon'
 import { listingTitle } from '@/lib/listingTitle'
 import SafetyActions from './SafetyActions'
 import LikeButton from './LikeButton'
@@ -184,9 +186,9 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
             )}
           </>
         ) : isHouse ? (
-          <img src={HOUSE_PLACEHOLDER} alt="" className="card-img" />
+          <img loading="lazy" decoding="async" src={HOUSE_PLACEHOLDER} alt="" className="card-img" />
         ) : goods ? (
-          <div className="card-avatar-wrap"><span className="card-goods-ic">{TYPE_ICON[listing.type]}</span></div>
+          <div className="card-avatar-wrap"><TypeIcon type={listing.type} size={76} /></div>
         ) : (
           <div className={'card-avatar-wrap' + (isEmployer ? ' employer' : '')}>
             <div className="card-avatar">
@@ -206,6 +208,9 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
         <span className="badge badge-views">👁 {stats.views}</span>
         <span className={'card-days' + (daysLeft <= 0 ? ' expired' : daysLeft <= 5 ? ' soon' : '')}>
           {daysLeft > 0 ? `📅 ${t('daysActive', { n: daysLeft })}` : `⌛ ${t('expired')}`}
+        </span>
+        <span className="card-like">
+          <LikeButton kind="listing" id={listing.id} count={listing.likes} own={mine} variant="media" onNeedLogin={onNeedLogin} />
         </span>
       </div>
 
@@ -326,20 +331,16 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
             ⭐ {t('reviewsBtn')} {rating.count > 0 ? `· ${rating.count}` : ''}
           </button>
           <div className="foot-actions">
-            {listing.shopId || listing.shop ? (
-              // Дўкон товари: ❤️ лайк ва лайклар сони (рўйхатдан ўтганлар учун).
-              <LikeButton kind="listing" id={listing.id} count={listing.likes} own={mine} onNeedLogin={onNeedLogin} />
-            ) : (
-              <button
-                className={'icon-btn fav' + (fav ? ' on' : '')}
-                onClick={() => toggleFavorite(listing.id)}
-                title={t('favorite')}
-                aria-label={t('favorite')}
-                aria-pressed={fav}
-              >
-                {fav ? '❤️' : '🤍'}
-              </button>
-            )}
+            {/* Сақлаб қўйиш (севимлилар) — лайкдан алоҳида белги. */}
+            <button
+              className={'icon-btn fav save' + (fav ? ' on' : '')}
+              onClick={() => toggleFavorite(listing.id)}
+              title={t('favorite')}
+              aria-label={t('favorite')}
+              aria-pressed={fav}
+            >
+              <Icon name="bookmark" size={18} strokeWidth={2} />
+            </button>
             <button className="icon-btn" onClick={shareListing} title={t('share')} aria-label={t('share')}>
               {shared ? '✓' : '🔗'}
             </button>

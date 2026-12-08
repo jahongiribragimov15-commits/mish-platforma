@@ -6,9 +6,10 @@ export const dynamic = 'force-dynamic'
 
 const enc = encodeURIComponent
 const quoted = (v) => '"' + String(v).replace(/["\\]/g, '') + '"'
-const notReady = (text) => /PGRST205|42P01|42703|PGRST204|schema cache|does not exist/i.test(text || '')
+// 23502 — shop_id мажбурийлиги ҳали олинмаган (supabase_v16_1.sql ишга туширилмаган).
+const notReady = (text) => /PGRST205|42P01|42703|PGRST204|23502|schema cache|does not exist/i.test(text || '')
 
-// Лайк фақат дўкон товари (listing) ва дўкон историяси (story) учун.
+// Лайк эълон ва дўкон товарлари (listing) ҳамда дўкон историяси (story) учун.
 const KINDS = {
   listing: { table: 'listing_likes', col: 'listing_id', target: 'listings', valid: isId },
   story: { table: 'story_likes', col: 'story_id', target: 'shop_stories', valid: (v) => UUID_RE.test(v) },
@@ -62,14 +63,14 @@ export async function POST(req) {
   try {
     const cols = b.kind === 'story' ? 'id,shop_id,owner_key,expires_at' : 'id,shop_id,owner_key,hidden'
     const [item] = await rows(`/${k.target}?id=eq.${enc(id)}&select=${cols}&limit=1`)
-    if (!item || !item.shop_id || item.hidden) return fail('not_found', 404)
+    if (!item || item.hidden || (b.kind === 'story' && !item.shop_id)) return fail('not_found', 404)
     if (b.kind === 'story' && Date.parse(item.expires_at) <= Date.now()) return fail('not_found', 404)
     // Ўз товарига лайк босиб бўлмайди — рақобат ҳалол бўлсин.
     if (item.owner_key === identity.uid) return fail('own_item')
     await rows(`/${k.table}`, {
       method: 'POST',
       headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
-      body: JSON.stringify({ [k.col]: id, shop_id: item.shop_id, user_key: identity.uid }),
+      body: JSON.stringify({ [k.col]: id, shop_id: item.shop_id || null, user_key: identity.uid }),
     })
     return Response.json({ ok: true, liked: true, count: await likesCount(k, id) })
   } catch (e) {

@@ -27,7 +27,7 @@ export default function LogoMaker({ name, category, onPick }) {
       <div className="logo-options">
         {logos.map((svg, i) => (
           <button key={i} type="button" className="logo-option" onClick={() => pick(svg)}>
-            <img src={svgUrl(svg)} alt={'logo ' + (i + 1)} />
+            <img loading="lazy" decoding="async" src={svgUrl(svg)} alt={'logo ' + (i + 1)} />
           </button>
         ))}
       </div>

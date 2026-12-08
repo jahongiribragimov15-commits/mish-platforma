@@ -6,6 +6,7 @@ import { useStore } from '@/lib/store'
 import { localize } from '@/lib/translit'
 import { supabase } from '@/lib/supabase'
 import AdminShops from '@/components/AdminShops'
+import AdminOfficialStory from '@/components/AdminOfficialStory'
 import AdminReports from '@/components/AdminReports'
 import { Pager } from '@/components/Pagination'
 import AdminUsers from '@/components/AdminUsers'
@@ -115,6 +116,7 @@ export default function AdminPage() {
     { key: 'reports', label: t('adminReports'), count: flagged.total },
     { key: 'users', label: t('adminUsers') },
     { key: 'shops', label: '🏪 ' + t('adminShops') },
+    { key: 'official', label: t('adminOfficial') },
     { key: 'support', label: t('supportMenu') },
   ]
 
@@ -181,6 +183,8 @@ export default function AdminPage() {
           <AdminMigrate />
         </div>
       )}
+
+      {tab === 'official' && <AdminOfficialStory />}
 
       {tab === 'reports' && (
         <div className="admin-list">

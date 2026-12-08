@@ -50,7 +50,7 @@ export default function AdminVerifications({ onChange }) {
             <div className="verify-docs">
               {[['verDoc', r.document], ['verPhoto', r.photo]].map(([label, url]) => url && (
                 <a key={label} href={url} target="_blank" rel="noopener noreferrer">
-                  <img src={url} alt={t(label)} />
+                  <img loading="lazy" decoding="async" src={url} alt={t(label)} />
                   <span>{t(label)}</span>
                 </a>
               ))}

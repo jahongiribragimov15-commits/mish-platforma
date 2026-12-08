@@ -5,6 +5,7 @@ import { SITE_URL } from '@/lib/siteUrl'
 import { getIdentity, fail, secureServer, rateLimit, clip, isId } from '@/lib/server/session'
 import { BUCKETS, ownFileUrl, removeFiles } from '@/lib/server/storage'
 import { hasProfanity } from '@/lib/validation'
+import { listOfficial } from '@/lib/server/official'
 
 export const dynamic = 'force-dynamic'
 // Обуначиларга хабар жавобдан кейин юборилади — унга қўшимча вақт.
@@ -56,9 +57,10 @@ export async function GET(req) {
     // ?shop=<id> — фақат битта дўконнинг историялари (дўкон саҳифаси учун).
     const one = new URL(req.url).searchParams.get('shop') || ''
     const only = UUID_RE.test(one) ? `&shop_id=eq.${one}` : ''
-    const [list, mine] = await Promise.all([
+    const [list, mine, official] = await Promise.all([
       rows(`/shop_stories?expires_at=gt.${now}${only}&select=*&order=created_at.asc&limit=400`),
       identity ? myShop(identity.uid).catch(() => null) : null,
+      only ? [] : listOfficial(),
     ])
     const ids = [...new Set(list.map((s) => s.shop_id))]
     const shops = ids.length
@@ -72,10 +74,13 @@ export async function GET(req) {
     return Response.json({
       ok: true,
       shops: out,
+      official: official || [],
       mine: mine && !mine.hidden ? { shopId: mine.id, slug: mine.slug, name: mine.name, logo: mine.logo || '', verified: !!mine.verified } : null,
     })
   } catch (e) {
-    return Response.json({ ok: true, shops: [], mine: null, notReady: e.message === 'stories_not_ready' })
+    // Дўкон историялари жадвали бўлмаса ҳам расмий MIŞ историяси кўринсин.
+    const official = (await listOfficial().catch(() => null)) || []
+    return Response.json({ ok: true, shops: [], mine: null, official, notReady: e.message === 'stories_not_ready' })
   }
 }
 

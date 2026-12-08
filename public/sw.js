@@ -1,5 +1,5 @@
 // MIŞ PWA Service Worker
-const CACHE = 'mish-cache-v16'
+const CACHE = 'mish-cache-v16-1'
 const OFFLINE_URL = '/offline'
 const PRECACHE = [
   '/',
@@ -13,7 +13,8 @@ const PRECACHE = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting())
+    // cache: 'reload' — браузернинг HTTP кешидаги эски нусха эмас, серверники олинади.
+    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting())
   )
 })
 
@@ -35,7 +36,7 @@ self.addEventListener('fetch', (event) => {
   // Саҳифани очиш (navigation) — тармоқ, интернет йўқ бўлса офлайн саҳифа
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() =>
+      fetch(req, { cache: 'no-store' }).catch(() =>
         caches.match(OFFLINE_URL).then((r) => r || caches.match('/'))
       )
     )

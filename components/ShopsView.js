@@ -5,7 +5,7 @@ import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { SHOP_CATEGORIES } from '@/lib/shops'
 import ShopCard from './ShopCard'
-import ShopQr from './ShopQr'
+import { cached, remember } from '@/lib/swr'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import { Pager } from './Pagination'
@@ -32,11 +32,16 @@ function Shops({ openAccount }) {
 
   useEffect(() => {
     let alive = true
+    const url = `/api/shops?page=${page}&category=${category}&q=${encodeURIComponent(q.trim())}`
+    const apply = (r) => { setList(r.shops); setHasMore(r.hasMore); setError('') }
+    const hit = cached(url)
+    if (hit) apply(hit)
     const timer = setTimeout(async () => {
-      const r = await api(`/api/shops?page=${page}&category=${category}&q=${encodeURIComponent(q.trim())}`)
+      const r = await api(url)
+      if (r.ok) remember(url, { shops: r.shops, hasMore: r.hasMore })
       if (!alive) return
-      if (r.ok) { setList(r.shops); setHasMore(r.hasMore); setError('') }
-      else { setList([]); setHasMore(false); setError(ERRORS[r.error] || 'shopLoadError') }
+      if (r.ok) apply(r)
+      else if (!hit) { setList([]); setHasMore(false); setError(ERRORS[r.error] || 'shopLoadError') }
     }, q ? 350 : 0)
     return () => { alive = false; clearTimeout(timer) }
   }, [page, category, q, version])
@@ -77,7 +82,6 @@ function Shops({ openAccount }) {
         <div className="shops-hero-actions">
           <button type="button" className="btn btn-primary" onClick={manage}>🏪 {t(mine ? 'shopManage' : 'shopOpen')}</button>
           {mine && <Link className="btn btn-ghost" href={'/shop/' + mine.slug}>👀 {t('shopView')}</Link>}
-          {mine && <ShopQr shop={mine} />}
         </div>
       </div>
 

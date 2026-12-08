@@ -63,7 +63,7 @@ export default function ShopVerification() {
     <label className="field">
       <span className="field-label">{label}</span>
       <input type="file" accept="image/*" onChange={(e) => pick(set, e.target.files?.[0])} />
-      {value && <img className="verify-preview" src={value} alt="" />}
+      {value && <img loading="lazy" decoding="async" className="verify-preview" src={value} alt="" />}
     </label>
   )
 

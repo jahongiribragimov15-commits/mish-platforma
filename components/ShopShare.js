@@ -107,7 +107,7 @@ export default function ShopShare({ shop, onClose }) {
         </div>
 
         <div className="share-card">
-          {shop.logo ? <img className="share-logo" src={shop.logo} alt="" /> : <span className="share-logo">{shopIcon(shop.category)}</span>}
+          {shop.logo ? <img loading="lazy" decoding="async" className="share-logo" src={shop.logo} alt="" /> : <span className="share-logo">{shopIcon(shop.category)}</span>}
           <div className="share-card-text">
             <strong>{shop.name}{shop.verified && <VerifiedTick size={15} />}</strong>
             <span>{url.replace(/^https?:\/\//, '')}</span>
@@ -128,7 +128,7 @@ export default function ShopShare({ shop, onClose }) {
 
         <div className="share-qr">
           <div className="share-qr-img">
-            {qr ? <img src={qr} alt={'QR · ' + shop.name} /> : <span className="spin" />}
+            {qr ? <img loading="lazy" decoding="async" src={qr} alt={'QR · ' + shop.name} /> : <span className="spin" />}
           </div>
           <div className="share-qr-side">
             <strong><Icon name="qr" size={18} /> {t('shareQr')}</strong>

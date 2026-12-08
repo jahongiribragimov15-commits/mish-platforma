@@ -27,7 +27,7 @@ export function ago(t, at) {
 
 export function ShopAvatar({ shop, size = 40 }) {
   return shop.logo
-    ? <img className="shop-ava" src={shop.logo} alt="" style={{ width: size, height: size }} />
+    ? <img loading="lazy" decoding="async" className="shop-ava" src={shop.logo} alt="" style={{ width: size, height: size }} />
     : <span className="shop-ava letter" style={{ width: size, height: size, fontSize: size * 0.42 }}>{(shop.name || 'M').charAt(0).toUpperCase()}</span>
 }
 
@@ -43,7 +43,9 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
   const timer = useRef({})
   const group = groups[g]
   const story = group?.stories[i]
-  const mine = !!group && group.ownerKey === myUid
+  const official = !!group?.official
+  const mine = !!group && !official && group.ownerKey === myUid
+  const limit = official ? 60 : 30
 
   const next = () => {
     if (!group) return
@@ -59,7 +61,7 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
   useEffect(() => {
     if (story) onSeen?.(story.id)
     // Кўрганлар сони: эгасининг ўзи кўргани ҳисобланмайди.
-    if (story && !mine) recordStoryView(story.id, account)
+    if (story && !mine && !official) recordStoryView(story.id, account)
     setProgress(0)
   }, [story?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -112,7 +114,8 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
   const onVideoTime = (e) => {
     const v = e.currentTarget
     const a = story.trim ? story.trim[0] : 0
-    const b = story.trim ? story.trim[1] : Math.min(30, Number.isFinite(v.duration) ? v.duration : 30)
+    // Қайта ёзилган MP4'да давомийлик номаълум бўлиши мумкин — сақланган қиймат олинади.
+    const b = story.trim ? story.trim[1] : Math.min(limit, Number.isFinite(v.duration) ? v.duration : story.duration || limit)
     const p = (v.currentTime - a) / Math.max(0.5, b - a)
     setProgress(Math.max(0, Math.min(1, p)))
     if (v.currentTime >= b - 0.05) next()
@@ -148,6 +151,12 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
             onTimeUpdate={onVideoTime}
             onEnded={next}
           />
+        ) : story.mediaType === 'slide' ? (
+          <div key={story.id} className="story-media story-slide">
+            <span className="story-slide-ic"><Icon name={story.icon} size={42} strokeWidth={2} /></span>
+            <h3>{t(story.title)}</h3>
+            <p>{t(story.text)}</p>
+          </div>
         ) : (
           <img key={story.id} className="story-media" src={story.mediaUrl} alt="" />
         )}
@@ -170,14 +179,14 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
             ))}
           </div>
           <div className="story-head">
-            <Link href={'/shop/' + group.slug} className="story-who" onClick={onClose}>
+            <Link href={official ? '/' : '/shop/' + group.slug} className="story-who" onClick={onClose}>
               <ShopAvatar shop={group} size={36} />
               <span>
                 <strong>{group.name}{group.verified && <VerifiedTick size={15} />}</strong>
-                <em>{ago(t, story.at)}</em>
+                <em>{official ? t('officialTag') : ago(t, story.at)}</em>
               </span>
             </Link>
-            {!mine && <FollowButton shop={group} variant="glass" onNeedLogin={onNeedLogin} />}
+            {!mine && !official && <FollowButton shop={group} variant="glass" onNeedLogin={onNeedLogin} />}
             {story.mediaType === 'video' && (
               <button type="button" className="story-icon" onClick={() => { setMuted((m) => !m); if (videoRef.current) videoRef.current.muted = !muted }} aria-label="sound">
                 <Icon name={muted ? 'mute' : 'volume'} size={21} />
@@ -195,7 +204,7 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
         <div className="story-foot">
           {story.price && <span className="story-price"><Icon name="tag" size={16} /> {story.price}</span>}
           {story.caption && <p className="story-caption">{story.caption}</p>}
-          {mine ? (
+          {official ? null : mine ? (
             // Дўкон эгаси: нечта одам кўрди, лайклар ва қолган вақт.
             <div className="story-stats" title={t('storyStatsHint')}>
               <span className="story-stat views"><Icon name="eye" size={20} /> <b>{t('storyViews', { n: compactNumber(story.views || 0) })}</b></span>

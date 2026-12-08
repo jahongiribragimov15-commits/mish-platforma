@@ -7,6 +7,8 @@ import Icon, { VerifiedTick } from './Icon'
 import StoryViewer, { ShopAvatar } from './StoryViewer'
 import { useStoryComposer } from './StoryComposer'
 import { useFollows } from '@/lib/follows'
+import { cached, remember } from '@/lib/swr'
+import { officialGroup } from '@/lib/officialStory'
 
 const SEEN_KEY = 'mish_seen_stories'
 const FILTER_KEY = 'mish_stories_filter'
@@ -20,6 +22,7 @@ export default function StoriesRow({ onNeedLogin }) {
   const { t, account, myUid, hydrated, showNotice } = useStore()
   const [groups, setGroups] = useState(null)
   const [mine, setMine] = useState(null)
+  const [official, setOfficial] = useState([])
   const [seen, setSeen] = useState(() => new Set())
   const [open, setOpen] = useState(-1)
   const [frozen, setFrozen] = useState([]) // кўриш пайтида обуна ўзгарса ҳам рўйхат силжимайди
@@ -34,9 +37,13 @@ export default function StoriesRow({ onNeedLogin }) {
   }
 
   const load = useCallback(async () => {
+    const key = 'stories:' + (myUid || '')
+    const apply = (r) => { setGroups(r.shops || []); setMine(r.mine || null); setOfficial(r.official || []) }
+    const hit = cached(key)
+    if (hit) apply(hit)
     const r = await api('/api/stories', { account })
-    if (r.ok) { setGroups(r.shops || []); setMine(r.mine || null) } else setGroups([])
-  }, [account])
+    if (r.ok) { remember(key, { shops: r.shops, mine: r.mine, official: r.official }); apply(r) } else if (!hit) setGroups([])
+  }, [account, myUid])
 
   useEffect(() => { setSeen(readSeen()) }, [])
   useEffect(() => { if (hydrated) load() }, [hydrated, myUid]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -66,6 +73,9 @@ export default function StoriesRow({ onNeedLogin }) {
   const list = mode === 'subs' ? all.filter((x) => follows.ids.has(x.shopId) || x.shopId === mine?.shopId) : all
   const myGroup = mine ? list.findIndex((x) => x.shopId === mine.shopId) : -1
   const unseen = (x) => x.stories.some((s) => !seen.has(s.id))
+  const pinned = officialGroup(t, official)
+  // Расмий MIŞ доим 1-ўринда; ундан кейин дўконлар давом этади.
+  const openAt = (k) => { setFrozen([pinned, ...list]); setOpen(k) }
 
   return (
     <section className="stories" aria-label={t('storiesTitle')}>
@@ -86,6 +96,12 @@ export default function StoriesRow({ onNeedLogin }) {
       )}
 
       <div className="stories-strip">
+        <button type="button" className="story-bubble official" onClick={() => openAt(0)}>
+          <span className={'story-ring gold pinned' + (unseen(pinned) ? '' : ' seen')}>
+            <span className="official-ava"><img src="/logo.svg" alt="" width="60" height="60" /></span>
+          </span>
+          <span className="story-name">{pinned.name}<VerifiedTick size={12} /></span>
+        </button>
         {mine && (
           <button type="button" className="story-bubble add" onClick={composer.pick}>
             <span className={'story-ring' + (myGroup >= 0 ? ' own' : ' none')}>
@@ -99,7 +115,7 @@ export default function StoriesRow({ onNeedLogin }) {
           <span key={k} className="story-bubble skel-bubble"><span className="skel story-skel" /><span className="skel story-skel-line" /></span>
         ))}
         {list.map((x, k) => (
-          <button key={x.shopId} type="button" className="story-bubble" onClick={() => { setFrozen(list); setOpen(k) }}>
+          <button key={x.shopId} type="button" className="story-bubble" onClick={() => openAt(k + 1)}>
             <span className={'story-ring' + (unseen(x) ? '' : ' seen') + (x.verified ? ' gold' : '')}>
               <ShopAvatar shop={x} size={60} />
             </span>

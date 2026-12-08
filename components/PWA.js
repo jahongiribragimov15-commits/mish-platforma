@@ -26,7 +26,10 @@ export function PWAProvider({ children }) {
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {})
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+        // Илова фонга ўтиб қайтганда ҳам янги версия текширилади.
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}) })
+      }).catch(() => {})
     }
     const ua = window.navigator.userAgent || ''
     // iPad (iPadOS 13+) ўзини Mac деб танитади.

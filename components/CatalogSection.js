@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { useStore } from '@/lib/store'
-import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, fuelKey, transmissionKey } from '@/lib/categories'
+import { FUEL_TYPES, TRANSMISSIONS, fuelKey, transmissionKey } from '@/lib/categories'
+import TypeIcon from './TypeIcon'
 import { CAR_BRANDS } from '@/lib/cars'
 import { useListings } from '@/lib/useListings'
 import RegionSelect from './RegionSelect'
@@ -42,7 +43,7 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
     <section className="section">
       <div className="section-head">
         <div>
-          <h2 className="section-title">{TYPE_ICON[type]} {t(title)}</h2>
+          <h2 className="section-title"><TypeIcon type={type} size={34} /> {t(title)}</h2>
           <p className="section-sub">{t(sub)}</p>
         </div>
       </div>
@@ -130,7 +131,7 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
         onOpenReviews={onOpenReviews}
         empty={(
           <div className="empty">
-            <div className="empty-emoji">{TYPE_ICON[type]}</div>
+            <div className="empty-emoji"><TypeIcon type={type} size={72} /></div>
             <h3>{t('noResults')}</h3>
             <p>{t('tryOtherFilter')}</p>
             <button className="btn btn-primary" onClick={() => onAdd(type)}>+ {t('postNow')}</button>

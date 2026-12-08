@@ -1,6 +1,7 @@
 import { getIdentity, fail, secureServer, rateLimit, clip } from '@/lib/server/session'
 import { signUpload } from '@/lib/server/storage'
 import { supaFetch } from '@/lib/telegramServer'
+import { verifyAdmin } from '@/lib/ownerServer'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,10 @@ export async function POST(req) {
   if (!identity) return fail('auth', 401)
   if (!(await rateLimit('upload:' + identity.uid, 30, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
-  const purpose = b.purpose === 'story' ? 'story' : 'chat'
+  const purpose = b.purpose === 'story' || b.purpose === 'official' ? b.purpose : 'chat'
+
+  // Расмий MIŞ историяси — фақат админ.
+  if (purpose === 'official' && !(await verifyAdmin(req, identity))) return fail('forbidden', 403)
 
   // История фақат дўкон эгалари учун.
   if (purpose === 'story') {
@@ -22,7 +26,7 @@ export async function POST(req) {
     if (!shop || shop.hidden) return fail('no_shop', 403)
   }
 
-  const out = await signUpload({ purpose, uid: identity.uid, name: clip(b.name, 120), type: clip(b.type, 100), size: b.size })
+  const out = await signUpload({ purpose, uid: purpose === 'official' ? 'official' : identity.uid, name: clip(b.name, 120), type: clip(b.type, 100), size: b.size })
   if (out.error) return fail(out.error, STATUS[out.error] || 400)
   return Response.json({ ok: true, ...out })
 }

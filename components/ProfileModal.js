@@ -114,7 +114,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
           <div className="profile-hero">
             <button type="button" className="profile-ava" onClick={() => fileRef.current?.click()} aria-label={t('changePhoto')}>
               {f.photo
-                ? <img src={f.photo} alt="" referrerPolicy="no-referrer" />
+                ? <img loading="lazy" decoding="async" src={f.photo} alt="" referrerPolicy="no-referrer" />
                 : <span>{(f.firstName || 'M').charAt(0).toUpperCase()}</span>}
               <b className="ava-cam"><Icon name="camera" size={15} strokeWidth={2} /></b>
             </button>

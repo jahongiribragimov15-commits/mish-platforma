@@ -475,7 +475,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                 <div className="thumbs">
                   {images.map((src, i) => (
                     <div className="thumb" key={i}>
-                      <img src={src} alt="" />
+                      <img loading="lazy" decoding="async" src={src} alt="" />
                       <button type="button" className="thumb-del" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} aria-label="delete"><Icon name="close" size={13} strokeWidth={2.6} /></button>
                     </div>
                   ))}

@@ -7,7 +7,6 @@ import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
 import { SHOP_CATEGORIES, SLUG_RE, slugify, shopIcon } from '@/lib/shops'
 import MapPicker from './MapPicker'
 import LogoMaker from './LogoMaker'
-import ShopQr from './ShopQr'
 import ShopVerification from './ShopVerification'
 import { BrandIcon } from './Icon'
 import { cleanSocial } from '@/lib/socials'
@@ -96,7 +95,6 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <button type="button" className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <form className="modal-body profile-form" onSubmit={submit}>
-          {shop && <ShopQr shop={shop} />}
           {shop && <ShopVerification />}
           <label className="field"><span className="field-label">{t('shopName')} *</span><input value={f.name} onChange={setName} maxLength={60} placeholder="Baraka" /></label>
           <label className="field">
@@ -132,7 +130,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <div className="field">
             <span className="field-label">{t('shopLogo')}</span>
             <div className="shop-logo-row">
-              {f.logo ? <img className="shop-logo" src={f.logo} alt="" /> : <span className="shop-logo">{shopIcon(f.category)}</span>}
+              {f.logo ? <img loading="lazy" decoding="async" className="shop-logo" src={f.logo} alt="" /> : <span className="shop-logo">{shopIcon(f.category)}</span>}
               <button type="button" className="btn btn-ghost sm" onClick={() => logoRef.current?.click()}>📷 {t('shopUpload')}</button>
               <button type="button" className="btn btn-ai sm" onClick={() => setMaker((v) => !v)}>✨ {t('logoAI')}</button>
               <input ref={logoRef} type="file" accept="image/*" hidden onChange={(e) => { pick('logo', e.target.files?.[0], 512); e.target.value = '' }} />
@@ -142,7 +140,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
 
           <div className="field">
             <span className="field-label">{t('shopBanner')}</span>
-            {f.banner && <img className="shop-banner" src={f.banner} alt="" />}
+            {f.banner && <img loading="lazy" decoding="async" className="shop-banner" src={f.banner} alt="" />}
             <button type="button" className="btn btn-ghost sm" onClick={() => bannerRef.current?.click()}>🖼️ {t('shopUpload')}</button>
             <input ref={bannerRef} type="file" accept="image/*" hidden onChange={(e) => { pick('banner', e.target.files?.[0], 1280); e.target.value = '' }} />
           </div>

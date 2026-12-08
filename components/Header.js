@@ -54,7 +54,7 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
               <>
                 <button className="btn-account" onClick={() => setMenuOpen((v) => !v)}>
                   {photo
-                    ? <img className="avatar avatar-img" src={photo} alt="" referrerPolicy="no-referrer" />
+                    ? <img loading="lazy" decoding="async" className="avatar avatar-img" src={photo} alt="" referrerPolicy="no-referrer" />
                     : <span className="avatar">{(fullName || 'M').charAt(0).toUpperCase()}</span>}
                   <span className="account-name">{fullName}</span>
                   {inbox.unread > 0 && <b className="count-badge avatar-badge">{inbox.unread}</b>}

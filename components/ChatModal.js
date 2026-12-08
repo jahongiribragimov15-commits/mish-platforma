@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api, uploadVoice, VOICE_ERRORS } from '@/lib/api'
-import { uploadFile, UPLOAD_ERRORS, fileSize, MAX_FILE_BYTES } from '@/lib/upload'
+import { uploadFile, UPLOAD_ERRORS, fileSize, limitFor } from '@/lib/upload'
 import { compressImage } from '@/lib/image'
 import AudioPlayer from './AudioPlayer'
 import VoiceRecorder from './VoiceRecorder'
@@ -46,7 +46,7 @@ const readBg = () => { try { return JSON.parse(localStorage.getItem(BG_KEY) || '
 
 // Исмдан барқарор градиент рангли аватар.
 export function Avatar({ photo, name, size = 40 }) {
-  if (photo) return <img className="avatar" src={photo} alt="" style={{ width: size, height: size }} referrerPolicy="no-referrer" />
+  if (photo) return <img loading="lazy" decoding="async" className="avatar" src={photo} alt="" style={{ width: size, height: size }} referrerPolicy="no-referrer" />
   const s = String(name || 'M')
   let h = 0
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360
@@ -68,7 +68,7 @@ function ChatVideo({ media, ratio }) {
         preload="metadata"
         onTimeUpdate={(e) => { if (trim && e.currentTarget.currentTime > trim[1]) { e.currentTarget.pause(); e.currentTarget.currentTime = trim[0] } }}
       />
-      {media.meta?.overlay && <img className="video-overlay" src={media.meta.overlay} alt="" />}
+      {media.meta?.overlay && <img loading="lazy" decoding="async" className="video-overlay" src={media.meta.overlay} alt="" />}
     </div>
   )
 }
@@ -232,7 +232,7 @@ export default function ChatModal() {
   const pickMedia = (file) => {
     if (!file) return
     setError('')
-    if (file.size > MAX_FILE_BYTES) { setError('fileTooBig'); return }
+    if (file.size > limitFor(file.type)) { setError('fileTooBig'); return }
     const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : ''
     if (!kind) { sendFile(file); return }
     if (file.type === 'image/gif') { sendFile(file, 'image'); return }
@@ -260,10 +260,10 @@ export default function ChatModal() {
     else setDraftError('uploadFailed')
   }
 
-  // 📎: исталган файл (25 МБ гача) — ҳужжат сифатида, асл ҳолида.
+  // 📎: исталган файл (25 МБ, видео 50 МБ гача) — ҳужжат сифатида, асл ҳолида.
   const sendFile = async (file, kind = 'file') => {
     if (!file) return
-    if (file.size > MAX_FILE_BYTES) { setError('fileTooBig'); return }
+    if (file.size > limitFor(file.type)) { setError('fileTooBig'); return }
     setError('')
     setPending({ name: file.name, size: file.size, progress: 0 })
     const up = await uploadFile(account, file, { purpose: 'chat', name: file.name, onProgress: (p) => setPending((v) => v && { ...v, progress: p }) })
@@ -514,7 +514,7 @@ export default function ChatModal() {
 
       {lightbox && (
         <div className="lightbox" onClick={() => setLightbox('')} role="dialog" aria-modal="true">
-          <img src={lightbox} alt="" />
+          <img loading="lazy" decoding="async" src={lightbox} alt="" />
           <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
             <a className="story-icon" href={lightbox + '?download=photo.jpg'} target="_blank" rel="noopener noreferrer" aria-label="download"><Icon name="download" size={21} /></a>
             <button type="button" className="story-icon" onClick={() => setLightbox('')} aria-label={t('close')}><Icon name="close" size={22} /></button>

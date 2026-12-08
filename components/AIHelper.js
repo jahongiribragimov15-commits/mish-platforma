@@ -6,7 +6,8 @@ import { parseQuery, hasCriteria } from '@/lib/ai'
 import { useFullScreen } from '@/lib/useFullScreen'
 import { compressImage } from '@/lib/image'
 import { formatPrice } from '@/lib/format'
-import { TYPE_ICON, carTitle, isGoods } from '@/lib/categories'
+import { carTitle, isGoods } from '@/lib/categories'
+import TypeIcon from './TypeIcon'
 import { fromRow } from '@/lib/fromRow'
 import { listingQuery } from '@/lib/useListings'
 import { api } from '@/lib/api'
@@ -115,7 +116,7 @@ export default function AIHelper({ open, onClose }) {
           <div className="msg ai">{t('aiHello')}</div>
         </div>
         {messages.map((m) => {
-          if (m.role === 'user') return <div className="msg user" key={m.id}>{m.image && <img className="msg-img" src={m.image} alt="" />}{m.text}</div>
+          if (m.role === 'user') return <div className="msg user" key={m.id}>{m.image && <img loading="lazy" decoding="async" className="msg-img" src={m.image} alt="" />}{m.text}</div>
           const found = (m.results || []).map(decorate).filter((l) => !l.hidden)
           return (
             <div className="msg ai" key={m.id}>
@@ -124,7 +125,7 @@ export default function AIHelper({ open, onClose }) {
                 <div className="ai-results">
                   {found.map((l) => (
                     <div className="ai-result-card" key={l.id}>
-                      <div className="ai-result-head"><span>{TYPE_ICON[l.type]}</span><strong>{title(l)}</strong></div>
+                      <div className="ai-result-head"><TypeIcon type={l.type} size={24} /><strong>{title(l)}</strong></div>
                       <div className="ai-result-meta">{localize(l.district, lang)}, {localize(l.region, lang)}</div>
                       {l.verified && <VerifiedBadge />}
                       {l.shop && <a className="card-shop" href={'/shop/' + l.shop.slug}><ShopName shop={l.shop} as="span" prefix="🏪 " /></a>}
@@ -151,7 +152,7 @@ export default function AIHelper({ open, onClose }) {
 
       {photo && (
         <div className="ai-attach">
-          <img src={photo} alt="" />
+          <img loading="lazy" decoding="async" src={photo} alt="" />
           <button type="button" className="btn btn-ghost sm" onClick={() => setPhoto('')}>✕</button>
         </div>
       )}

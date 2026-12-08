@@ -4,9 +4,11 @@ import { createPortal } from 'react-dom'
 import { useStore } from '@/lib/store'
 import { clock } from './AudioPlayer'
 import Icon from './Icon'
+import { compressCanvas } from '@/lib/image'
+import { optimizeVideo, createAudioContext } from '@/lib/video'
 
 // Юборишдан олдин расм/видео муҳаррири: Aa матн, ✎ чизиш, ✂️ қирқиш (видеода — кесиш), изоҳ.
-// Расмда ҳаммаси битта JPEG'га «пиширилади»; видеода матн ва чизма шаффоф PNG қатлам бўлиб
+// Расмда ҳаммаси битта WebP'га «пиширилади»; видеода матн ва чизма шаффоф PNG қатлам бўлиб
 // видео устида кўрсатилади, кесиш эса бошланиш/тугаш вақти сифатида сақланади.
 
 const COLORS = ['#FFFFFF', '#111111', '#E8C98A', '#FF3B30', '#FF9500', '#FFD60A', '#34C759', '#0A84FF', '#BF5AF2', '#FF2D55']
@@ -147,6 +149,7 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
   const [price, setPrice] = useState('')
   const [failed, setFailed] = useState('')
   const [working, setWorking] = useState(false)
+  const [encoding, setEncoding] = useState(0)
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const videoRef = useRef(null)
@@ -355,11 +358,18 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
     if (isVideo && maxSeconds && trim[1] - trim[0] > maxSeconds + 0.5) { setFailed('storyVideoLong'); return }
     setWorking(true)
     setFailed('')
+    // Овозни ушлаб олиш учун AudioContext тугма босилган заҳоти очилиши шарт.
+    const audio = isVideo ? createAudioContext() : null
     try {
       const out = { kind, caption: caption.trim(), price: price.trim(), w: nat.w, h: nat.h }
       if (isVideo) {
-        out.blob = file
-        out.name = file.name || 'video.mp4'
+        const from = trim[0] || 0
+        const to = trim[1] || duration
+        // Катта видео 720p'га кичрайтирилади (фақат танланган қисми). Имкон бўлмаса — асл файл.
+        const small = await optimizeVideo(file, { start: from, end: to, audio, onProgress: setEncoding })
+        setEncoding(0)
+        out.blob = small || file
+        out.name = small ? 'video.mp4' : file.name || 'video.mp4'
         if (strokes.length || texts.length) {
           const scale = Math.min(1, 1280 / Math.max(nat.w, nat.h))
           const cv = document.createElement('canvas')
@@ -368,15 +378,16 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
           const c = cv.getContext('2d')
           paintStrokes(c, strokes, cv.width, cv.height)
           paintTexts(c, texts, cv.width, cv.height)
-          out.overlay = await toBlob(cv, 'image/png')
+          out.overlay = await toBlob(cv, 'image/webp', 0.9)
         }
-        const changed = trim[0] > 0.2 || (duration && trim[1] < duration - 0.2)
+        // Қайта ёзилган видео аллақачон кесилган.
+        const changed = !small && (trim[0] > 0.2 || (duration && trim[1] < duration - 0.2))
         if (changed) out.trim = [Math.round(trim[0] * 10) / 10, Math.round(trim[1] * 10) / 10]
         out.duration = Math.round(((trim[1] || duration) - trim[0]) * 10) / 10
       } else {
         const canvas = await bake(src, nat, strokes, texts)
-        out.blob = await toBlob(canvas, 'image/jpeg', 0.88)
-        out.name = 'photo.jpg'
+        out.blob = await compressCanvas(canvas)
+        out.name = out.blob.type === 'image/webp' ? 'photo.webp' : 'photo.jpg'
         out.w = canvas.width
         out.h = canvas.height
       }
@@ -384,7 +395,10 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
       await onDone(out)
     } catch {
       setWorking(false)
+      setEncoding(0)
       setFailed('mediaBadFormat')
+    } finally {
+      audio?.close().catch(() => {})
     }
   }
 
@@ -488,7 +502,12 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
             )}
           </div>
         )}
-        {(working || (!nat && !failed)) && <span className="me-busy"><span className="spin" /></span>}
+        {(working || (!nat && !failed)) && (
+          <span className="me-busy">
+            <span className="spin" />
+            {encoding > 0 && <b className="me-encoding">{t('videoOptimizing', { n: Math.round(encoding * 100) })}</b>}
+          </span>
+        )}
       </div>
 
       <div className="me-bottom">

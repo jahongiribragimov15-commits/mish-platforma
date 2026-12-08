@@ -25,11 +25,12 @@ import StoryViewer from './StoryViewer'
 import { useStoryComposer } from './StoryComposer'
 import { rememberSeen, readSeen } from './StoriesRow'
 import { StorefrontSkeleton } from './Skeleton'
+import { cached, remember } from '@/lib/swr'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
 
-// Бурчакдаги «+»: Янги товар / Янги история.
-function PlusMenu({ onProduct, onStory }) {
+// Бурчакдаги «+»: Янги товар / Янги история / Созламалар.
+function PlusMenu({ onProduct, onStory, onSettings }) {
   const { t } = useStore()
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -56,6 +57,10 @@ function PlusMenu({ onProduct, onStory }) {
               <span className="sf-menu-ic story"><Icon name="flame" size={20} /></span>
               <span className="sf-menu-text"><strong>{t('newStory')}</strong><em>{t('newStorySub')}</em></span>
             </button>
+            <button type="button" role="menuitem" onClick={go(onSettings)}>
+              <span className="sf-menu-ic settings"><Icon name="cog" size={20} strokeWidth={1.9} /></span>
+              <span className="sf-menu-text"><strong>{t('shopSettings')}</strong><em>{t('shopSettingsSub')}</em></span>
+            </button>
           </div>
         </>
       )}
@@ -79,10 +84,15 @@ function Storefront({ slug, summary, openAccount }) {
   useEffect(() => {
     if (!hydrated) return
     let alive = true
+    const key = `shop:${slug}:${myUid || ''}`
+    const hit = cached(key)
+    if (hit) { setShop(hit); setError('') }
     api('/api/shops/' + encodeURIComponent(slug), { account }).then((r) => {
+      if (r.ok) remember(key, r.shop)
       if (!alive) return
       if (r.ok) { setShop(r.shop); setError('') }
-      else { setShop(null); setError(ERRORS[r.error] || 'shopLoadError') }
+      // Тармоқ узилса кешдаги саҳифа қолади; дўкон ўчирилган бўлса — хато кўрсатилади.
+      else if (!hit || r.error === 'not_found') { setShop(null); setError(ERRORS[r.error] || 'shopLoadError') }
     })
     return () => { alive = false }
   }, [slug, hydrated, myUid]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -146,7 +156,7 @@ function Storefront({ slug, summary, openAccount }) {
     openChat({ listingId: 'shop-' + shop.id, peer: shop.ownerKey, title: shop.name, peerName: shop.name })
   }
 
-  const logo = shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>
+  const logo = shop.logo ? <img loading="lazy" decoding="async" className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>
   const stats = [
     { key: 'goods', n: goods.total, label: t('shopStatGoods') },
     { key: 'followers', n: subs ?? shop.subscribers, label: t('shopStatFollowers') },
@@ -157,17 +167,12 @@ function Storefront({ slug, summary, openAccount }) {
     <section className="section">
       <div className="storefront sf-v16">
         <div className="sf-cover">
-          {shop.banner ? <img className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
+          {shop.banner ? <img loading="lazy" decoding="async" className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
           <div className="sf-corner">
-            <button type="button" className="sf-ic" onClick={() => setSharing(true)} aria-label={t('shopShare')} title={t('shopShare')}>
-              <Icon name="share" size={19} strokeWidth={2} />
+            <button type="button" className="sf-share" onClick={() => setSharing(true)} title={t('shopShare')}>
+              <Icon name="share" size={17} strokeWidth={2.1} /> {t('shareShort')}
             </button>
-            {mine && (
-              <button type="button" className="sf-ic" onClick={() => setEditor(true)} aria-label={t('shopSettings')} title={t('shopSettings')}>
-                <Icon name="cog" size={20} strokeWidth={1.9} />
-              </button>
-            )}
-            {mine && <PlusMenu onProduct={() => setAdding(true)} onStory={composer.pick} />}
+            {mine && <PlusMenu onProduct={() => setAdding(true)} onStory={composer.pick} onSettings={() => setEditor(true)} />}
           </div>
         </div>
         <div className="storefront-body">
@@ -194,21 +199,12 @@ function Storefront({ slug, summary, openAccount }) {
           <SocialLinks telegram={shop.telegram} instagram={shop.instagram} whatsapp={shop.whatsapp} size={40} className="storefront-socials" />
           {shop.hidden && <p className="form-error">{t('adminHidden')}</p>}
 
-          <div className="sf-actions">
-            {mine ? (
-              <button type="button" className="sf-btn" onClick={() => openChat({})}><Icon name="chat" size={18} strokeWidth={2} /> {t('myMessages')}</button>
-            ) : (
+          {/* Харидор учун ёзиш/қўнғироқ; дўкон эгасида пастда тугма йўқ — ҳаммаси бурчакда. */}
+          {!mine && (
+            <div className="sf-actions">
               <button type="button" className="sf-btn primary" onClick={chat}><Icon name="chat" size={18} strokeWidth={2} /> {t('shopChat')}</button>
-            )}
-            {shop.phone && <a className="sf-btn call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}><Icon name="phone" size={18} strokeWidth={2} /> {t('call')}</a>}
-          </div>
-
-          {mine && (
-            <button type="button" className="sf-grow" onClick={() => setSharing(true)}>
-              <span className="sf-grow-ic"><Icon name="heart" size={20} strokeWidth={2} /></span>
-              <span className="sf-grow-text"><strong>{t('growTitle')}</strong><em>{t('growText')}</em></span>
-              <Icon name="share" size={18} strokeWidth={2} className="sf-grow-go" />
-            </button>
+              {shop.phone && <a className="sf-btn call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}><Icon name="phone" size={18} strokeWidth={2} /> {t('call')}</a>}
+            </div>
           )}
           {!mine && (
             <div className="safety-row">

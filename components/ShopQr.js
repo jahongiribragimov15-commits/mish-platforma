@@ -1,7 +1,5 @@
 'use client'
-import { useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { useStore } from '@/lib/store'
 import { BRAND, iconSvg, wordmarkSvg } from '@/lib/brandLogo'
 
 const loadSvg = (svg) => new Promise((resolve) => {
@@ -61,30 +59,4 @@ export async function drawQr(shop, url, hint) {
   c.font = '30px sans-serif'
   c.fillText(url.replace(/^https?:\/\//, ''), 450, 1075, 840)
   return canvas.toDataURL('image/png')
-}
-
-export default function ShopQr({ shop }) {
-  const { t } = useStore()
-  const [image, setImage] = useState('')
-  const open = async () => setImage(await drawQr(shop, `${window.location.origin}/shop/${shop.slug}`, t('qrScan')))
-
-  return (
-    <>
-      <button type="button" className="btn btn-ghost" onClick={open}>📱 {t('qrButton')}</button>
-      {image && (
-        <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); setImage('') }}>
-          <div className="modal qr-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <h2>📱 {shop.name}</h2>
-              <button type="button" className="modal-close" onClick={() => setImage('')} aria-label="close">×</button>
-            </div>
-            <div className="modal-body">
-              <img className="qr-image" src={image} alt={`/shop/${shop.slug}`} />
-              <a className="btn btn-primary" href={image} download={`mish-${shop.slug}-qr.png`}>⬇️ {t('qrDownload')}</a>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  )
 }
