@@ -1,6 +1,5 @@
 'use client'
 import TypeIcon from './TypeIcon'
-import { useState } from 'react'
 import { useStore } from '@/lib/store'
 import { PROFESSION_GROUPS } from '@/lib/professions'
 import { localize } from '@/lib/translit'
@@ -10,6 +9,7 @@ import AttrFields, { ProfessionOptions } from './AttrFields'
 import ListingResults from './ListingResults'
 import SaveSearchButton from './SaveSearchButton'
 import { attrParams } from './CatalogSection'
+import FilterSheet, { FilterBar, SheetGroup, PriceFields, SortChips, ToggleChips, useFilters } from './FilterSheet'
 
 const SCOPES = [
   { key: 'all', label: 'scopeAll' },
@@ -17,34 +17,28 @@ const SCOPES = [
   { key: 'employer', label: 'scopeEmployer' },
 ]
 
-const SORTS = [
-  { key: 'new', label: 'sortNew' },
-  { key: 'cheap', label: 'sortCheap' },
-  { key: 'expensive', label: 'sortExpensive' },
-]
-
 const TYPES = { all: 'work,employer', worker: 'work', employer: 'employer' }
 const START = { q: '', region: '', district: '', group: '', profession: '', urgent: false, favOnly: false, nearMe: false, priceMin: '', priceMax: '', sort: 'new' }
 
 export default function WorkSection({ onAdd, onOpenReviews }) {
   const { t, lang, account, professions, favorites, myRegion, setMyRegion, workScope: scope, setWorkScope: setScope } = useStore()
-  const [f, setF] = useState(START)
-  const [attrs, setAttrs] = useState({})
-  const set = (key) => (e) => setF((v) => ({ ...v, [key]: e.target.value }))
-  const toggle = (key) => () => setF((v) => ({ ...v, [key]: !v[key] }))
-  const activeRegion = myRegion || f.region
+  const fl = useFilters(START)
+  const { d, setD, setVal } = fl
 
-  const { favOnly, nearMe, ...filters } = f
-  const result = useListings({
-    ...filters,
-    ...attrParams(attrs),
-    type: TYPES[scope] || TYPES.all,
-    noshop: true,
-    range: true,
-    ...(nearMe && activeRegion ? { region: activeRegion } : {}),
-    ...(favOnly ? { ids: (favorites || []).join(',') || '-' } : {}),
-  })
-  const group = PROFESSION_GROUPS.find((g) => g.key === f.group)
+  // Қидирув параметрлари (рўйхат ва «Обуна бўлиш» учун бир хил).
+  const search = (f, attrs) => {
+    const { favOnly, nearMe, ...filters } = f
+    const region = myRegion || f.region
+    return { ...filters, ...attrParams(attrs), type: TYPES[scope] || TYPES.all, range: true, ...(nearMe && region ? { region } : {}) }
+  }
+  const { favOnly } = fl.f
+  const result = useListings({ ...search(fl.f, fl.attrs), noshop: true, ...(favOnly ? { ids: (favorites || []).join(',') || '-' } : {}) })
+  const group = PROFESSION_GROUPS.find((g) => g.key === d.group)
+
+  const apply = () => {
+    if (fl.d.region) setMyRegion(fl.d.region)
+    fl.apply()
+  }
 
   return (
     <section className="section accent-work">
@@ -55,74 +49,52 @@ export default function WorkSection({ onAdd, onOpenReviews }) {
         </div>
       </div>
 
-      <div className="scope-tabs">
+      <FilterBar value={fl.f.q} onChange={fl.setQ} placeholder={t('searchWork')} active={fl.active} onOpen={fl.open} />
+
+      <div className="chip-scroll no-scrollbar">
         {SCOPES.map((s) => (
-          <button key={s.key} type="button" className={'scope-btn' + (scope === s.key ? ' on' : '')} onClick={() => setScope(s.key)}>
+          <button key={s.key} type="button" className={'cat-chip' + (scope === s.key ? ' on' : '')} aria-pressed={scope === s.key} onClick={() => setScope(s.key)}>
             {t(s.label)}
           </button>
         ))}
       </div>
 
-      <div className="sector-row">
-        <button type="button" className={'chip' + (!f.group ? ' on' : '')} onClick={() => setF((v) => ({ ...v, group: '', profession: '' }))}>{t('filterAll')}</button>
-        {PROFESSION_GROUPS.map((g) => (
-          <button key={g.key} type="button" className={'chip' + (f.group === g.key ? ' on' : '')} onClick={() => setF((v) => ({ ...v, group: g.key, profession: '' }))}>
-            {g.icon} {g.label[lang]}
-          </button>
-        ))}
-      </div>
-
-      <div className="filters card-soft">
-        <div className="filter-row">
-          <label className="field search-field">
-            <span className="field-label">🔍 {t('search')}</span>
-            <input type="search" value={f.q} placeholder={t('searchWork')} onChange={set('q')} />
-          </label>
-          <RegionSelect region={f.region} district={f.district} onChange={(region, district) => { setF((v) => ({ ...v, region, district })); if (region) setMyRegion(region) }} />
-          <label className="field">
-            <span className="field-label">{t('professionLabel')}</span>
-            <select value={f.profession} onChange={set('profession')}>
-              <option value="">{t('allProfessions')}</option>
-              {group
-                ? group.items.map((p) => <option key={p} value={p}>{localize(p, lang)}</option>)
-                : <ProfessionOptions extra={professions} />}
-            </select>
-          </label>
-        </div>
-        <AttrFields type="work" value={attrs} onChange={setAttrs} filter />
-        <div className="filter-row price-row">
-          <label className="field">
-            <span className="field-label">{t('salaryFrom')}</span>
-            <input type="number" min="0" value={f.priceMin} onChange={set('priceMin')} placeholder="0" />
-          </label>
-          <label className="field">
-            <span className="field-label">{t('salaryTo')}</span>
-            <input type="number" min="0" value={f.priceMax} onChange={set('priceMax')} placeholder="10000000" />
-          </label>
-          <div className="sort-wrap">
-            <span className="field-label">⇅ {t('sortLabel')}</span>
-            <div className="sort-chips">
-              {SORTS.map((s) => (
-                <button key={s.key} type="button" className={'chip chip-sort' + (f.sort === s.key ? ' on' : '')} onClick={() => setF((v) => ({ ...v, sort: s.key }))}>
-                  {t(s.label)}
-                </button>
-              ))}
-            </div>
+      <FilterSheet filters={{ ...fl, apply }} total={result.total}>
+        <SheetGroup title={t('filterPlace')}>
+          <div className="fsheet-two">
+            <RegionSelect region={d.region} district={d.district} onChange={(region, district) => setD({ region, district })} />
           </div>
-        </div>
-        <div className="filter-row chips-row">
-          <button type="button" className={'chip chip-near' + (nearMe ? ' on' : '')} onClick={toggle('nearMe')} title={!activeRegion ? t('nearMeHint') : ''}>📍 {t('nearMe')}</button>
-          {nearMe && !activeRegion && <span className="near-hint">{t('nearMeHint')}</span>}
-          <button type="button" className={'chip chip-urgent' + (f.urgent ? ' on' : '')} onClick={toggle('urgent')}>🔥 {t('urgentOnly')}</button>
-          <button type="button" className={'chip chip-fav' + (favOnly ? ' on' : '')} onClick={toggle('favOnly')}>❤️ {t('favoritesOnly')}</button>
-          <span className="count-note">{result.total} {t('resultsCount')}</span>
-        </div>
-      </div>
-
-      <SaveSearchButton
-        params={{ ...filters, ...attrParams(attrs), type: TYPES[scope] || TYPES.all, range: true, ...(nearMe && activeRegion ? { region: activeRegion } : {}) }}
-        onLogin={account ? undefined : () => onAdd('work')}
-      />
+        </SheetGroup>
+        <SheetGroup title={t('professionLabel')}>
+          <div className="fsheet-two">
+            <label className="field">
+              <span className="field-label">{t('filterSector')}</span>
+              <select value={d.group} onChange={(e) => setD({ group: e.target.value, profession: '' })}>
+                <option value="">{t('filterAllSectors')}</option>
+                {PROFESSION_GROUPS.map((g) => <option key={g.key} value={g.key}>{g.label[lang]}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">{t('professionLabel')}</span>
+              <select value={d.profession} onChange={setVal('profession')}>
+                <option value="">{t('allProfessions')}</option>
+                {group
+                  ? group.items.map((p) => <option key={p} value={p}>{localize(p, lang)}</option>)
+                  : <ProfessionOptions extra={professions} />}
+              </select>
+            </label>
+          </div>
+          <AttrFields type="work" value={fl.da} onChange={fl.setDA} filter />
+        </SheetGroup>
+        <SheetGroup title={t('salaryLabel')}>
+          <PriceFields filters={fl} fromLabel={t('salaryFrom')} toLabel={t('salaryTo')} />
+        </SheetGroup>
+        <SortChips filters={fl} />
+        <SheetGroup>
+          <ToggleChips filters={fl} keys={['nearMe', 'urgent', 'favOnly']} nearHint={!myRegion && !d.region} />
+        </SheetGroup>
+        <SaveSearchButton params={search(d, fl.da)} onLogin={account ? undefined : () => onAdd('work')} />
+      </FilterSheet>
 
       <ListingResults
         result={result}

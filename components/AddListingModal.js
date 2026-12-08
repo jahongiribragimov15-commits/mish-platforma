@@ -39,6 +39,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
   const [voice, setVoice] = useState(null)
   const [recording, setRecording] = useState(false)
   const [type, setType] = useState(initialType)
+  // Бўлим ичидан очилса — фақат шу бўлим кўрсатилади («Ўзгартириш» билан бошқасини танлаш мумкин).
+  const [locked, setLocked] = useState(false)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [telegram, setTelegram] = useState('')
@@ -71,7 +73,9 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
   useEffect(() => {
     if (!open) return
-    setType(shop ? 'market' : TYPES.some((x) => x.key === initialType) ? initialType : '')
+    const fromSection = TYPES.some((x) => x.key === initialType)
+    setType(shop ? 'market' : fromSection ? initialType : '')
+    setLocked(!shop && fromSection)
     setItemTitle('')
     setCar(NO_CAR)
     setPoint(null)
@@ -110,6 +114,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
   if (!open) return null
 
+  const current = TYPES.find((x) => x.key === type)
   const ds = region ? (REGIONS.find((r) => r.name === region)?.districts || []) : []
   const isHouse = type === 'house'
   const isEmployer = type === 'employer'
@@ -251,15 +256,25 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
             <span className={'sheet-ic ' + (shop ? 'shop' : 'accent')}><Icon name={shop ? 'bag' : 'plus'} size={18} strokeWidth={2.3} /></span>
             <div>
               <h2>{shop ? t('shopAddItem') : t('addTitle')}</h2>
-              {!shop && <p className="add-sub">{t('addSub')}</p>}
+              {!shop && !locked && <p className="add-sub">{t('addSub')}</p>}
             </div>
           </div>
           <button type="button" className="modal-close" onClick={() => onClose(false)} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
 
         <form className="modal-body" onSubmit={submit}>
-          {!shop && <span className="field-label add-step">{t('listingType')}</span>}
-          {!shop && <div className="add-types" role="radiogroup" aria-label={t('listingType')}>
+          {!shop && locked && current && (
+            <div className="add-locked">
+              <CategoryTile name={current.glyph} tone={current.tone} size={40} glyph={23} />
+              <span className="add-type-text">
+                <span className="add-locked-cap">{t('typeSelected')}</span>
+                <span className="add-type-label">{t(current.label)}</span>
+              </span>
+              <button type="button" className="add-locked-change" onClick={() => setLocked(false)}>{t('typeChange')}</button>
+            </div>
+          )}
+          {!shop && !locked && <span className="field-label add-step">{t('listingType')}</span>}
+          {!shop && !locked && <div className="add-types" role="radiogroup" aria-label={t('listingType')}>
             {TYPES.map((tp) => (
               <button
                 key={tp.key}

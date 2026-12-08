@@ -1,5 +1,4 @@
 'use client'
-import { useState } from 'react'
 import { useStore } from '@/lib/store'
 import { FUEL_TYPES, TRANSMISSIONS, fuelKey, transmissionKey } from '@/lib/categories'
 import TypeIcon from './TypeIcon'
@@ -9,12 +8,7 @@ import RegionSelect from './RegionSelect'
 import AttrFields from './AttrFields'
 import ListingResults from './ListingResults'
 import SaveSearchButton from './SaveSearchButton'
-
-const SORTS = [
-  { key: 'new', label: 'sortNew' },
-  { key: 'cheap', label: 'sortCheap' },
-  { key: 'expensive', label: 'sortExpensive' },
-]
+import FilterSheet, { FilterBar, SheetGroup, PriceFields, SortChips, ToggleChips, useFilters } from './FilterSheet'
 
 const HEAD = {
   market: ['catMarket', 'catMarketSub', 'searchMarket'],
@@ -29,15 +23,17 @@ export const attrParams = (attrs) => Object.fromEntries(Object.entries(attrs).ma
 // «Miş Market», «Авто савдо» ва «Қурилиш ва жиҳозлар» бўлимлари.
 export default function CatalogSection({ type, onAdd, onOpenReviews }) {
   const { t, favorites, account } = useStore()
-  const [f, setF] = useState(START)
-  const [attrs, setAttrs] = useState({})
+  const fl = useFilters(START)
+  const { d, setD, setVal } = fl
   const isAuto = type === 'auto'
   const [title, sub, placeholder] = HEAD[type]
-  const set = (key) => (e) => setF((v) => ({ ...v, [key]: e.target.value }))
-  const toggle = (key) => () => setF((v) => ({ ...v, [key]: !v[key] }))
 
-  const { favOnly, ...filters } = f
-  const result = useListings({ ...filters, ...attrParams(attrs), type, noshop: true, ...(favOnly ? { ids: (favorites || []).join(',') || '-' } : {}) })
+  const search = (f, attrs) => {
+    const { favOnly, ...filters } = f
+    return { ...filters, ...attrParams(attrs), type }
+  }
+  const { favOnly } = fl.f
+  const result = useListings({ ...search(fl.f, fl.attrs), noshop: true, ...(favOnly ? { ids: (favorites || []).join(',') || '-' } : {}) })
 
   return (
     <section className="section">
@@ -48,83 +44,68 @@ export default function CatalogSection({ type, onAdd, onOpenReviews }) {
         </div>
       </div>
 
-      <div className="filters card-soft">
-        <div className="filter-row">
-          <label className="field search-field">
-            <span className="field-label">🔍 {t('search')}</span>
-            <input type="search" value={f.q} placeholder={t(placeholder)} onChange={set('q')} />
-          </label>
-          <RegionSelect region={f.region} district={f.district} onChange={(region, district) => setF((v) => ({ ...v, region, district }))} />
-        </div>
-        {isAuto && (
-          <div className="filter-row">
-            <label className="field">
-              <span className="field-label">{t('carBrandLabel')}</span>
-              <select value={f.brand} onChange={(e) => setF((v) => ({ ...v, brand: e.target.value, model: '' }))}>
-                <option value="">{t('filterAll')}</option>
-                {Object.keys(CAR_BRANDS).map((b) => <option key={b} value={b}>{b}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field-label">{t('carModelLabel')}</span>
-              <select value={f.model} onChange={set('model')} disabled={!f.brand}>
-                <option value="">{t('filterAll')}</option>
-                {(CAR_BRANDS[f.brand] || []).map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field-label">{t('carFuelLabel')}</span>
-              <select value={f.fuel} onChange={set('fuel')}>
-                <option value="">{t('filterAll')}</option>
-                {FUEL_TYPES.map((x) => <option key={x} value={x}>{t(fuelKey(x))}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field-label">{t('carGearLabel')}</span>
-              <select value={f.gear} onChange={set('gear')}>
-                <option value="">{t('filterAll')}</option>
-                {TRANSMISSIONS.map((x) => <option key={x} value={x}>{t(transmissionKey(x))}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field-label">{t('carYearMin')}</span>
-              <input type="number" value={f.yearMin} onChange={set('yearMin')} placeholder="2015" />
-            </label>
-            <label className="field">
-              <span className="field-label">{t('carMileageMax')}</span>
-              <input type="number" min="0" value={f.mileageMax} onChange={set('mileageMax')} placeholder="100000" />
-            </label>
-          </div>
-        )}
-        <AttrFields type={type} value={attrs} onChange={setAttrs} filter />
-        <div className="filter-row price-row">
-          <label className="field">
-            <span className="field-label">{t('priceMin')}</span>
-            <input type="number" min="0" value={f.priceMin} onChange={set('priceMin')} placeholder="0" />
-          </label>
-          <label className="field">
-            <span className="field-label">{t('priceMax')}</span>
-            <input type="number" min="0" value={f.priceMax} onChange={set('priceMax')} />
-          </label>
-          <div className="sort-wrap">
-            <span className="field-label">⇅ {t('sortLabel')}</span>
-            <div className="sort-chips">
-              {SORTS.map((s) => (
-                <button key={s.key} type="button" className={'chip chip-sort' + (f.sort === s.key ? ' on' : '')} onClick={() => setF((v) => ({ ...v, sort: s.key }))}>
-                  {t(s.label)}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="filter-row chips-row">
-          <button type="button" className={'chip chip-urgent' + (f.urgent ? ' on' : '')} onClick={toggle('urgent')}>🔥 {t('urgentOnly')}</button>
-          <button type="button" className={'chip chip-fav' + (favOnly ? ' on' : '')} onClick={toggle('favOnly')}>❤️ {t('favoritesOnly')}</button>
-          <span className="count-note">{result.total} {t('resultsCount')}</span>
-        </div>
-      </div>
+      <FilterBar value={fl.f.q} onChange={fl.setQ} placeholder={t(placeholder)} active={fl.active} onOpen={fl.open} />
 
-      <SaveSearchButton params={{ ...filters, ...attrParams(attrs), type }} onLogin={account ? undefined : () => onAdd(type)} />
+      <FilterSheet filters={fl} total={result.total}>
+        <SheetGroup title={t('filterPlace')}>
+          <div className="fsheet-two">
+            <RegionSelect region={d.region} district={d.district} onChange={(region, district) => setD({ region, district })} />
+          </div>
+        </SheetGroup>
+        {isAuto && (
+          <SheetGroup title={t('catAuto')}>
+            <div className="fsheet-two">
+              <label className="field">
+                <span className="field-label">{t('carBrandLabel')}</span>
+                <select value={d.brand} onChange={(e) => setD({ brand: e.target.value, model: '' })}>
+                  <option value="">{t('filterAll')}</option>
+                  {Object.keys(CAR_BRANDS).map((b) => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">{t('carModelLabel')}</span>
+                <select value={d.model} onChange={setVal('model')} disabled={!d.brand}>
+                  <option value="">{t('filterAll')}</option>
+                  {(CAR_BRANDS[d.brand] || []).map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">{t('carFuelLabel')}</span>
+                <select value={d.fuel} onChange={setVal('fuel')}>
+                  <option value="">{t('filterAll')}</option>
+                  {FUEL_TYPES.map((x) => <option key={x} value={x}>{t(fuelKey(x))}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">{t('carGearLabel')}</span>
+                <select value={d.gear} onChange={setVal('gear')}>
+                  <option value="">{t('filterAll')}</option>
+                  {TRANSMISSIONS.map((x) => <option key={x} value={x}>{t(transmissionKey(x))}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">{t('carYearMin')}</span>
+                <input type="number" inputMode="numeric" value={d.yearMin} onChange={setVal('yearMin')} placeholder="2015" />
+              </label>
+              <label className="field">
+                <span className="field-label">{t('carMileageMax')}</span>
+                <input type="number" inputMode="numeric" min="0" value={d.mileageMax} onChange={setVal('mileageMax')} placeholder="100000" />
+              </label>
+            </div>
+          </SheetGroup>
+        )}
+        <SheetGroup title={t('filterMore')}>
+          <AttrFields type={type} value={fl.da} onChange={fl.setDA} filter />
+        </SheetGroup>
+        <SheetGroup title={t('priceLabel')}>
+          <PriceFields filters={fl} />
+        </SheetGroup>
+        <SortChips filters={fl} />
+        <SheetGroup>
+          <ToggleChips filters={fl} keys={['urgent', 'favOnly']} />
+        </SheetGroup>
+        <SaveSearchButton params={search(d, fl.da)} onLogin={account ? undefined : () => onAdd(type)} />
+      </FilterSheet>
 
       <ListingResults
         result={result}

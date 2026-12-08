@@ -44,7 +44,7 @@ Follow `app/api/likes/route.js`.
 - Every user-visible string goes through `t()`. Four languages: `lat` (default), `cyr`, `ru`, `en`.
   New strings go in the newest `lib/i18nV*.js` as `[uz-latin, ru, en]`; Cyrillic is transliterated
   automatically (add brand/technical words to `KEEP` there). A new file must be merged in `lib/i18n.js`.
-- CSS: `app/globals.css` plus per-release layers (`v14.css`, `v16.css`, `v161.css`, `v163.css`), imported in `app/layout.js`.
+- CSS: `app/globals.css` plus per-release layers (`v14.css`, `v16.css`, `v161.css`, `v163.css`, `v164.css`), imported in `app/layout.js`.
 - Check both themes (`data-theme="dark"`). Rerun the dark-css script after editing `globals.css`;
   do not hand-edit `theme-dark.css`.
 - Design for phones first.

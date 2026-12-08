@@ -1,24 +1,31 @@
 'use client'
-import { useState } from 'react'
 import { useStore } from '@/lib/store'
 import { useListings } from '@/lib/useListings'
 import { SERVICE_KINDS } from '@/lib/services'
 import RegionSelect from './RegionSelect'
+import AttrFields from './AttrFields'
 import ListingResults from './ListingResults'
 import SaveSearchButton from './SaveSearchButton'
 import TypeIcon from './TypeIcon'
 import { ServiceIcon } from './ServiceGlyph'
 import Icon from './Icon'
+import { attrParams } from './CatalogSection'
+import FilterSheet, { FilterBar, SheetGroup, PriceFields, SortChips, ToggleChips, useFilters } from './FilterSheet'
+
+const START = { q: '', region: '', district: '', urgent: false, favOnly: false, priceMin: '', priceMax: '', sort: 'new' }
 
 // «MIŞ Servis»: уйга/жойга чақириладиган хизматлар.
 export default function ServiceSection({ onAdd, onOpenReviews }) {
-  const { t, lang, account, serviceKind, setServiceKind } = useStore()
-  const [q, setQ] = useState('')
-  const [place, setPlace] = useState({ region: '', district: '' })
-  const [urgent, setUrgent] = useState(false)
+  const { t, lang, account, favorites, serviceKind, setServiceKind } = useStore()
+  const fl = useFilters(START)
+  const { d, setD } = fl
 
-  const params = { type: 'service', q, ...place, urgent, ...(serviceKind ? { a_kind: serviceKind } : {}) }
-  const result = useListings({ ...params, noshop: true })
+  const search = (f, attrs) => {
+    const { favOnly, ...filters } = f
+    return { ...filters, ...attrParams(attrs), type: 'service', ...(serviceKind ? { a_kind: serviceKind } : {}) }
+  }
+  const { favOnly } = fl.f
+  const result = useListings({ ...search(fl.f, fl.attrs), noshop: true, ...(favOnly ? { ids: (favorites || []).join(',') || '-' } : {}) })
 
   return (
     <section className="section">
@@ -29,6 +36,8 @@ export default function ServiceSection({ onAdd, onOpenReviews }) {
         </div>
       </div>
 
+      <FilterBar value={fl.f.q} onChange={fl.setQ} placeholder={t('searchService')} active={fl.active} onOpen={fl.open} />
+
       <div className="chip-scroll no-scrollbar">
         {[{ key: '' }, ...SERVICE_KINDS].map((k) => (
           <button key={k.key} type="button" className={'cat-chip' + (serviceKind === k.key ? ' on' : '')} aria-pressed={serviceKind === k.key} onClick={() => setServiceKind(k.key)}>
@@ -38,23 +47,22 @@ export default function ServiceSection({ onAdd, onOpenReviews }) {
         ))}
       </div>
 
-      <div className="filters card-soft">
-        <div className="filter-row">
-          <label className="field search-field">
-            <span className="field-label">{t('search')}</span>
-            <input type="search" value={q} placeholder={t('searchService')} onChange={(e) => setQ(e.target.value)} />
-          </label>
-          <RegionSelect region={place.region} district={place.district} onChange={(region, district) => setPlace({ region, district })} />
-        </div>
-        <div className="filter-row chips-row">
-          <button type="button" className={'chip chip-urgent' + (urgent ? ' on' : '')} onClick={() => setUrgent((v) => !v)}>
-            <Icon name="flame" size={14} /> {t('urgentOnly')}
-          </button>
-          <span className="count-note">{result.total} {t('resultsCount')}</span>
-        </div>
-      </div>
-
-      <SaveSearchButton params={params} onLogin={account ? undefined : () => onAdd('service')} />
+      <FilterSheet filters={fl} total={result.total}>
+        <SheetGroup title={t('filterPlace')}>
+          <div className="fsheet-two">
+            <RegionSelect region={d.region} district={d.district} onChange={(region, district) => setD({ region, district })} />
+          </div>
+        </SheetGroup>
+        <SheetGroup title={t('priceLabel')}>
+          <PriceFields filters={fl} />
+        </SheetGroup>
+        <SortChips filters={fl} />
+        <SheetGroup>
+          <ToggleChips filters={fl} keys={['urgent', 'favOnly']} />
+          <AttrFields type="service" value={fl.da} onChange={fl.setDA} filter />
+        </SheetGroup>
+        <SaveSearchButton params={search(d, fl.da)} onLogin={account ? undefined : () => onAdd('service')} />
+      </FilterSheet>
 
       <ListingResults
         result={result}
