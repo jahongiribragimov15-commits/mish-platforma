@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
+import { shopPlace } from '@/lib/shops'
+import { localize } from '@/lib/translit'
 import ShopGlyph from './ShopGlyph'
 import { CategoryTile } from './CategoryIcons'
 import { compactNumber } from '@/lib/likes'
@@ -70,8 +72,9 @@ function PlusMenu({ onProduct, onStory, onSettings }) {
 }
 
 function Storefront({ slug, summary, openAccount }) {
-  const { t, account, hydrated, myUid, openChat, blockedSet, unblockPerson } = useStore()
+  const { t, lang, account, hydrated, myUid, openChat, blockedSet, unblockPerson } = useStore()
   const [shop, setShop] = useState(null)
+  const place = shop ? shopPlace(shop, lang, localize) : ''
   const [error, setError] = useState('')
   const [editor, setEditor] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -184,7 +187,7 @@ function Storefront({ slug, summary, openAccount }) {
           ) : logo}
           <ShopName shop={shop} as="h1" />
           <p className="storefront-meta"><ShopGlyph category={shop.category} size={14} /> {t('shopCat_' + shop.category)}{shop.hours && <> · <Icon name="clock" size={14} /> {shop.hours}</>}</p>
-          {shop.address && <p className="storefront-meta"><Icon name="pin" size={14} /> {shop.address}</p>}
+          {(place || shop.address) && <p className="storefront-meta"><Icon name="pin" size={14} /> {[place, shop.address].filter(Boolean).join(' · ')}</p>}
 
           <div className="sf-stats">
             {stats.map((s) => (

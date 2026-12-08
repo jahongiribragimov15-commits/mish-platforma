@@ -3,12 +3,15 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { compactNumber } from '@/lib/likes'
+import { shopPlace } from '@/lib/shops'
+import { localize } from '@/lib/translit'
 import ShopGlyph from './ShopGlyph'
 import FollowButton, { FollowersCount } from './FollowButton'
 import Icon, { VerifiedTick } from './Icon'
 
 export default function ShopCard({ shop, onNeedLogin }) {
-  const { t } = useStore()
+  const { t, lang } = useStore()
+  const place = shopPlace(shop, lang, localize)
   const [count, setCount] = useState(shop.subscribers || 0)
   return (
     <div className="shop-card tile">
@@ -26,7 +29,7 @@ export default function ShopCard({ shop, onNeedLogin }) {
             {shop.verified === true && <VerifiedTick size={15} />}
           </span>
           <span className="shop-card-meta">{t('shopCat_' + shop.category)}</span>
-          {shop.address && <span className="shop-card-meta addr"><Icon name="pin" size={12} /> {shop.address}</span>}
+          {(place || shop.address) && <span className="shop-card-meta addr"><Icon name="pin" size={12} /> {place || shop.address}</span>}
         </span>
       </Link>
       <div className="shop-card-foot">

@@ -11,6 +11,7 @@ import LogoMaker from './LogoMaker'
 import ShopVerification from './ShopVerification'
 import { BrandIcon } from './Icon'
 import { cleanSocial } from '@/lib/socials'
+import RegionSelect from './RegionSelect'
 
 const SOCIAL_FIELDS = [
   { key: 'telegram', name: 'Telegram', ph: '@shop_username', mode: 'text' },
@@ -30,6 +31,8 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     description: shop?.description || '',
     hours: shop ? shop.hours : '09:00–20:00',
     phone: shop?.phone || profile?.phone || account?.phone || '+998 ',
+    region: shop?.region || '',
+    district: shop?.district || '',
     address: shop?.address || '',
     logo: shop?.logo || '',
     banner: shop?.banner || '',
@@ -68,6 +71,8 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     if (f.name.trim().length < 2) { setError('errRequired'); return }
     if (!SLUG_RE.test(slug)) { setError('shopSlugBad'); return }
     if (!isValidPhone(f.phone)) { setError('errPhone'); return }
+    // Харидорлар дўконни вилоят/туман бўйича топиши учун вилоят шарт.
+    if (!f.region) { setError('shopRegionNeed'); return }
     if (hasProfanity(f.name + ' ' + f.description)) { setError('errProfanity'); return }
     const social = {}
     for (const s of SOCIAL_FIELDS) {
@@ -112,6 +117,10 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <label className="field"><span className="field-label">{t('shopDesc')}</span><textarea value={f.description} onChange={set('description')} rows={3} maxLength={1000} /></label>
           <label className="field"><span className="field-label">{t('shopHours')}</span><input value={f.hours} onChange={set('hours')} maxLength={80} /></label>
           <label className="field"><span className="field-label">{t('phoneLabel')} *</span><input value={f.phone} onChange={set('phone')} inputMode="tel" /></label>
+          <div className="form-grid shop-place">
+            <RegionSelect region={f.region} district={f.district} onChange={(region, district) => setF((v) => ({ ...v, region, district }))} />
+          </div>
+          <span className="field-note shop-place-note">{t('shopPlaceHint')}</span>
           <label className="field"><span className="field-label">{t('shopAddress')}</span><input value={f.address} onChange={set('address')} maxLength={160} /></label>
           <MapPicker value={point} onChange={setPoint} label={t('shopOnMap')} />
 

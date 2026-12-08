@@ -63,3 +63,6 @@ html[data-theme="dark"] .app-header { background: rgba(11, 17, 32, .95); }
   font-size: 12.5px; line-height: 1.2; text-align: left; white-space: normal;
 }
 .shop-cats .cat-chip .ic, .shop-cats .cat-chip svg { flex: none; }
+/* Дўкон формаси: вилоят ва туман ёнма-ён, тагида изоҳ. */
+.profile-form .shop-place { grid-template-columns: 1fr 1fr; gap: 10px; }
+.shop-place-note { margin-top: -4px; }

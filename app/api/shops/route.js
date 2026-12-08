@@ -40,30 +40,38 @@ export async function GET(req) {
   if (SHOP_CATEGORIES.some((c) => c.key === category)) parts.push('category=eq.' + category)
   if (q.get('verified') === '1') parts.push('verified=eq.true')
   // Бир нечта «ёки» гуруҳи бўлса, улар and=(...) ичида бирлаштирилади.
-  const groups = []
   const search = clip(q.get('q'), 40).replace(/[%*,()\\"]/g, ' ').trim()
-  if (search) {
-    // «mish» деб ёзилганда «MIŞ» ҳам топилади.
-    const variants = [...new Set([search, search.replace(/mish/gi, 'miş'), search.replace(/miş/gi, 'mish')])]
-    groups.push(variants.map((v) => `name.ilike."*${v}*"`))
-  }
-  // Вилоят/туман: дўконда алоҳида устун йўқ, шунинг учун манзил матнидан қидирилади.
-  // Фақат рўйхатдаги номлар қабул қилинади; вилоят танланса унинг туманлари ҳам ҳисобга олинади.
+  // «mish» деб ёзилганда «MIŞ» ҳам топилади.
+  const nameGroup = search ? [...new Set([search, search.replace(/mish/gi, 'miş'), search.replace(/miş/gi, 'mish')])].map((v) => `name.ilike."*${v}*"`) : null
+  // Вилоят/туман: фақат рўйхатдаги номлар қабул қилинади.
+  // v16.8 устунлари (region, district) бўйича аниқ мос келганлар + манзилни тўлдирмаган эски
+  // дўконлар учун манзил матнидан қидириш (вилоят танланса унинг туманлари ҳам ҳисобга олинади).
   const region = REGIONS.find((r) => r.name === q.get('region'))
   const district = region?.districts.includes(q.get('district')) ? q.get('district') : ''
-  if (region) {
+  const placeGroup = (cols) => {
+    if (!region) return null
     const names = district ? [district] : [region.name, ...region.districts]
-    groups.push([...new Set(names.flatMap(placeWords))].map((v) => `address.ilike."*${v}*"`))
+    const byAddress = [...new Set(names.flatMap(placeWords))].map((v) => `address.ilike."*${v}*"`)
+    if (!cols) return byAddress
+    const exact = district ? `and(region.eq."${region.name}",district.eq."${district}")` : `region.eq."${region.name}"`
+    // Вилояти танланган дўкон фақат ўз устуни бўйича олинади, манзилдаги тасодифий сўз ҳисобга олинмайди.
+    return [exact, `and(region.is.null,or(${byAddress.join(',')}))`]
   }
-  if (groups.length === 1) parts.push('or=' + encodeURIComponent(`(${groups[0].join(',')})`))
-  else if (groups.length > 1) parts.push('and=' + encodeURIComponent(`(${groups.map((g) => `or(${g.join(',')})`).join(',')})`))
+  const where = (cols) => {
+    const groups = [nameGroup, placeGroup(cols)].filter(Boolean)
+    if (groups.length === 1) return ['or=' + encodeURIComponent(`(${groups[0].join(',')})`)]
+    if (groups.length > 1) return ['and=' + encodeURIComponent(`(${groups.map((g) => `or(${g.join(',')})`).join(',')})`)]
+    return []
+  }
 
   // v16 рақобат: тасдиқланганлар, кейин энг кўп лайк ва обуначи йиққанлар юқорида.
-  // SQL файллар (v15/v16) ҳали ишга туширилмаган бўлса — ўша устунларсиз.
-  const run = (cols, order) => supaFetch('/shops?' + [`select=${LIST_COLS}${cols}`, 'order=' + order, ...parts].join('&'))
-  let res = await run(',subscribers_count,likes_count', 'verified.desc,likes_count.desc,subscribers_count.desc,created_at.desc')
-  if (res && res.status === 400) res = await run(',subscribers_count', 'verified.desc,created_at.desc')
-  if (res && res.status === 400) res = await run('', 'verified.desc,created_at.desc')
+  // SQL файллар (v15/v16/v16.8) ҳали ишга туширилмаган бўлса — ўша устунларсиз.
+  const ORDER = 'verified.desc,likes_count.desc,subscribers_count.desc,created_at.desc'
+  const run = (extra, order, cols) => supaFetch('/shops?' + [`select=${LIST_COLS}${cols ? ',region,district' : ''}${extra}`, 'order=' + order, ...parts, ...where(cols)].join('&'))
+  let res = await run(',subscribers_count,likes_count', ORDER, true)
+  if (res && res.status === 400) res = await run(',subscribers_count,likes_count', ORDER, false)
+  if (res && res.status === 400) res = await run(',subscribers_count', 'verified.desc,created_at.desc', false)
+  if (res && res.status === 400) res = await run('', 'verified.desc,created_at.desc', false)
   if (!res?.ok) return dbError(res)
   const list = await res.json()
   return Response.json({ ok: true, page, hasMore: list.length > PAGE_SIZE, shops: list.slice(0, PAGE_SIZE).map(publicShop) })
@@ -87,10 +95,17 @@ export async function POST(req) {
     headers: { Prefer: 'return=representation' },
     body: JSON.stringify(mine.shop ? data : { ...data, owner_key: identity.uid }),
   })
+  // Устун йўқ (SQL ҳали ишга туширилмаган) деган хатоми.
+  const missing = async (r) => !!r && !r.ok && /PGRST204|Could not find the/i.test(await r.clone().text().catch(() => ''))
   let res = await save(row)
-  // supabase_v14.sql ҳали ишга туширилмаган бўлса — ижтимоий тармоқларсиз сақланади.
-  if (res && !res.ok && /PGRST204|Could not find the/i.test(await res.clone().text().catch(() => ''))) {
-    const { telegram, instagram, whatsapp, ...rest } = row
+  // supabase_v16_8.sql ҳали ишга туширилмаган бўлса — вилоят/тумансиз сақланади.
+  if (await missing(res)) {
+    const { region, district, ...rest } = row
+    res = await save(rest)
+  }
+  // supabase_v14.sql ҳам ишга туширилмаган бўлса — ижтимоий тармоқларсиз.
+  if (await missing(res)) {
+    const { region, district, telegram, instagram, whatsapp, ...rest } = row
     res = await save(rest)
   }
   if (!res?.ok) return dbError(res)
