@@ -44,6 +44,13 @@ const GLYPHS = {
       <path {...LINE} d="M12.2 12h8.3M17.2 12v3.1M20.2 12v2.2" />
     </>
   ),
+  // Уста ва ишчилар — калит (гайка калити)
+  work: (
+    <>
+      <path {...BODY} d="M14.6 6.4a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.3-3.3a5.6 5.6 0 01-7.4 7.4l-6.4 6.4a2 2 0 01-2.8-2.8l6.4-6.4a5.6 5.6 0 017.4-7.4z" />
+      <path d={gem(17.6, 17.4, 1.8)} fill={GEM} />
+    </>
+  ),
   // Иш эълон — портфель
   job: (
     <>
@@ -80,10 +87,10 @@ export default function CategoryIcon({ name, size = 30 }) {
   )
 }
 
-// Карточка: градиентли «squircle» плитка ичида иконка.
-export function CategoryTile({ name, size = 54, glyph = 30 }) {
+// Карточка: градиентли «squircle» плитка ичида иконка. tone — бошқа ранг (масалан, 'house').
+export function CategoryTile({ name, tone, size = 54, glyph = 30 }) {
   return (
-    <span className={'cat-tile cat-' + name} style={{ width: size, height: size }}>
+    <span className={'cat-tile cat-' + (tone || name)} style={{ width: size, height: size }}>
       <CategoryIcon name={name} size={glyph} />
     </span>
   )

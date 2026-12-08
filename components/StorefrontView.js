@@ -4,28 +4,64 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { shopIcon } from '@/lib/shops'
+import { compactNumber } from '@/lib/likes'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import ShopMap from './ShopMap'
-import ListingCard from './ListingCard'
 import AddListingModal from './AddListingModal'
 import ReviewsModal from './ReviewsModal'
 import ListingResults from './ListingResults'
 import { ShopName } from './VerifiedBadge'
 import SeoSummary from './SeoSummary'
-import ShopQr from './ShopQr'
+import ShopShare from './ShopShare'
 import ShopOrders from './ShopOrders'
 import CartModal, { useCart, cartTotal } from './ShopCart'
 import { useListings } from '@/lib/useListings'
 import SafetyActions from './SafetyActions'
 import Icon from './Icon'
 import SocialLinks from './SocialLinks'
-import FollowButton, { FollowersCount } from './FollowButton'
+import FollowButton from './FollowButton'
 import StoryViewer from './StoryViewer'
+import { useStoryComposer } from './StoryComposer'
 import { rememberSeen, readSeen } from './StoriesRow'
 import { StorefrontSkeleton } from './Skeleton'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
+
+// Бурчакдаги «+»: Янги товар / Янги история.
+function PlusMenu({ onProduct, onStory }) {
+  const { t } = useStore()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  const go = (fn) => () => { setOpen(false); fn() }
+  return (
+    <div className="sf-plus-wrap">
+      <button type="button" className={'sf-plus' + (open ? ' open' : '')} onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label={t('shopNewMenu')} title={t('shopNewMenu')}>
+        <Icon name="plus" size={22} strokeWidth={2.4} />
+      </button>
+      {open && (
+        <>
+          <div className="menu-backdrop" onClick={() => setOpen(false)} />
+          <div className="sf-menu" role="menu">
+            <button type="button" role="menuitem" onClick={go(onProduct)}>
+              <span className="sf-menu-ic product"><Icon name="bag" size={20} strokeWidth={2} /></span>
+              <span className="sf-menu-text"><strong>{t('newProduct')}</strong><em>{t('newProductSub')}</em></span>
+            </button>
+            <button type="button" role="menuitem" onClick={go(onStory)}>
+              <span className="sf-menu-ic story"><Icon name="flame" size={20} /></span>
+              <span className="sf-menu-text"><strong>{t('newStory')}</strong><em>{t('newStorySub')}</em></span>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
 
 function Storefront({ slug, summary, openAccount }) {
   const { t, account, hydrated, myUid, openChat, blockedSet, unblockPerson } = useStore()
@@ -33,6 +69,7 @@ function Storefront({ slug, summary, openAccount }) {
   const [error, setError] = useState('')
   const [editor, setEditor] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [review, setReview] = useState(null)
   const [subs, setSubs] = useState(null)
   const [stories, setStories] = useState(null)
@@ -79,6 +116,7 @@ function Storefront({ slug, summary, openAccount }) {
     if (r.ok) { setViewer(false); loadStories(shop.id, false) }
   }
 
+  const composer = useStoryComposer(() => { if (shop?.id) loadStories(shop.id, false) })
   const [cartOpen, setCartOpen] = useState(false)
   const cart = useCart(shop?.id)
   const owner = !!shop && !!myUid && shop.ownerKey === myUid
@@ -108,39 +146,70 @@ function Storefront({ slug, summary, openAccount }) {
     openChat({ listingId: 'shop-' + shop.id, peer: shop.ownerKey, title: shop.name, peerName: shop.name })
   }
 
+  const logo = shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>
+  const stats = [
+    { key: 'goods', n: goods.total, label: t('shopStatGoods') },
+    { key: 'followers', n: subs ?? shop.subscribers, label: t('shopStatFollowers') },
+    { key: 'likes', n: shop.likes || 0, label: t('shopStatLikes') },
+  ]
+
   return (
     <section className="section">
-      <div className="storefront">
-        {shop.banner ? <img className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
+      <div className="storefront sf-v16">
+        <div className="sf-cover">
+          {shop.banner ? <img className="shop-banner" src={shop.banner} alt="" /> : <div className="shop-banner placeholder" />}
+          <div className="sf-corner">
+            <button type="button" className="sf-ic" onClick={() => setSharing(true)} aria-label={t('shopShare')} title={t('shopShare')}>
+              <Icon name="share" size={19} strokeWidth={2} />
+            </button>
+            {mine && (
+              <button type="button" className="sf-ic" onClick={() => setEditor(true)} aria-label={t('shopSettings')} title={t('shopSettings')}>
+                <Icon name="cog" size={20} strokeWidth={1.9} />
+              </button>
+            )}
+            {mine && <PlusMenu onProduct={() => setAdding(true)} onStory={composer.pick} />}
+          </div>
+        </div>
         <div className="storefront-body">
           {stories ? (
             <button type="button" className={'storefront-logo-ring' + (seenAll ? ' seen' : '') + (shop.verified ? ' gold' : '')} onClick={() => setViewer(true)} aria-label={t('shopStoriesOpen')} title={t('shopStoriesOpen')}>
-              {shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
+              {logo}
             </button>
-          ) : shop.logo ? <img className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>}
+          ) : logo}
           <ShopName shop={shop} as="h1" />
           <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours && <> · <Icon name="clock" size={14} /> {shop.hours}</>}</p>
           {shop.address && <p className="storefront-meta"><Icon name="pin" size={14} /> {shop.address}</p>}
-          <div className="storefront-follow">
-            <FollowersCount count={subs ?? shop.subscribers} />
-            <FollowButton shop={shop} onCount={setSubs} onNeedLogin={openAccount} />
+
+          <div className="sf-stats">
+            {stats.map((s) => (
+              <span key={s.key} className={'sf-stat ' + s.key}>
+                <b>{s.key === 'likes' && <Icon name="heart" size={15} strokeWidth={2.2} />}{compactNumber(s.n)}</b>
+                <em>{s.label}</em>
+              </span>
+            ))}
           </div>
-          {shop.description && <p>{shop.description}</p>}
+
+          {!mine && <div className="sf-follow"><FollowButton shop={shop} onCount={setSubs} onNeedLogin={openAccount} /></div>}
+          {shop.description && <p className="sf-desc">{shop.description}</p>}
           <SocialLinks telegram={shop.telegram} instagram={shop.instagram} whatsapp={shop.whatsapp} size={40} className="storefront-socials" />
           {shop.hidden && <p className="form-error">{t('adminHidden')}</p>}
-          <div className="shops-hero-actions">
+
+          <div className="sf-actions">
             {mine ? (
-              <>
-                <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>+ {t('shopAddItem')}</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setEditor(true)}>⚙️ {t('shopEdit')}</button>
-                <button type="button" className="btn btn-ghost" onClick={() => openChat({})}>💬 {t('myMessages')}</button>
-              </>
+              <button type="button" className="sf-btn" onClick={() => openChat({})}><Icon name="chat" size={18} strokeWidth={2} /> {t('myMessages')}</button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={chat}>💬 {t('shopChat')}</button>
+              <button type="button" className="sf-btn primary" onClick={chat}><Icon name="chat" size={18} strokeWidth={2} /> {t('shopChat')}</button>
             )}
-            <ShopQr shop={shop} />
-            {shop.phone && <a className="btn btn-call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}>📞 {t('call')}</a>}
+            {shop.phone && <a className="sf-btn call" href={'tel:' + shop.phone.replace(/[^\d+]/g, '')}><Icon name="phone" size={18} strokeWidth={2} /> {t('call')}</a>}
           </div>
+
+          {mine && (
+            <button type="button" className="sf-grow" onClick={() => setSharing(true)}>
+              <span className="sf-grow-ic"><Icon name="heart" size={20} strokeWidth={2} /></span>
+              <span className="sf-grow-text"><strong>{t('growTitle')}</strong><em>{t('growText')}</em></span>
+              <Icon name="share" size={18} strokeWidth={2} className="sf-grow-go" />
+            </button>
+          )}
           {!mine && (
             <div className="safety-row">
               <SafetyActions type="shop" id={shop.id} ownerUid={shop.ownerKey} ownerName={shop.name} variant="buttons" />
@@ -149,8 +218,8 @@ function Storefront({ slug, summary, openAccount }) {
         </div>
       </div>
 
-      <h2 className="section-title">🛍️ {t('shopGoods')} · {goods.total}</h2>
-      <ListingResults result={goods} onOpenReviews={setReview} onCart={mine ? undefined : toCart} empty={<p className="chat-note">{t('shopNoGoods')}</p>} />
+      <h2 className="section-title sf-title"><Icon name="bag" size={20} strokeWidth={2} /> {t('shopGoods')} · {goods.total}</h2>
+      <ListingResults result={goods} onOpenReviews={setReview} onCart={mine ? undefined : toCart} onNeedLogin={openAccount} empty={<p className="chat-note">{t('shopNoGoods')}</p>} />
 
       {mine && <ShopOrders shop={shop} />}
 
@@ -169,12 +238,13 @@ function Storefront({ slug, summary, openAccount }) {
           onSeen={(id) => { rememberSeen(id); setSeenAll(stories.stories.every((s) => s.id === id || readSeen().has(s.id))) }}
           onDelete={owner ? removeStory : undefined}
           onClose={() => setViewer(false)}
+          onNeedLogin={() => { setViewer(false); openAccount() }}
         />
       )}
 
       {hasPoint && (
         <div className="shop-map">
-          <h2 className="section-title">📍 {t('shopOnMap')}</h2>
+          <h2 className="section-title sf-title"><Icon name="pin" size={20} strokeWidth={2} /> {t('shopOnMap')}</h2>
           <ShopMap lat={shop.latitude} lng={shop.longitude} />
           <a className="btn-map" href={`https://yandex.com/maps/?pt=${shop.longitude},${shop.latitude}&z=16&l=map`} target="_blank" rel="noreferrer">🟡 Yandex Maps</a>
         </div>
@@ -191,6 +261,8 @@ function Storefront({ slug, summary, openAccount }) {
           }}
         />
       )}
+      {sharing && <ShopShare shop={shop} onClose={() => setSharing(false)} />}
+      {mine && composer.node}
       <AddListingModal open={adding} shop={shop} onClose={() => setAdding(false)} />
       <ReviewsModal open={!!review} listing={review} onClose={() => setReview(null)} />
     </section>

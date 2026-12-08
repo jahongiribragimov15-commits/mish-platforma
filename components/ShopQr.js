@@ -13,7 +13,7 @@ const loadSvg = (svg) => new Promise((resolve) => {
 
 // Чоп этишга тайёр PNG: дўкон номи, MIŞ логотипи, ўртасида логотипли QR ва манзил.
 // QR "H" даражада: 30% гача шикастланса ҳам ўқилади, шунинг учун марказга логотип сиғади.
-async function drawQr(shop, url, hint) {
+export async function drawQr(shop, url, hint) {
   const [mark, icon] = await Promise.all([
     loadSvg(wordmarkSvg({ ink: BRAND.ivory, road: BRAND.goldLight })),
     loadSvg(iconSvg({ size: 512 })),

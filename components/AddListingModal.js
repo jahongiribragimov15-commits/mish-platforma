@@ -4,8 +4,10 @@ import { useStore } from '@/lib/store'
 import { REGIONS, OTHER_PROFESSION } from '@/lib/data'
 import { localize } from '@/lib/translit'
 import { beautifyDescription } from '@/lib/ai'
-import { FUEL_TYPES, TRANSMISSIONS, TYPE_ICON, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
+import { FUEL_TYPES, TRANSMISSIONS, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import MapPicker from './MapPicker'
+import Icon from './Icon'
+import { CategoryTile } from './CategoryIcons'
 import VoiceRecorder from './VoiceRecorder'
 import AttrFields, { ProfessionOptions } from './AttrFields'
 import { CAR_BRANDS } from '@/lib/cars'
@@ -13,13 +15,14 @@ import { uploadVoice, VOICE_ERRORS } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
 
+// Ҳар бир тур — MIŞ вектор иконкаси (glyph) ва ранг (tone).
 const TYPES = [
-  { key: 'work', label: 'typeWork', hint: 'typeWorkHint' },
-  { key: 'employer', label: 'typeEmployer', hint: 'typeEmployerHint' },
-  { key: 'house', label: 'typeHouse', hint: 'typeHouseHint' },
-  { key: 'market', label: 'catMarket', hint: 'catMarketSub' },
-  { key: 'auto', label: 'catAuto', hint: 'catAutoSub' },
-  { key: 'build', label: 'catBuildShort', hint: 'catBuildSub' },
+  { key: 'work', label: 'typeWork', hint: 'typeWorkHint', glyph: 'work', tone: 't-work' },
+  { key: 'employer', label: 'typeEmployer', hint: 'typeEmployerHint', glyph: 'job', tone: 't-employer' },
+  { key: 'house', label: 'typeHouse', hint: 'typeHouseHint', glyph: 'sale', tone: 't-house' },
+  { key: 'market', label: 'catMarket', hint: 'catMarketSub', glyph: 'market', tone: 'market' },
+  { key: 'auto', label: 'catAuto', hint: 'catAutoSub', glyph: 'auto', tone: 'auto' },
+  { key: 'build', label: 'catBuildShort', hint: 'catBuildSub', glyph: 'build', tone: 'build' },
 ]
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
@@ -236,31 +239,42 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
   return (
     <div className="modal-overlay" onClick={() => onClose(false)}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal add-v16" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>{shop ? '🏪 ' + t('shopAddItem') : t('addTitle')}</h2>
-          <button className="modal-close" onClick={() => onClose(false)} aria-label="close">×</button>
+          <div className="sheet-title">
+            <span className={'sheet-ic ' + (shop ? 'shop' : 'accent')}><Icon name={shop ? 'bag' : 'plus'} size={18} strokeWidth={2.3} /></span>
+            <div>
+              <h2>{shop ? t('shopAddItem') : t('addTitle')}</h2>
+              {!shop && <p className="add-sub">{t('addSub')}</p>}
+            </div>
+          </div>
+          <button type="button" className="modal-close" onClick={() => onClose(false)} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
 
         <form className="modal-body" onSubmit={submit}>
-          {!shop && <span className="field-label">{t('listingType')}</span>}
-          {!shop && <div className="type-toggle three">
+          {!shop && <span className="field-label add-step">{t('listingType')}</span>}
+          {!shop && <div className="add-types" role="radiogroup" aria-label={t('listingType')}>
             {TYPES.map((tp) => (
               <button
                 key={tp.key}
                 type="button"
-                className={'type-btn ' + tp.key + (type === tp.key ? ' on' : '')}
+                role="radio"
+                aria-checked={type === tp.key}
+                className={'add-type ' + tp.key + (type === tp.key ? ' on' : '')}
                 onClick={() => { setType(tp.key); setAttrs({}) }}
               >
-                <span className="type-ic">{TYPE_ICON[tp.key]}</span>
-                <span className="type-label">{t(tp.label)}</span>
-                <span className="type-hint">{t(tp.hint)}</span>
+                <CategoryTile name={tp.glyph} tone={tp.tone} size={44} glyph={25} />
+                <span className="add-type-text">
+                  <span className="add-type-label">{t(tp.label)}</span>
+                  <span className="add-type-hint">{t(tp.hint)}</span>
+                </span>
+                <span className="add-type-check" aria-hidden="true"><Icon name="check" size={13} strokeWidth={3} /></span>
               </button>
             ))}
           </div>}
 
-          {!type && <p className="autofill-note">👆 {t('errType')}</p>}
-          {type && account && <p className="autofill-note">✨ {t('autoFillNote')}</p>}
+          {!type && <p className="add-note muted"><Icon name="arrowUp" size={16} strokeWidth={2.2} /> {t('errType')}</p>}
+          {type && account && <p className="add-note"><Icon name="sparkle" size={16} /> {t('autoFillNote')}</p>}
 
           <div className="form-grid">
             <label className="field">
@@ -423,7 +437,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
               rows={3}
             />
             <button type="button" className="btn btn-ai" onClick={runAI} disabled={aiLoading}>
-              {aiLoading ? '⏳ ' + t('aiWriting') : '✨ ' + t('aiWrite')}
+              {aiLoading ? <><span className="spin light sm" /> {t('aiWriting')}</> : <><Icon name="sparkle" size={16} /> {t('aiWrite')}</>}
             </button>
           </div>
 
@@ -444,9 +458,9 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                 onClick={() => fileRef.current?.click()}
               >
                 <div className="dropzone-inner">
-                  <span className="dropzone-icon">🖼️</span>
+                  <span className="dropzone-icon"><Icon name="image" size={24} strokeWidth={1.9} /></span>
                   <span>{t('dropHint')}</span>
-                  <span className="btn btn-ghost">{t('choosePhotos')}</span>
+                  <span className="btn btn-ghost"><Icon name="plus" size={16} strokeWidth={2.4} /> {t('choosePhotos')}</span>
                 </div>
                 <input
                   ref={fileRef}
@@ -462,7 +476,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                   {images.map((src, i) => (
                     <div className="thumb" key={i}>
                       <img src={src} alt="" />
-                      <button type="button" className="thumb-del" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} aria-label="delete">×</button>
+                      <button type="button" className="thumb-del" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} aria-label="delete"><Icon name="close" size={13} strokeWidth={2.6} /></button>
                     </div>
                   ))}
                 </div>
@@ -470,18 +484,18 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
               {needsProfession && (
                 <label className={'profile-photo-check' + (useProfilePhoto ? ' on' : '')}>
                   <input type="checkbox" checked={useProfilePhoto} onChange={(e) => setUseProfilePhoto(e.target.checked)} />
-                  <span>🙍 {t('profilePhotoAuto')}</span>
+                  <span><Icon name="user" size={17} /> {t('profilePhotoAuto')}</span>
                 </label>
               )}
           </div>
 
           <label className={'urgent-toggle' + (urgent ? ' on' : '')}>
             <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
-            <span>🔥 {t('urgentToggle')}</span>
+            <span className="urgent-label"><span className="urgent-ic"><Icon name="flame" size={16} /></span> {t('urgentToggle')}</span>
           </label>
           {urgent && (
             <div className="urgent-box">
-              <p>ℹ️ {t('urgentInfo')}</p>
+              <p><Icon name="info" size={16} strokeWidth={2} /> {t('urgentInfo')}</p>
               <div className="urgent-days">
                 {[1, 2, 3].map((d) => (
                   <button key={d} type="button" className={'chip' + (urgentDays === d ? ' on' : '')} onClick={() => setUrgentDays(d)}>

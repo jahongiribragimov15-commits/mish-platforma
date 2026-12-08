@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
+import Icon from './Icon'
+import SupportModal from './SupportCenter'
 
 // Ҳар бир тилга 1 босишда ўтилади.
 const LANGS = [
@@ -19,6 +21,7 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
   const photo = profile?.photo || account?.photo || ''
   const phone = profile?.phone || account?.phone || ''
   const [menuOpen, setMenuOpen] = useState(false)
+  const [support, setSupport] = useState(false)
 
   return (
     <header className="app-header">
@@ -72,11 +75,15 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
                       <button className={'account-toggle' + (notify ? ' on' : '')} onClick={() => setNotify(!notify)}>
                         {notify ? t('notifyOnShort') : t('notifyOn')}
                       </button>
+                      <button className="menu-support" onClick={() => { setMenuOpen(false); setSupport(true) }}>
+                        <span className="menu-support-ic"><Icon name="headset" size={17} strokeWidth={2} /></span> {t('supportMenu')}
+                      </button>
                       {isOwner && (
                         <Link className="account-link" href="/admin" onClick={() => setMenuOpen(false)}>
                           🛡️ {t('adminTitle')}
                         </Link>
-                      )}                      <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
+                      )}
+                      <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
                     </div>
                   </>
                 )}
@@ -92,7 +99,7 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
           </div>
         </div>
       </div>
-
+      <SupportModal open={support} onClose={() => setSupport(false)} />
     </header>
   )
 }

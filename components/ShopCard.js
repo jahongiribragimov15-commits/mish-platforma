@@ -3,6 +3,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { shopIcon } from '@/lib/shops'
+import { compactNumber } from '@/lib/likes'
 import { ShopName } from './VerifiedBadge'
 import FollowButton, { FollowersCount } from './FollowButton'
 import Icon from './Icon'
@@ -22,7 +23,10 @@ export default function ShopCard({ shop, onNeedLogin }) {
         </span>
       </Link>
       <div className="shop-card-foot">
-        <FollowersCount count={count} />
+        <span className="shop-card-stats">
+          <FollowersCount count={count} />
+          {shop.likes > 0 && <span className="likes-count" title={t('likesMany', { n: shop.likes })}><Icon name="heart" size={14} strokeWidth={2} /> {compactNumber(shop.likes)}</span>}
+        </span>
         <FollowButton shop={shop} variant="mini" onCount={setCount} onNeedLogin={onNeedLogin} />
       </div>
     </div>

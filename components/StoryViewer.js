@@ -6,8 +6,17 @@ import { useStore } from '@/lib/store'
 import Icon, { VerifiedTick } from './Icon'
 import SocialLinks from './SocialLinks'
 import FollowButton from './FollowButton'
+import LikeButton from './LikeButton'
+import { recordStoryView } from '@/lib/storyViews'
+import { compactNumber } from '@/lib/likes'
 
 const IMAGE_MS = 6000
+
+// «47 соат қолди» / «35 дақиқа қолди».
+function timeLeft(t, expiresAt) {
+  const m = Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 60000))
+  return m < 60 ? t('storyLeftMin', { n: Math.max(1, m) }) : t('storyLeft', { n: Math.round(m / 60) })
+}
 
 export function ago(t, at) {
   const m = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 60000))
@@ -24,7 +33,7 @@ export function ShopAvatar({ shop, size = 40 }) {
 
 // Тўлиқ экранли история: тепада чизиқлар, чап/ўнг босиш — олдинги/кейинги, ушлаб туриш — пауза.
 export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete, onClose, onNeedLogin }) {
-  const { t } = useStore()
+  const { t, account } = useStore()
   const [g, setG] = useState(start)
   const [i, setI] = useState(0)
   const [progress, setProgress] = useState(0)
@@ -49,6 +58,8 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
 
   useEffect(() => {
     if (story) onSeen?.(story.id)
+    // Кўрганлар сони: эгасининг ўзи кўргани ҳисобланмайди.
+    if (story && !mine) recordStoryView(story.id, account)
     setProgress(0)
   }, [story?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -184,12 +195,22 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
         <div className="story-foot">
           {story.price && <span className="story-price"><Icon name="tag" size={16} /> {story.price}</span>}
           {story.caption && <p className="story-caption">{story.caption}</p>}
-          <div className="story-actions">
-            <Link href={'/shop/' + group.slug} className="story-cta" onClick={onClose}>
-              <Icon name="store" size={19} /> {t('storyOpenShop')} <Icon name="arrowRight" size={18} strokeWidth={2.2} />
-            </Link>
-            <SocialLinks {...group.socials} size={36} />
-          </div>
+          {mine ? (
+            // Дўкон эгаси: нечта одам кўрди, лайклар ва қолган вақт.
+            <div className="story-stats" title={t('storyStatsHint')}>
+              <span className="story-stat views"><Icon name="eye" size={20} /> <b>{t('storyViews', { n: compactNumber(story.views || 0) })}</b></span>
+              <span className="story-stat"><Icon name="heart" size={18} strokeWidth={2} /> <b>{compactNumber(story.likes || 0)}</b></span>
+              {story.expiresAt && <span className="story-stat left"><Icon name="clock" size={17} /> {timeLeft(t, story.expiresAt)}</span>}
+            </div>
+          ) : (
+            <div className="story-actions">
+              <Link href={'/shop/' + group.slug} className="story-cta" onClick={onClose}>
+                <Icon name="store" size={19} /> {t('storyOpenShop')} <Icon name="arrowRight" size={18} strokeWidth={2.2} />
+              </Link>
+              <LikeButton key={story.id} kind="story" id={story.id} count={story.likes || 0} variant="glass" onNeedLogin={onNeedLogin} />
+              <SocialLinks {...group.socials} size={36} />
+            </div>
+          )}
         </div>
       </div>
     </div>,

@@ -13,6 +13,7 @@ import { formatPrice } from '@/lib/format'
 import { TYPE_ICON, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import { listingTitle } from '@/lib/listingTitle'
 import SafetyActions from './SafetyActions'
+import LikeButton from './LikeButton'
 
 const viewedOnce = new Set()
 
@@ -52,7 +53,7 @@ function useOnceView(id, incView) {
   return ref
 }
 
-export default function ListingCard({ listing, onOpenReviews, onCart }) {
+export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogin }) {
   const { t, lang, incView, incCall, getRating, getStats, favorites, toggleFavorite, openChat, myUid } = useStore()
   const ref = useOnceView(listing.id, incView)
   const rating = getRating(listing.id)
@@ -325,15 +326,20 @@ export default function ListingCard({ listing, onOpenReviews, onCart }) {
             ⭐ {t('reviewsBtn')} {rating.count > 0 ? `· ${rating.count}` : ''}
           </button>
           <div className="foot-actions">
-            <button
-              className={'icon-btn fav' + (fav ? ' on' : '')}
-              onClick={() => toggleFavorite(listing.id)}
-              title={t('favorite')}
-              aria-label={t('favorite')}
-              aria-pressed={fav}
-            >
-              {fav ? '❤️' : '🤍'}
-            </button>
+            {listing.shopId || listing.shop ? (
+              // Дўкон товари: ❤️ лайк ва лайклар сони (рўйхатдан ўтганлар учун).
+              <LikeButton kind="listing" id={listing.id} count={listing.likes} own={mine} onNeedLogin={onNeedLogin} />
+            ) : (
+              <button
+                className={'icon-btn fav' + (fav ? ' on' : '')}
+                onClick={() => toggleFavorite(listing.id)}
+                title={t('favorite')}
+                aria-label={t('favorite')}
+                aria-pressed={fav}
+              >
+                {fav ? '❤️' : '🤍'}
+              </button>
+            )}
             <button className="icon-btn" onClick={shareListing} title={t('share')} aria-label={t('share')}>
               {shared ? '✓' : '🔗'}
             </button>

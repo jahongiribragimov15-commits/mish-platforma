@@ -1,25 +1,21 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
-import { uploadFile, UPLOAD_ERRORS } from '@/lib/upload'
 import Icon, { VerifiedTick } from './Icon'
 import StoryViewer, { ShopAvatar } from './StoryViewer'
-import MediaEditor from './MediaEditor'
+import { useStoryComposer } from './StoryComposer'
 import { useFollows } from '@/lib/follows'
 
 const SEEN_KEY = 'mish_seen_stories'
 const FILTER_KEY = 'mish_stories_filter'
-const MAX_VIDEO_SECONDS = 30
 
 export const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')) } catch { return new Set() } }
 const writeSeen = (set) => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...set].slice(-400))) } catch {} }
 export const rememberSeen = (id) => { const s = readSeen(); if (!s.has(id)) { s.add(id); writeSeen(s) } }
 
-const STORY_ERRORS = { ...UPLOAD_ERRORS, stories_not_ready: 'storiesNotReady', story_limit: 'storyTooMany', profanity: 'errProfanity', bad_input: 'uploadFailed', db_error: 'uploadFailed' }
-
-// 🔥 Дўконлар Историяси (24 соат) — фақат дўкон эгалари жойлайди, ҳамма кўради.
+// 🔥 Дўконлар Историяси (24–72 соат) — фақат дўкон эгалари жойлайди, ҳамма кўради.
 export default function StoriesRow({ onNeedLogin }) {
   const { t, account, myUid, hydrated, showNotice } = useStore()
   const [groups, setGroups] = useState(null)
@@ -27,11 +23,6 @@ export default function StoriesRow({ onNeedLogin }) {
   const [seen, setSeen] = useState(() => new Set())
   const [open, setOpen] = useState(-1)
   const [frozen, setFrozen] = useState([]) // кўриш пайтида обуна ўзгарса ҳам рўйхат силжимайди
-  const [draft, setDraft] = useState(null) // { file, kind }
-  const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [error, setError] = useState('')
-  const fileRef = useRef(null)
   const follows = useFollows()
   const [choice, setChoice] = useState(null) // 'all' | 'subs' — фойдаланувчи танлови (сақланади)
 
@@ -60,36 +51,7 @@ export default function StoriesRow({ onNeedLogin }) {
     })
   }
 
-  const pick = (file) => {
-    if (!file) return
-    setError('')
-    const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : ''
-    if (!kind) { showNotice(t('mediaBadFormat'), 'error'); return }
-    setDraft({ file, kind })
-  }
-
-  const publish = async (out) => {
-    setBusy(true)
-    setError('')
-    setProgress(0)
-    const up = await uploadFile(account, out.blob, { purpose: 'story', name: out.name, onProgress: setProgress })
-    if (!up.ok) { setBusy(false); setError(STORY_ERRORS[up.error] || 'uploadFailed'); return }
-    let overlayUrl = ''
-    if (out.overlay) {
-      const ov = await uploadFile(account, out.overlay, { purpose: 'story', name: 'overlay.png' })
-      if (ov.ok) overlayUrl = ov.url
-    }
-    const r = await api('/api/stories', {
-      account,
-      method: 'POST',
-      body: { mediaUrl: up.url, mediaType: out.kind, overlayUrl, caption: out.caption, price: out.price, trim: out.trim, duration: out.duration },
-    })
-    setBusy(false)
-    if (!r.ok) { setError(STORY_ERRORS[r.error] || 'uploadFailed'); return }
-    setDraft(null)
-    showNotice(t('storyPosted'), 'posted')
-    load()
-  }
+  const composer = useStoryComposer(() => load())
 
   const remove = async (story) => {
     if (!window.confirm(t('storyDeleteAsk'))) return
@@ -125,7 +87,7 @@ export default function StoriesRow({ onNeedLogin }) {
 
       <div className="stories-strip">
         {mine && (
-          <button type="button" className="story-bubble add" onClick={() => fileRef.current?.click()}>
+          <button type="button" className="story-bubble add" onClick={composer.pick}>
             <span className={'story-ring' + (myGroup >= 0 ? ' own' : ' none')}>
               <ShopAvatar shop={mine} size={60} />
               <b className="story-plus"><Icon name="plus" size={15} strokeWidth={2.6} /></b>
@@ -159,25 +121,10 @@ export default function StoriesRow({ onNeedLogin }) {
         {groups && mode === 'all' && !list.length && mine && <p className="stories-hint">{t('storyFirst')}</p>}
       </div>
 
-      <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+      {composer.node}
 
       {open >= 0 && frozen[open] && (
         <StoryViewer groups={frozen} start={open} myUid={myUid} onSeen={markSeen} onDelete={remove} onClose={() => setOpen(-1)} onNeedLogin={() => { setOpen(-1); onNeedLogin?.() }} />
-      )}
-      {draft && (
-        <MediaEditor
-          file={draft.file}
-          kind={draft.kind}
-          maxSeconds={MAX_VIDEO_SECONDS}
-          withPrice
-          sendLabel={t('storyPost')}
-          captionPlaceholder={t('storyCaption')}
-          busy={busy}
-          progress={progress}
-          error={error}
-          onCancel={() => { if (!busy) { setDraft(null); setError('') } }}
-          onDone={publish}
-        />
       )}
     </section>
   )

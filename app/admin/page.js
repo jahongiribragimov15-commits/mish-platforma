@@ -10,6 +10,8 @@ import AdminReports from '@/components/AdminReports'
 import { Pager } from '@/components/Pagination'
 import AdminUsers from '@/components/AdminUsers'
 import AdminMigrate from '@/components/AdminMigrate'
+import { SupportCard } from '@/components/SupportCenter'
+import Icon from '@/components/Icon'
 import { useListings } from '@/lib/useListings'
 import { ADMIN_KEY, adminToken } from '@/lib/api'
 
@@ -113,6 +115,7 @@ export default function AdminPage() {
     { key: 'reports', label: t('adminReports'), count: flagged.total },
     { key: 'users', label: t('adminUsers') },
     { key: 'shops', label: '🏪 ' + t('adminShops') },
+    { key: 'support', label: t('supportMenu') },
   ]
 
   return (
@@ -123,6 +126,9 @@ export default function AdminPage() {
           <p>{t('adminSub')}</p>
         </div>
         <div className="admin-head-actions">
+          <button type="button" className="btn btn-ghost admin-support-btn" onClick={() => setTab('support')}>
+            <Icon name="headset" size={17} strokeWidth={2} /> {t('supportMenu')}
+          </button>
           <Link className="btn btn-ghost" href="/">{t('adminBack')}</Link>
           <button className="btn btn-ghost danger" onClick={logout}>{t('logout')}</button>
         </div>
@@ -206,6 +212,12 @@ export default function AdminPage() {
       {tab === 'shops' && <AdminShops />}
 
       {tab === 'users' && <AdminUsers />}
+
+      {tab === 'support' && (
+        <div className="admin-support">
+          <SupportCard />
+        </div>
+      )}
     </div>
   )
 }

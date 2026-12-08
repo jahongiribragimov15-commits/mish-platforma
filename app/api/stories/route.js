@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic'
 // Обуначиларга хабар жавобдан кейин юборилади — унга қўшимча вақт.
 export const maxDuration = 60
 
-const DAY = 24 * 3600 * 1000
+const HOUR = 3600 * 1000
+const HOURS = [24, 48, 72]
 const MAX_ACTIVE = 10
 
 const notReady = (text) => /PGRST205|42P01|schema cache|does not exist/i.test(text)
@@ -29,7 +30,8 @@ async function myShop(uid) {
   return list[0] || null
 }
 
-const pubStory = (s) => ({
+// Кўрганлар сони фақат дўкон эгасига кўринади; лайклар сони — ҳаммага.
+const pubStory = (s, own = false) => ({
   id: s.id,
   mediaUrl: s.media_url,
   mediaType: s.media_type,
@@ -40,9 +42,12 @@ const pubStory = (s) => ({
   duration: s.duration || 0,
   at: s.created_at,
   expiresAt: s.expires_at,
+  hours: Math.round((Date.parse(s.expires_at) - Date.parse(s.created_at)) / HOUR) || 24,
+  likes: Number(s.likes_count) || 0,
+  ...(own ? { views: Number(s.views_count) || 0 } : {}),
 })
 
-// 24 соатлик фаол историялар — дўконлар бўйича, тасдиқланган дўконлар биринчи.
+// Фаол историялар (24, 48 ёки 72 соат) — дўконлар бўйича, тасдиқланган дўконлар биринчи.
 export async function GET(req) {
   if (!supaConfig().ok) return Response.json({ ok: true, shops: [], mine: null })
   const identity = await getIdentity(req).catch(() => null)
@@ -61,7 +66,7 @@ export async function GET(req) {
         .catch(() => rows(`/shops?id=in.(${ids.join(',')})&hidden=eq.false&select=id,slug,name,logo,verified,owner_key`))
       : []
     const byId = new Map(shops.map((s) => [s.id, { shopId: s.id, slug: s.slug, name: s.name, logo: s.logo || '', verified: !!s.verified, ownerKey: s.owner_key, socials: { telegram: s.telegram || '', instagram: s.instagram || '', whatsapp: s.whatsapp || '' }, stories: [] }]))
-    for (const s of list) byId.get(s.shop_id)?.stories.push(pubStory(s))
+    for (const s of list) byId.get(s.shop_id)?.stories.push(pubStory(s, !!identity && s.owner_key === identity.uid))
     const out = [...byId.values()].filter((g) => g.stories.length)
       .sort((a, b) => (b.verified - a.verified) || (Date.parse(b.stories.at(-1).at) - Date.parse(a.stories.at(-1).at)))
     return Response.json({
@@ -95,6 +100,8 @@ export async function POST(req) {
     const duration = Math.min(30, Math.max(0, Number(b.duration) || 0))
     const trim = Array.isArray(b.trim) && b.trim.length === 2 ? b.trim.map(Number) : null
     const okTrim = trim && trim.every((n) => Number.isFinite(n) && n >= 0) && trim[1] > trim[0] && trim[1] - trim[0] <= 30.5
+    // Муддатни дўкон эгаси танлайди: 24, 48 ёки 72 соат.
+    const hours = HOURS.includes(Number(b.hours)) ? Number(b.hours) : 24
 
     const now = encodeURIComponent(new Date().toISOString())
     const active = await rows(`/shop_stories?shop_id=eq.${shop.id}&expires_at=gt.${now}&select=id`)
@@ -114,16 +121,18 @@ export async function POST(req) {
         trim_start: okTrim ? trim[0] : null,
         trim_end: okTrim ? trim[1] : null,
         duration: mediaType === 'video' ? duration : null,
-        expires_at: new Date(Date.now() + DAY).toISOString(),
+        expires_at: new Date(Date.now() + hours * HOUR).toISOString(),
       }),
     })
     if (!res?.ok) {
       const text = await res?.text().catch(() => '')
+      // 48/72 соат учун база чеклови ҳали янгиланмаган (supabase_v16.sql).
+      if (hours > 24 && /23514/.test(text || '')) return fail('v16_not_ready', 503)
       return fail(notReady(text || '') ? 'stories_not_ready' : 'db_error', 502)
     }
     const origin = siteOrigin(req) || SITE_URL
     after(() => notifyFollowers(shop, 'story', { caption, price }, origin).catch((e) => console.error('follows', e?.message)))
-    return Response.json({ ok: true, story: pubStory((await res.json())[0]) })
+    return Response.json({ ok: true, story: pubStory((await res.json())[0], true) })
   } catch (e) {
     return fail(e.message === 'stories_not_ready' ? 'stories_not_ready' : 'db_error', 502)
   }

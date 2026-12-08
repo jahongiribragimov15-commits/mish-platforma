@@ -127,7 +127,7 @@ async function bake(src, nat, strokes, texts, { crop, rotate } = {}) {
   return out
 }
 
-export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, sendLabel, captionPlaceholder, busy, progress, error, onCancel, onDone }) {
+export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, extra, sendLabel, captionPlaceholder, busy, progress, error, onCancel, onDone }) {
   const { t } = useStore()
   const isVideo = kind === 'video'
   const [src, setSrc] = useState('')
@@ -523,6 +523,7 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, sen
         {!tool && (
           <>
             {(failed || error) && <p className="me-error">{t(failed || error)}</p>}
+            {extra}
             {withPrice && (
               <label className="me-price">
                 <Icon name="tag" size={18} />

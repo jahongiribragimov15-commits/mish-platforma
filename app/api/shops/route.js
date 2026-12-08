@@ -22,7 +22,7 @@ export async function GET(req) {
   if (admin && !(await isAdmin(req, await getIdentity(req)))) return fail('forbidden', 403)
 
   const page = Math.min(1000, Math.max(1, Math.round(Number(q.get('page')) || 1)))
-  const parts = [`select=${LIST_COLS}`, 'order=verified.desc,created_at.desc', `offset=${(page - 1) * PAGE_SIZE}`, `limit=${PAGE_SIZE + 1}`]
+  const parts = [`offset=${(page - 1) * PAGE_SIZE}`, `limit=${PAGE_SIZE + 1}`]
   if (!admin) parts.push('hidden=eq.false')
   const category = q.get('category')
   if (SHOP_CATEGORIES.some((c) => c.key === category)) parts.push('category=eq.' + category)
@@ -33,9 +33,12 @@ export async function GET(req) {
     parts.push('or=' + encodeURIComponent(`(${variants.map((v) => `name.ilike."*${v}*"`).join(',')})`))
   }
 
-  // v15: обуначилар сони; supabase_v15.sql ҳали ишга туширилмаган бўлса — усиз.
-  let res = await supaFetch('/shops?' + parts.join('&').replace(`select=${LIST_COLS}`, `select=${LIST_COLS},subscribers_count`))
-  if (res && res.status === 400) res = await supaFetch('/shops?' + parts.join('&'))
+  // v16 рақобат: тасдиқланганлар, кейин энг кўп лайк ва обуначи йиққанлар юқорида.
+  // SQL файллар (v15/v16) ҳали ишга туширилмаган бўлса — ўша устунларсиз.
+  const run = (cols, order) => supaFetch('/shops?' + [`select=${LIST_COLS}${cols}`, 'order=' + order, ...parts].join('&'))
+  let res = await run(',subscribers_count,likes_count', 'verified.desc,likes_count.desc,subscribers_count.desc,created_at.desc')
+  if (res && res.status === 400) res = await run(',subscribers_count', 'verified.desc,created_at.desc')
+  if (res && res.status === 400) res = await run('', 'verified.desc,created_at.desc')
   if (!res?.ok) return dbError(res)
   const list = await res.json()
   return Response.json({ ok: true, page, hasMore: list.length > PAGE_SIZE, shops: list.slice(0, PAGE_SIZE).map(publicShop) })
