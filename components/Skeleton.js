@@ -27,11 +27,11 @@ export function GridSkeleton({ count = 6 }) {
 
 export function ShopSkeleton({ count = 4 }) {
   return (
-    <div className="grid" role="status" aria-busy="true">
+    <div className="shop-grid" role="status" aria-busy="true">
       {Array.from({ length: count }, (_, i) => (
-        <div className="shop-card skel-shop" key={i} aria-hidden="true">
-          <Skeleton w={52} h={52} r={14} />
-          <div className="skel-body"><Skeleton w="70%" h={16} /><Skeleton w="45%" h={12} /></div>
+        <div className="shop-card tile skel-tile" key={i} aria-hidden="true">
+          <Skeleton h={76} r={0} />
+          <div className="skel-body"><Skeleton w="70%" h={16} /><Skeleton w="45%" h={12} /><Skeleton h={32} r={999} /></div>
         </div>
       ))}
     </div>

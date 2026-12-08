@@ -4,11 +4,20 @@ import './theme-dark.css'
 import './v14.css'
 import './v16.css'
 import './v161.css'
+import './v163.css'
 import { StoreProvider } from '@/lib/store'
 import { SITE_URL, SITE_NAME } from '@/lib/siteUrl'
 
 // Сайт чизилмасдан олдин тун/кун режимини қўяди: сақланган танлов, бўлмаса тизим режими.
 const THEME_SCRIPT = "(function(){try{var t=localStorage.getItem('mish_theme');if(t!=='dark'&&t!=='light')t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t)}catch(e){}})()"
+
+// CSS файли юкланмай қолса ҳам саҳифа Times New Roman'да чиқмайди.
+// :where() — кучи нол, шунинг учун асосий стиллар ҳар доим устун туради.
+const BASE_CSS = ':where(html){font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}'
+
+// Стиллар юкланмаган бўлса (янги релиздан кейинги эски саҳифа, узилган тармоқ),
+// кеш тозаланиб саҳифа бир марта қайта юкланади. 1 дақиқада бир мартадан ортиқ эмас.
+const CSS_GUARD = "(function(){var K='mish_css_retry';function retry(){try{if(navigator.onLine===false)return;if(Date.now()-Number(sessionStorage.getItem(K)||0)<60000)return;sessionStorage.setItem(K,String(Date.now()))}catch(e){return}var go=function(){location.reload()};if(window.caches)caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))}).then(go,go);else go()}window.addEventListener('error',function(e){var l=e.target;if(l&&l.tagName==='LINK'&&l.rel==='stylesheet'&&String(l.href).indexOf('/_next/static/')>-1)retry()},true);window.addEventListener('load',function(){if(!getComputedStyle(document.documentElement).getPropertyValue('--green').trim())retry()})})()"
 
 const TITLE = "MIŞ (Mish) — ish, uy, avto va bozor e'lonlari"
 const DESCRIPTION =
@@ -52,6 +61,8 @@ export default function RootLayout({ children }) {
     <html lang="uz" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: BASE_CSS }} />
+        <script dangerouslySetInnerHTML={{ __html: CSS_GUARD }} />
       </head>
       <body>
         <StoreProvider>{children}</StoreProvider>

@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
-import { shopIcon } from '@/lib/shops'
+import ShopGlyph from './ShopGlyph'
+import { CategoryTile } from './CategoryIcons'
 import { compactNumber } from '@/lib/likes'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
@@ -132,7 +133,7 @@ function Storefront({ slug, summary, openAccount }) {
   const owner = !!shop && !!myUid && shop.ownerKey === myUid
   const goods = useListings(shop ? { shop: shop.id, mine: owner } : null)
 
-  if (error) return <div className="empty"><div className="empty-emoji">🏪</div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
+  if (error) return <div className="empty"><div className="empty-emoji"><CategoryTile name="shops" size={72} glyph={42} /></div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
   if (!shop) return summary ? <SeoSummary summary={summary} /> : <StorefrontSkeleton />
   if (!owner && blockedSet.has(shop.ownerKey)) {
     return (
@@ -156,7 +157,7 @@ function Storefront({ slug, summary, openAccount }) {
     openChat({ listingId: 'shop-' + shop.id, peer: shop.ownerKey, title: shop.name, peerName: shop.name })
   }
 
-  const logo = shop.logo ? <img loading="lazy" decoding="async" className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big">{shopIcon(shop.category)}</span>
+  const logo = shop.logo ? <img loading="lazy" decoding="async" className="shop-logo big" src={shop.logo} alt="" /> : <span className="shop-logo big"><ShopGlyph category={shop.category} size={44} /></span>
   const stats = [
     { key: 'goods', n: goods.total, label: t('shopStatGoods') },
     { key: 'followers', n: subs ?? shop.subscribers, label: t('shopStatFollowers') },
@@ -182,7 +183,7 @@ function Storefront({ slug, summary, openAccount }) {
             </button>
           ) : logo}
           <ShopName shop={shop} as="h1" />
-          <p className="storefront-meta">{shopIcon(shop.category)} {t('shopCat_' + shop.category)}{shop.hours && <> · <Icon name="clock" size={14} /> {shop.hours}</>}</p>
+          <p className="storefront-meta"><ShopGlyph category={shop.category} size={14} /> {t('shopCat_' + shop.category)}{shop.hours && <> · <Icon name="clock" size={14} /> {shop.hours}</>}</p>
           {shop.address && <p className="storefront-meta"><Icon name="pin" size={14} /> {shop.address}</p>}
 
           <div className="sf-stats">

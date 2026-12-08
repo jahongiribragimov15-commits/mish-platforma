@@ -6,6 +6,7 @@ import { PWAProvider, usePWA } from './PWA'
 import ErrorBoundary from './ErrorBoundary'
 import Header from './Header'
 import WorkSection from './WorkSection'
+import ServiceSection from './ServiceSection'
 import HouseSection from './HouseSection'
 import AddListingModal from './AddListingModal'
 import ReviewsModal from './ReviewsModal'
@@ -123,7 +124,9 @@ function Shell() {
               ? <CatalogSection key={tab} type={tab} onAdd={openAdd} onOpenReviews={openReviews} />
               : tab === 'house'
                 ? <HouseSection onAdd={openAdd} onOpenReviews={openReviews} />
-                : <WorkSection onAdd={openAdd} onOpenReviews={openReviews} />}
+                : tab === 'service'
+                  ? <ServiceSection onAdd={openAdd} onOpenReviews={openReviews} />
+                  : <WorkSection onAdd={openAdd} onOpenReviews={openReviews} />}
           </>
         )}
       </main>

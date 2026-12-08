@@ -5,6 +5,9 @@ import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { SHOP_CATEGORIES } from '@/lib/shops'
 import ShopCard from './ShopCard'
+import ShopGlyph from './ShopGlyph'
+import Icon from './Icon'
+import { CategoryTile } from './CategoryIcons'
 import { cached, remember } from '@/lib/swr'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
@@ -76,33 +79,43 @@ function Shops({ openAccount }) {
 
   return (
     <section className="section">
-      <div className="shops-hero">
-        <h1>🏪 {t('shopsTitle')}</h1>
-        <p>{t('shopsSub')}</p>
-        <div className="shops-hero-actions">
-          <button type="button" className="btn btn-primary" onClick={manage}>🏪 {t(mine ? 'shopManage' : 'shopOpen')}</button>
-          {mine && <Link className="btn btn-ghost" href={'/shop/' + mine.slug}>👀 {t('shopView')}</Link>}
+      <div className="shops-head">
+        <div className="shops-head-title">
+          <CategoryTile name="shops" size={48} glyph={28} />
+          <div>
+            <h1>{t('shopsTitle')}</h1>
+            <p>{t('shopsSub')}</p>
+          </div>
+        </div>
+        <div className="shops-actions">
+          <button type="button" className="pill-btn solid" onClick={manage}>
+            <Icon name={mine ? 'cog' : 'plus'} size={17} strokeWidth={2.2} /> {t(mine ? 'shopManage' : 'shopOpen')}
+          </button>
+          {mine && (
+            <Link className="pill-btn" href={'/shop/' + mine.slug}>
+              <Icon name="store" size={17} strokeWidth={2} /> {t('shopView')}
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="filters card-soft">
-        <label className="field search-field">
-          <span className="field-label">🔍 {t('search')}</span>
-          <input type="search" value={q} maxLength={40} placeholder={t('shopSearch')} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
-        </label>
-        <div className="filter-row chips-row">
-          {[{ key: '', icon: '' }, ...SHOP_CATEGORIES].map((c) => (
-            <button key={c.key} type="button" className={'chip' + (category === c.key ? ' on' : '')} onClick={() => { setCategory(c.key); setPage(1) }}>
-              {c.icon} {t(c.key ? 'shopCat_' + c.key : 'filterAll')}
-            </button>
-          ))}
-        </div>
+      <label className="shop-search">
+        <Icon name="search" size={18} strokeWidth={2} />
+        <input type="search" value={q} maxLength={40} placeholder={t('shopSearch')} aria-label={t('shopSearch')} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
+      </label>
+      <div className="chip-scroll no-scrollbar">
+        {[{ key: '' }, ...SHOP_CATEGORIES].map((c) => (
+          <button key={c.key} type="button" className={'cat-chip' + (category === c.key ? ' on' : '')} aria-pressed={category === c.key} onClick={() => { setCategory(c.key); setPage(1) }}>
+            <ShopGlyph category={c.key || 'all'} size={16} />
+            {t(c.key ? 'shopCat_' + c.key : 'filterAll')}
+          </button>
+        ))}
       </div>
 
       {error && <p className="form-error">{t(error)}</p>}
       {list === null && !error && <ShopSkeleton count={6} />}
-      {list?.length === 0 && !error && <div className="empty"><div className="empty-emoji">🏪</div><h3>{t('shopsEmpty')}</h3></div>}
-      <div className="grid">
+      {list?.length === 0 && !error && <div className="empty"><div className="empty-emoji"><CategoryTile name="shops" size={72} glyph={42} /></div><h3>{t('shopsEmpty')}</h3></div>}
+      <div className="shop-grid">
         {(list || []).filter((s) => !blockedSet.has(s.ownerKey)).map((s) => <ShopCard key={s.id} shop={s} onNeedLogin={openAccount} />)}
       </div>
       <Pager page={page} hasMore={hasMore} onPage={setPage} />

@@ -4,7 +4,8 @@ import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { compressImage } from '@/lib/image'
 import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
-import { SHOP_CATEGORIES, SLUG_RE, slugify, shopIcon } from '@/lib/shops'
+import { SHOP_CATEGORIES, SLUG_RE, slugify } from '@/lib/shops'
+import ShopGlyph from './ShopGlyph'
 import MapPicker from './MapPicker'
 import LogoMaker from './LogoMaker'
 import ShopVerification from './ShopVerification'
@@ -91,7 +92,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>🏪 {t(shop ? 'shopEdit' : 'shopOpen')}</h2>
+          <h2>{t(shop ? 'shopEdit' : 'shopOpen')}</h2>
           <button type="button" className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <form className="modal-body profile-form" onSubmit={submit}>
@@ -105,7 +106,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <label className="field">
             <span className="field-label">{t('shopCategory')}</span>
             <select value={f.category} onChange={set('category')}>
-              {SHOP_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.icon} {t('shopCat_' + c.key)}</option>)}
+              {SHOP_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{t('shopCat_' + c.key)}</option>)}
             </select>
           </label>
           <label className="field"><span className="field-label">{t('shopDesc')}</span><textarea value={f.description} onChange={set('description')} rows={3} maxLength={1000} /></label>
@@ -130,7 +131,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
           <div className="field">
             <span className="field-label">{t('shopLogo')}</span>
             <div className="shop-logo-row">
-              {f.logo ? <img loading="lazy" decoding="async" className="shop-logo" src={f.logo} alt="" /> : <span className="shop-logo">{shopIcon(f.category)}</span>}
+              {f.logo ? <img loading="lazy" decoding="async" className="shop-logo" src={f.logo} alt="" /> : <span className="shop-logo"><ShopGlyph category={f.category} size={30} /></span>}
               <button type="button" className="btn btn-ghost sm" onClick={() => logoRef.current?.click()}>📷 {t('shopUpload')}</button>
               <button type="button" className="btn btn-ai sm" onClick={() => setMaker((v) => !v)}>✨ {t('logoAI')}</button>
               <input ref={logoRef} type="file" accept="image/*" hidden onChange={(e) => { pick('logo', e.target.files?.[0], 512); e.target.value = '' }} />

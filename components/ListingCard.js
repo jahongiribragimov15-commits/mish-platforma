@@ -13,6 +13,7 @@ import { formatPrice } from '@/lib/format'
 import { fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import TypeIcon from './TypeIcon'
 import Icon from './Icon'
+import ServiceTile from './ServiceGlyph'
 import { listingTitle } from '@/lib/listingTitle'
 import SafetyActions from './SafetyActions'
 import LikeButton from './LikeButton'
@@ -71,13 +72,14 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
   const [copied, setCopied] = useState(false)
   const [shared, setShared] = useState(false)
   const goods = isGoods(listing.type)
+  const isService = listing.type === 'service'
 
   const pn = normalizePhone(listing.phone)
   const phoneDisplay = pn.ok ? pn.value : (listing.phone || '')
   const phoneDial = pn.ok ? '+' + pn.digits : String(listing.phone || '').replace(/[^\d+]/g, '')
 
   // Буюм ва машина номлари (iPhone, Chevrolet...) транслитерация қилинмайди.
-  const titleText = goods ? listingTitle(listing, t) : localize(listingTitle(listing, t), lang)
+  const titleText = goods || isService ? listingTitle(listing, t) : localize(listingTitle(listing, t), lang)
   // Улашиш ҳаволаси: жорий домендаги эълон саҳифаси.
   const shareUrl = `${typeof window === 'undefined' ? 'https://mish.uz' : window.location.origin}/listing/${listing.id}`
 
@@ -148,7 +150,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
     }
   }
 
-  const priceUnit = goods ? '' : isHouse
+  const priceUnit = goods || isService ? '' : isHouse
     ? listing.rentType === 'daily' ? t('perDay') : listing.rentType === 'monthly' ? t('perMonth') : ''
     : isEmployer
       ? listing.salaryUnit === 'monthly' ? t('perMonth') : t('perDay')
@@ -187,6 +189,8 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
           </>
         ) : isHouse ? (
           <img loading="lazy" decoding="async" src={HOUSE_PLACEHOLDER} alt="" className="card-img" />
+        ) : isService ? (
+          <div className="card-avatar-wrap"><ServiceTile kind={listing.attrs?.kind} size={84} /></div>
         ) : goods ? (
           <div className="card-avatar-wrap"><TypeIcon type={listing.type} size={76} /></div>
         ) : (
@@ -272,7 +276,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
 
         <div className="card-price-row">
           <div className="card-price">
-            <strong>{formatPrice(listing.price, listing.currency)}{listing.priceMax > listing.price ? ' – ' + formatPrice(listing.priceMax, listing.currency) : ''}</strong>
+            <strong>{isService && !listing.price ? t('priceNegotiable') : formatPrice(listing.price, listing.currency)}{listing.priceMax > listing.price ? ' – ' + formatPrice(listing.priceMax, listing.currency) : ''}</strong>
             {priceUnit && <span>{priceUnit}</span>}
           </div>
         </div>
@@ -284,7 +288,27 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
           </div>
         )}
 
-        {!revealed ? (
+        {/* Хизмат: тезкор «Чақириш» ва «Чат орқали буюртма». */}
+        {isService ? (
+          <div className="svc-actions">
+            <button type="button" className="svc-call" onClick={handleCall}>
+              <Icon name="phone" size={18} strokeWidth={2.1} /> {t('serviceCall')}
+            </button>
+            {revealed && (
+              <div className="svc-number">
+                <a href={`tel:${phoneDial}`}>{phoneDisplay || t('noPhone')}</a>
+                <button type="button" className="icon-btn" onClick={copyPhone} title={t('copyNumber')} aria-label={t('copyNumber')}>
+                  <Icon name={copied ? 'check' : 'copy'} size={16} />
+                </button>
+              </div>
+            )}
+            {!mine && (
+              <button type="button" className="svc-chat" onClick={() => openChat({ listingId: listing.id, peer: listing.ownerKey, title: titleText, peerName: listing.name })}>
+                <Icon name="chat" size={18} strokeWidth={2.1} /> {t('serviceChat')}
+              </button>
+            )}
+          </div>
+        ) : !revealed ? (
           <div className="card-actions">
             <button className="btn btn-call" onClick={handleCall}>
               📞 {t('call')}
@@ -309,7 +333,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
           </div>
         )}
 
-        {!mine && (
+        {!mine && !isService && (
           <button
             type="button"
             className="btn btn-chat"
@@ -319,7 +343,7 @@ export default function ListingCard({ listing, onOpenReviews, onCart, onNeedLogi
           </button>
         )}
 
-        {!goods && (
+        {!goods && !isService && (
           <div className="card-map-row">
             <a className="btn-map" href={mapYandex} target="_blank" rel="noreferrer">🟡 Yandex Maps</a>
             <a className="btn-map" href={mapGoogle} target="_blank" rel="noreferrer">🔵 Google Maps</a>

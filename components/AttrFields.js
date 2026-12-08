@@ -7,7 +7,7 @@ import { localize } from '@/lib/translit'
 // Хусусиятлар: эълон формасида ҳам, фильтрда ҳам. filter=true — «Барчаси» танлови билан.
 export default function AttrFields({ type, value, onChange, filter }) {
   const { t, lang } = useStore()
-  const fields = attrFields(type).filter((f) => !filter || (f.kind !== 'number' && !f.noFilter))
+  const fields = attrFields(type).filter((f) => !f.picker).filter((f) => !filter || (f.kind !== 'number' && !f.noFilter))
   const set = (key, v) => onChange({ ...value, [key]: v })
   const flags = fields.filter((f) => f.kind === 'bool')
 

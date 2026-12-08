@@ -35,8 +35,8 @@ export default function GlobalSearch() {
         <div className="global-results">
           {shops.length > 0 && (
             <>
-              <h3>🏪 {t('searchShopsTitle')}</h3>
-              <div className="grid">{shops.map((s) => <ShopCard key={s.id} shop={s} />)}</div>
+              <h3>{t('searchShopsTitle')}</h3>
+              <div className="shop-grid">{shops.map((s) => <ShopCard key={s.id} shop={s} />)}</div>
             </>
           )}
           <h3>📋 {t('searchListingsTitle')} · {result.total}</h3>

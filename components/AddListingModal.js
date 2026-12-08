@@ -11,6 +11,8 @@ import { CategoryTile } from './CategoryIcons'
 import VoiceRecorder from './VoiceRecorder'
 import AttrFields, { ProfessionOptions } from './AttrFields'
 import { CAR_BRANDS } from '@/lib/cars'
+import { SERVICE_KINDS } from '@/lib/services'
+import { ServiceIcon } from './ServiceGlyph'
 import { uploadVoice, VOICE_ERRORS } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
 import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
@@ -23,11 +25,12 @@ const TYPES = [
   { key: 'market', label: 'catMarket', hint: 'catMarketSub', glyph: 'market', tone: 'market' },
   { key: 'auto', label: 'catAuto', hint: 'catAutoSub', glyph: 'auto', tone: 'auto' },
   { key: 'build', label: 'catBuildShort', hint: 'catBuildSub', glyph: 'build', tone: 'build' },
+  { key: 'service', label: 'catService', hint: 'typeServiceHint', glyph: 'service', tone: 'service' },
 ]
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
-const SAVE_ERRORS = { v8_not_ready: 'v8NotReady', shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
+const SAVE_ERRORS = { v8_not_ready: 'v8NotReady', shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', services_not_ready: 'servicesNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
 
 export default function AddListingModal({ open, initialType = '', initialRent = '', shop = null, onClose }) {
   const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()
@@ -113,8 +116,9 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
   const needsProfession = type === 'work' || isEmployer
   const isAuto = type === 'auto'
   const goods = isGoods(type)
-  const needsTitle = goods && !isAuto
-  const needsRegion = isHouse || isEmployer || goods
+  const isService = type === 'service'
+  const needsTitle = (goods && !isAuto) || isService
+  const needsRegion = isHouse || isEmployer || goods || isService
   // «Бошқа» танланганда қўлда ёзилган ном ишлатилади.
   const effProfession = profession === OTHER_PROFESSION ? professionOther.trim() : profession.trim()
 
@@ -155,6 +159,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     }
 
     // 5) Турга қараб мажбурий майдонлар
+    if (isService && !attrs.kind) { setError('errServiceKind'); return }
     if (needsProfession && !effProfession) { setError('errProfession'); return }
     if (needsRegion && (!region || !district)) { setError('errRegion'); return }
     if (needsTitle && !itemTitle.trim()) { setError('errTitle'); return }
@@ -163,7 +168,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
       if (!car.carBrand.trim() || !car.carModel.trim() || car.carMileage === '') { setError('errCar'); return }
       if (!Number.isInteger(year) || year < 1950 || year > new Date().getFullYear() + 1) { setError('errCarYear'); return }
     }
-    if (!price) { setError('errPrice'); return }
+    // Хизматда нарх ихтиёрий — бўш бўлса «Келишилади».
+    if (!price && !isService) { setError('errPrice'); return }
     if (priceMax && Number(priceMax) < Number(price)) { setError('errSalaryRange'); return }
 
     // 6) MIŞ Уй — расм юклаш 100% МАЖБУРИЙ.
@@ -172,7 +178,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     // MIŞ Иш — расм ихтиёрий. Юкланмаган бўлса ва белгича ёниқ бўлса, профил расми олинади.
     const finalImages = images.length
       ? images
-      : (!goods && useProfilePhoto && account?.photo ? [account.photo] : [])
+      : (!goods && !isService && useProfilePhoto && account?.photo ? [account.photo] : [])
 
     const { value: phoneClean } = normalizePhone(phone)
 
@@ -221,7 +227,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
         priceMax: needsProfession ? Number(priceMax) || 0 : 0,
         attrs,
         currency,
-        unit: isEmployer ? salaryUnit : isHouse ? rentType : goods ? '' : 'kun',
+        unit: isEmployer ? salaryUnit : isHouse ? rentType : goods || isService ? '' : 'kun',
         desc: desc.trim(),
         images: finalImages,
       })
@@ -275,6 +281,19 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
           {!type && <p className="add-note muted"><Icon name="arrowUp" size={16} strokeWidth={2.2} /> {t('errType')}</p>}
           {type && account && <p className="add-note"><Icon name="sparkle" size={16} /> {t('autoFillNote')}</p>}
+
+          {isService && (
+            <div className="svc-picker">
+              <span className="field-label">{t('serviceKindLabel')} *</span>
+              <div className="svc-picker-row" role="radiogroup" aria-label={t('serviceKindLabel')}>
+                {SERVICE_KINDS.map((k) => (
+                  <button key={k.key} type="button" role="radio" aria-checked={attrs.kind === k.key} className={'cat-chip' + (attrs.kind === k.key ? ' on' : '')} onClick={() => setAttrs((a) => ({ ...a, kind: k.key }))}>
+                    <ServiceIcon kind={k.key} size={16} /> {k.label[lang]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="form-grid">
             <label className="field">
@@ -330,8 +349,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
             {needsTitle && (
               <label className="field">
-                <span className="field-label">{t('itemTitleLabel')} *</span>
-                <input value={itemTitle} maxLength={80} onChange={(e) => setItemTitle(e.target.value)} placeholder={type === 'build' ? t('itemTitleBuildPh') : 'iPhone 13, 128 GB'} />
+                <span className="field-label">{isService ? t('serviceTitleLabel') : t('itemTitleLabel')} *</span>
+                <input value={itemTitle} maxLength={80} onChange={(e) => setItemTitle(e.target.value)} placeholder={isService ? t('serviceTitlePh') : type === 'build' ? t('itemTitleBuildPh') : 'iPhone 13, 128 GB'} />
               </label>
             )}
 
@@ -406,7 +425,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
             )}
 
             <label className="field">
-              <span className="field-label">{needsProfession ? t('salaryFrom') : t('priceLabel')} *</span>
+              <span className="field-label">{isService ? t('servicePriceLabel') : `${needsProfession ? t('salaryFrom') : t('priceLabel')} *`}</span>
               <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="1000000" />
             </label>
             {needsProfession && (
@@ -428,7 +447,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
           <div className="field desc-field">
             <span className="field-label">
-              {isHouse ? t('descLabelHouse') : isEmployer ? t('descLabelEmployer') : goods ? t('descLabelGoods') : t('descLabelWork')}
+              {isService ? t('serviceDescLabel') : isHouse ? t('descLabelHouse') : isEmployer ? t('descLabelEmployer') : goods ? t('descLabelGoods') : t('descLabelWork')}
             </span>
             <textarea
               value={desc}
@@ -436,9 +455,11 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
               placeholder={t('descPlaceholder')}
               rows={3}
             />
-            <button type="button" className="btn btn-ai" onClick={runAI} disabled={aiLoading}>
-              {aiLoading ? <><span className="spin light sm" /> {t('aiWriting')}</> : <><Icon name="sparkle" size={16} /> {t('aiWrite')}</>}
-            </button>
+            {!isService && (
+              <button type="button" className="btn btn-ai" onClick={runAI} disabled={aiLoading}>
+                {aiLoading ? <><span className="spin light sm" /> {t('aiWriting')}</> : <><Icon name="sparkle" size={16} /> {t('aiWrite')}</>}
+              </button>
+            )}
           </div>
 
           <div className="voice-field">

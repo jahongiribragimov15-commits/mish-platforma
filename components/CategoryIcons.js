@@ -67,6 +67,14 @@ const GLYPHS = {
       <path fill="#fff" d="M3.2 16.2h17.6v1.6a1 1 0 01-1 1H4.2a1 1 0 01-1-1z" />
     </>
   ),
+  // MIŞ Servis — чақирув қўнғироғи
+  service: (
+    <>
+      <path {...BODY} d="M4.6 17a7.4 7.4 0 0114.8 0z" />
+      <path {...LINE} d="M3 19.6h18M12 9.6V7.4M9.8 7.2h4.4" />
+      <path d={gem(12, 13.6, 1.9)} fill={GEM} />
+    </>
+  ),
   // MIŞ Дўконлар — айвонли дўкон
   shops: (
     <>

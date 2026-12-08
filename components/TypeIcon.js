@@ -8,6 +8,7 @@ const TILES = {
   market: ['market', 'market'],
   auto: ['auto', 'auto'],
   build: ['build', 'build'],
+  service: ['service', 'service'],
 }
 
 export default function TypeIcon({ type, size = 36 }) {

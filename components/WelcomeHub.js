@@ -4,6 +4,8 @@ import { useStore } from '@/lib/store'
 import GlobalSearch from './GlobalSearch'
 import StoriesRow from './StoriesRow'
 import { CategoryTile } from './CategoryIcons'
+import ServiceTile from './ServiceGlyph'
+import { SERVICE_KINDS } from '@/lib/services'
 import Icon from './Icon'
 
 const CARDS = [
@@ -15,14 +17,19 @@ const CARDS = [
   { id: 'build', title: 'catBuild', sub: 'catBuildSub', tab: 'build' },
 ]
 
-// Бош саҳифа: саломлашув, қидирув, дўконлар историяси, 7 йўналиш ва «MIŞ ҳақида».
+// Бош саҳифа: саломлашув, қидирув, дўконлар историяси, йўналишлар, MIŞ Servis ва «MIŞ ҳақида».
 export default function WelcomeHub({ onOpenAI, onAdd, onNeedLogin }) {
-  const { t, setTab, setHouseRent, setWorkScope } = useStore()
+  const { t, lang, setTab, setHouseRent, setWorkScope, setServiceKind } = useStore()
 
   const go = (c) => {
     setHouseRent(c.rent || '')
     setWorkScope('all')
     setTab(c.tab)
+  }
+
+  const goService = (kind) => {
+    setServiceKind(kind)
+    setTab('service')
   }
 
   return (
@@ -57,6 +64,25 @@ export default function WelcomeHub({ onOpenAI, onAdd, onNeedLogin }) {
           </span>
           <Icon name="arrowRight" size={20} className="cat-chev" />
         </Link>
+      </div>
+
+      <div className="svc-block">
+        <button type="button" className="svc-head" onClick={() => goService('')}>
+          <CategoryTile name="service" />
+          <span className="cat-text">
+            <span className="cat-title">{t('catService')}</span>
+            <span className="cat-sub">{t('catServiceSub')}</span>
+          </span>
+          <Icon name="arrowRight" size={20} className="cat-chev" />
+        </button>
+        <div className="svc-grid">
+          {SERVICE_KINDS.map((k) => (
+            <button key={k.key} type="button" className="svc-item" onClick={() => goService(k.key)}>
+              <ServiceTile kind={k.key} />
+              <span>{k.label[lang]}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="hub-actions">

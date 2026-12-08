@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '@/lib/store'
-import { shopIcon } from '@/lib/shops'
+import ShopGlyph from './ShopGlyph'
 import { drawQr } from './ShopQr'
 import Icon, { BrandIcon, VerifiedTick } from './Icon'
 
@@ -107,7 +107,7 @@ export default function ShopShare({ shop, onClose }) {
         </div>
 
         <div className="share-card">
-          {shop.logo ? <img loading="lazy" decoding="async" className="share-logo" src={shop.logo} alt="" /> : <span className="share-logo">{shopIcon(shop.category)}</span>}
+          {shop.logo ? <img loading="lazy" decoding="async" className="share-logo" src={shop.logo} alt="" /> : <span className="share-logo"><ShopGlyph category={shop.category} size={24} /></span>}
           <div className="share-card-text">
             <strong>{shop.name}{shop.verified && <VerifiedTick size={15} />}</strong>
             <span>{url.replace(/^https?:\/\//, '')}</span>
