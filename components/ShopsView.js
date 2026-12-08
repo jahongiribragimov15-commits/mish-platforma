@@ -13,6 +13,11 @@ import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import { Pager } from './Pagination'
 import { ShopSkeleton } from './Skeleton'
+import RegionSelect from './RegionSelect'
+import FilterSheet, { SheetGroup, useFilters } from './FilterSheet'
+
+// Дўконлар фильтри: йўналиш, вилоят/туман ва фақат тасдиқланганлар (қидирув сатри алоҳида).
+const START = { q: '', category: '', region: '', district: '', verified: false }
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', network: 'errNetwork', auth: 'errRelogin' }
 
@@ -21,13 +26,18 @@ function Shops({ openAccount }) {
   const [list, setList] = useState(null)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
-  const [category, setCategory] = useState('')
-  const [q, setQ] = useState('')
+  const fl = useFilters(START)
+  const { q, category, region, district, verified } = fl.f
+  const { d, setD } = fl
   const [error, setError] = useState('')
   const [mine, setMine] = useState(undefined) // undefined — ҳали номаълум
   const [editor, setEditor] = useState(false)
   const [wantManage, setWantManage] = useState(false)
   const [version, setVersion] = useState(0)
+
+  // «Qo'llash» ва «Barchasi»: рўйхат биринчи саҳифадан бошланади.
+  const apply = () => { fl.apply(); setPage(1) }
+  const showAll = () => { fl.reset(); setPage(1) }
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('manage')) setWantManage(true)
@@ -35,7 +45,8 @@ function Shops({ openAccount }) {
 
   useEffect(() => {
     let alive = true
-    const url = `/api/shops?page=${page}&category=${category}&q=${encodeURIComponent(q.trim())}`
+    const params = new URLSearchParams({ page: String(page), category, q: q.trim(), region, district, ...(verified ? { verified: '1' } : {}) })
+    const url = '/api/shops?' + params.toString()
     const apply = (r) => { setList(r.shops); setHasMore(r.hasMore); setError('') }
     const hit = cached(url)
     if (hit) apply(hit)
@@ -47,7 +58,7 @@ function Shops({ openAccount }) {
       else if (!hit) { setList([]); setHasMore(false); setError(ERRORS[r.error] || 'shopLoadError') }
     }, q ? 350 : 0)
     return () => { alive = false; clearTimeout(timer) }
-  }, [page, category, q, version])
+  }, [page, category, q, region, district, verified, version])
 
   // Ўз дўконим. Юклашда хато бўлса undefined қолади — бўш форма мавжуд дўкон устига ёзилмайди.
   const loadMine = useCallback(async () => {
@@ -101,16 +112,43 @@ function Shops({ openAccount }) {
 
       <label className="shop-search">
         <Icon name="search" size={18} strokeWidth={2} />
-        <input type="search" value={q} maxLength={40} placeholder={t('shopSearch')} aria-label={t('shopSearch')} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
+        <input type="search" value={q} maxLength={40} placeholder={t('shopSearch')} aria-label={t('shopSearch')} onChange={(e) => { fl.setQ(e.target.value); setPage(1) }} />
       </label>
-      <div className="chip-scroll no-scrollbar">
-        {[{ key: '' }, ...SHOP_CATEGORIES].map((c) => (
-          <button key={c.key} type="button" className={'cat-chip' + (category === c.key ? ' on' : '')} aria-pressed={category === c.key} onClick={() => { setCategory(c.key); setPage(1) }}>
-            <ShopGlyph category={c.key || 'all'} size={16} />
-            {t(c.key ? 'shopCat_' + c.key : 'filterAll')}
-          </button>
-        ))}
+      {/* Узун чиплар қатори ўрнига иккита ихчам тугма: «Barchasi» ва «Filtr (n)». */}
+      <div className="shops-fbar">
+        <button type="button" className={'cat-chip' + (fl.active ? '' : ' on')} aria-pressed={!fl.active} onClick={showAll}>
+          <ShopGlyph category="all" size={16} /> {t('filterAll')}
+        </button>
+        <button type="button" className={'fbar-btn' + (fl.active ? ' on' : '')} onClick={fl.open} aria-haspopup="dialog">
+          <Icon name="sliders" size={18} strokeWidth={2} />
+          <span>{t('filterBtn')}{fl.active ? ` (${fl.active})` : ''}</span>
+        </button>
       </div>
+
+      <FilterSheet filters={{ ...fl, apply }}>
+        <SheetGroup title={t('shopsDirection')}>
+          <div className="fsheet-chips shop-cats">
+            {[{ key: '' }, ...SHOP_CATEGORIES].map((c) => (
+              <button key={c.key} type="button" className={'cat-chip' + (d.category === c.key ? ' on' : '')} aria-pressed={d.category === c.key} onClick={() => setD({ category: c.key })}>
+                <ShopGlyph category={c.key || 'all'} size={16} />
+                {t(c.key ? 'shopCat_' + c.key : 'filterAll')}
+              </button>
+            ))}
+          </div>
+        </SheetGroup>
+        <SheetGroup title={t('filterPlace')}>
+          <div className="fsheet-two">
+            <RegionSelect region={d.region} district={d.district} onChange={(r, dist) => setD({ region: r, district: dist })} />
+          </div>
+        </SheetGroup>
+        <SheetGroup>
+          <div className="fsheet-chips">
+            <button type="button" className={'cat-chip' + (d.verified ? ' on' : '')} aria-pressed={d.verified} onClick={fl.flip('verified')}>
+              <Icon name="check" size={15} strokeWidth={2.4} /> {t('shopsVerifiedOnly')}
+            </button>
+          </div>
+        </SheetGroup>
+      </FilterSheet>
 
       {error && <p className="form-error">{t(error)}</p>}
       {list === null && !error && <ShopSkeleton count={6} />}

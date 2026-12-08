@@ -52,3 +52,14 @@
   -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
 }
 html[data-theme="dark"] .app-header { background: rgba(11, 17, 32, .95); }
+
+/* ===== v16.8: MIŞ Do'konlar — «Barchasi» + «Filtr» ===== */
+.shops-fbar { display: flex; align-items: center; gap: 8px; margin: 10px 0 14px; }
+.shops-fbar .cat-chip { min-height: 44px; padding: 0 16px; }
+/* Ойнадаги йўналишлар: 2 устунли ихчам тўр, узун номлар 2 қаторга ўтади. */
+.shop-cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.shop-cats .cat-chip {
+  justify-content: flex-start; min-width: 0; min-height: 40px; padding: 6px 10px; gap: 6px; border-radius: 12px;
+  font-size: 12.5px; line-height: 1.2; text-align: left; white-space: normal;
+}
+.shop-cats .cat-chip .ic, .shop-cats .cat-chip svg { flex: none; }

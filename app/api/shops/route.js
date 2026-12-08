@@ -3,6 +3,15 @@ import { getIdentity, fail, secureServer, rateLimit, clip } from '@/lib/server/s
 import { buildShop, publicShop, findShop, dbError, isAdmin, LIST_COLS } from '@/lib/server/shops'
 import { PAGE_SIZE, SHOP_CATEGORIES } from '@/lib/shops'
 import { storeImage, removeImages } from '@/lib/server/images'
+import { REGIONS } from '@/lib/data'
+import { localize } from '@/lib/translit'
+
+// Манзил матнида жой номини қидириш учун вариантлар: лотин ва кирилл ёзуви,
+// «shahri/viloyati» сўзларисиз, апостроф ўрнида ҳар қандай белги (ʻ ’ ' ёки умуман йўқ).
+const placeWords = (name) => {
+  const base = name.replace(/\s+(shahri|viloyati|tumani)$/i, '').trim()
+  return [base, localize(base, 'cyr')].map((v) => v.replace(/["'ʻʼ’‘`]/g, '*').replace(/[%,()\\]/g, ' ').trim()).filter((v) => v.length >= 3)
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -26,12 +35,25 @@ export async function GET(req) {
   if (!admin) parts.push('hidden=eq.false')
   const category = q.get('category')
   if (SHOP_CATEGORIES.some((c) => c.key === category)) parts.push('category=eq.' + category)
+  if (q.get('verified') === '1') parts.push('verified=eq.true')
+  // Бир нечта «ёки» гуруҳи бўлса, улар and=(...) ичида бирлаштирилади.
+  const groups = []
   const search = clip(q.get('q'), 40).replace(/[%*,()\\"]/g, ' ').trim()
   if (search) {
     // «mish» деб ёзилганда «MIŞ» ҳам топилади.
     const variants = [...new Set([search, search.replace(/mish/gi, 'miş'), search.replace(/miş/gi, 'mish')])]
-    parts.push('or=' + encodeURIComponent(`(${variants.map((v) => `name.ilike."*${v}*"`).join(',')})`))
+    groups.push(variants.map((v) => `name.ilike."*${v}*"`))
   }
+  // Вилоят/туман: дўконда алоҳида устун йўқ, шунинг учун манзил матнидан қидирилади.
+  // Фақат рўйхатдаги номлар қабул қилинади; вилоят танланса унинг туманлари ҳам ҳисобга олинади.
+  const region = REGIONS.find((r) => r.name === q.get('region'))
+  const district = region?.districts.includes(q.get('district')) ? q.get('district') : ''
+  if (region) {
+    const names = district ? [district] : [region.name, ...region.districts]
+    groups.push([...new Set(names.flatMap(placeWords))].map((v) => `address.ilike."*${v}*"`))
+  }
+  if (groups.length === 1) parts.push('or=' + encodeURIComponent(`(${groups[0].join(',')})`))
+  else if (groups.length > 1) parts.push('and=' + encodeURIComponent(`(${groups.map((g) => `or(${g.join(',')})`).join(',')})`))
 
   // v16 рақобат: тасдиқланганлар, кейин энг кўп лайк ва обуначи йиққанлар юқорида.
   // SQL файллар (v15/v16) ҳали ишга туширилмаган бўлса — ўша устунларсиз.

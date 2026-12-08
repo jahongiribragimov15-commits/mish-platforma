@@ -36,6 +36,8 @@ export function useFilters(start) {
       setDraft(null)
     },
     clear: () => setDraft((x) => ({ f: { ...start, q: x.f.q }, attrs: {} })),
+    // Ойнасиз ҳамма фильтрни олиб ташлаш (қидирув сатри қолади).
+    reset: () => { setF((cur) => ({ ...start, q: cur.q })); setAttrs({}); setDraft(null) },
     setD: (patch) => setDraft((x) => ({ ...x, f: { ...x.f, ...patch } })),
     setDA: (a) => setDraft((x) => ({ ...x, attrs: a })),
     // input/select учун: setVal('priceMin')(e)
