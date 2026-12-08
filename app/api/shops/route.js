@@ -10,7 +10,10 @@ import { localize } from '@/lib/translit'
 // «shahri/viloyati» сўзларисиз, апостроф ўрнида ҳар қандай белги (ʻ ’ ' ёки умуман йўқ).
 const placeWords = (name) => {
   const base = name.replace(/\s+(shahri|viloyati|tumani)$/i, '').trim()
-  return [base, localize(base, 'cyr')].map((v) => v.replace(/["'ʻʼ’‘`]/g, '*').replace(/[%,()\\]/g, ' ').trim()).filter((v) => v.length >= 3)
+  // Кўпчилик «x» ва «h» ни алмаштириб ёзади: Marhamat ~ Marxamat.
+  const soft = base.replace(/(?<![sc])h/gi, 'x')
+  const hard = base.replace(/x/gi, 'h')
+  return [...new Set([base, soft, hard, localize(base, 'cyr')])].map((v) => v.replace(/["'ʻʼ’‘`]/g, '*').replace(/[%,()\\]/g, ' ').trim()).filter((v) => v.length >= 3)
 }
 
 export const dynamic = 'force-dynamic'
