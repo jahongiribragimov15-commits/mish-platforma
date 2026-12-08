@@ -140,7 +140,7 @@ function Shell() {
 
       <main className="app-main">
         {tab === 'home' ? (
-          <WelcomeHub onOpenAI={() => setAiOpen(true)} onAdd={openAdd} onNeedLogin={() => setAccountModal(true)} />
+          <WelcomeHub onOpenAI={() => setAiOpen(true)} onNeedLogin={() => setAccountModal(true)} />
         ) : (
           <>
             <div className="section-bar slim">

@@ -1,4 +1,5 @@
 'use client'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import GlobalSearch from './GlobalSearch'
@@ -18,8 +19,11 @@ const CARDS = [
 ]
 
 // Бош саҳифа: саломлашув, қидирув, дўконлар историяси, йўналишлар, MIŞ Servis ва «MIŞ ҳақида».
-export default function WelcomeHub({ onOpenAI, onAdd, onNeedLogin }) {
+export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
   const { t, lang, setTab, setHouseRent, setWorkScope, setServiceKind } = useStore()
+  // Бош саҳифада аввал 6 та хизмат, «Barchasi» босилса 12 таси ҳам.
+  const [allSvc, setAllSvc] = useState(false)
+  const kinds = allSvc ? SERVICE_KINDS : SERVICE_KINDS.slice(0, 6)
 
   const go = (c) => {
     setHouseRent(c.rent || '')
@@ -76,18 +80,22 @@ export default function WelcomeHub({ onOpenAI, onAdd, onNeedLogin }) {
           <Icon name="arrowRight" size={20} className="cat-chev" />
         </button>
         <div className="svc-grid">
-          {SERVICE_KINDS.map((k) => (
+          {kinds.map((k) => (
             <button key={k.key} type="button" className="svc-item" onClick={() => goService(k.key)}>
               <ServiceTile kind={k.key} />
               <span>{k.label[lang]}</span>
             </button>
           ))}
         </div>
+        <button type="button" className="svc-more" aria-expanded={allSvc} onClick={() => setAllSvc((v) => !v)}>
+          {allSvc ? t('svcLess') : t('svcAll') + ' (' + SERVICE_KINDS.length + ')'}
+          <Icon name={allSvc ? 'arrowUp' : 'arrowRight'} size={17} strokeWidth={2.2} />
+        </button>
       </div>
 
       <div className="hub-actions">
-        <button type="button" className="hub-ai" onClick={onOpenAI}><Icon name="sparkle" size={19} /> {t('hubAI')}</button>
-        <button type="button" className="hub-post" onClick={() => onAdd('')}><Icon name="plus" size={19} strokeWidth={2.2} /> {t('hubPost')}</button>
+        {/* «+ E'lon» пастки менюда бор, шунинг учун бу ерда фақат AI ёрдамчи. */}
+        <button type="button" className="hub-ai hub-ai-wide" onClick={onOpenAI}><Icon name="sparkle" size={19} /> {t('hubAI')}</button>
       </div>
 
       <div className="hub-about">

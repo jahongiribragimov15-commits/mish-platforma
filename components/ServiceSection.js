@@ -7,7 +7,7 @@ import AttrFields from './AttrFields'
 import ListingResults from './ListingResults'
 import SaveSearchButton from './SaveSearchButton'
 import TypeIcon from './TypeIcon'
-import { ServiceIcon } from './ServiceGlyph'
+import ServiceTile from './ServiceGlyph'
 import Icon from './Icon'
 import { attrParams } from './CatalogSection'
 import FilterSheet, { FilterBar, SheetGroup, PriceFields, SortChips, ToggleChips, useFilters } from './FilterSheet'
@@ -38,14 +38,20 @@ export default function ServiceSection({ onAdd, onOpenReviews }) {
 
       <FilterBar value={fl.f.q} onChange={fl.setQ} placeholder={t('searchService')} active={fl.active} onOpen={fl.open} />
 
-      <div className="chip-scroll no-scrollbar">
-        {[{ key: '' }, ...SERVICE_KINDS].map((k) => (
-          <button key={k.key} type="button" className={'cat-chip' + (serviceKind === k.key ? ' on' : '')} aria-pressed={serviceKind === k.key} onClick={() => setServiceKind(k.key)}>
-            {k.key && <ServiceIcon kind={k.key} size={16} />}
-            {k.key ? k.label[lang] : t('filterAll')}
+      {/* 12 хизмат тури ҳаммаси кўриниб турадиган ихчам тўр; иккинчи марта босилса фильтр олинади. */}
+      <div className="svc-kinds" role="group" aria-label={t('serviceKindLabel')}>
+        {SERVICE_KINDS.map((k) => (
+          <button key={k.key} type="button" className={'svc-kind' + (serviceKind === k.key ? ' on' : '')} aria-pressed={serviceKind === k.key} onClick={() => setServiceKind(serviceKind === k.key ? '' : k.key)}>
+            <ServiceTile kind={k.key} size={36} />
+            <span>{k.label[lang]}</span>
           </button>
         ))}
       </div>
+      {serviceKind && (
+        <button type="button" className="svc-clear" onClick={() => setServiceKind('')}>
+          <Icon name="close" size={15} strokeWidth={2.2} /> {t('filterAll')}
+        </button>
+      )}
 
       <FilterSheet filters={fl} total={result.total}>
         <SheetGroup title={t('filterPlace')}>

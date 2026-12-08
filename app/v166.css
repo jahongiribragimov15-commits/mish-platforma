@@ -1,0 +1,54 @@
+/* ===== v16.6: 12 та хизмат, кенг AI тугмаси, тунги режим ва зич header ===== */
+
+/* --- Янги хизмат турлари ранглари --- */
+.svc-cooling { background: linear-gradient(140deg, #38bdf8, #0284c7); }
+.svc-appliance { background: linear-gradient(140deg, #818cf8, #4338ca); }
+.svc-tech { background: linear-gradient(140deg, #22d3ee, #0e7490); }
+.svc-beauty { background: linear-gradient(140deg, #f472b6, #be185d); }
+.svc-tutor { background: linear-gradient(140deg, #fbbf24, #d97706); }
+.svc-event { background: linear-gradient(140deg, #e8c77f, #b8924a); }
+
+/* --- Бош саҳифа: 6 та хизмат + «Barchasi (12)» --- */
+.svc-more {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 14px;
+  border-radius: 14px; border: 1px dashed var(--s-hair); background: transparent; color: var(--s-accent, #2563eb);
+  font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.svc-more:active { transform: scale(.98); }
+[data-theme="dark"] .svc-more { color: #f3d9a0; border-color: rgba(201, 164, 92, .45); }
+
+/* --- MIŞ Servis ичида: 12 таси ҳам кўринадиган ихчам тўр --- */
+.svc-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+@media (min-width: 720px) { .svc-kinds { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; } }
+.svc-kind {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 9px 3px 8px; border-radius: 14px; cursor: pointer;
+  font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: anywhere;
+  color: var(--s-ink); background: var(--s-surface); border: 1.5px solid var(--s-hair); -webkit-tap-highlight-color: transparent;
+}
+.svc-kind span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.svc-kind:active { transform: scale(.95); }
+.svc-kind.on { border-color: #b8924a; background: rgba(201, 164, 92, .12); box-shadow: 0 0 0 2px rgba(201, 164, 92, .25); }
+@media (min-width: 720px) { .svc-kind { font-size: 12px; } }
+.svc-clear {
+  display: inline-flex; align-items: center; gap: 5px; margin: 0 0 10px; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  font-family: inherit; font-size: 13px; font-weight: 700; color: var(--s-ink); background: var(--s-surface-2); border: 1px solid var(--s-hair);
+}
+
+/* --- AI ёрдамчи: тўлиқ кенгликда --- */
+.hub-v14 .hub-actions { display: block; }
+.hub-v14 .hub-ai.hub-ai-wide {
+  display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 54px; padding: 0 20px;
+  border-radius: 18px; font-size: 16px; cursor: pointer;
+}
+.hub-v14 .hub-ai.hub-ai-wide:active { transform: scale(.98); }
+
+/* --- Тунги режим: бош саҳифа карточкалари сарлавҳалари доим оқ --- */
+[data-theme="dark"] .cat-card .cat-title,
+[data-theme="dark"] .svc-head .cat-title { color: #fff; }
+
+/* --- Header: скролл пайтида карточкалар ёзувлар орқасидан кўринмасин --- */
+.app-header {
+  z-index: 40; background: rgba(255, 255, 255, .95);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+}
+html[data-theme="dark"] .app-header { background: rgba(11, 17, 32, .95); }
