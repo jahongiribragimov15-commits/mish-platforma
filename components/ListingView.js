@@ -3,7 +3,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import PageShell from './PageShell'
-import ListingCard from './ListingCard'
+import ListingDetail from './ListingDetail'
 import ReviewsModal from './ReviewsModal'
 import SeoSummary from './SeoSummary'
 import { useListings } from '@/lib/useListings'
@@ -19,16 +19,17 @@ function Single({ id, summary }) {
   if (!listing) {
     return loading
       ? (summary ? <SeoSummary summary={summary} /> : <GridSkeleton count={1} />)
-      : <div className="empty"><div className="empty-emoji">📭</div><h3>{t('noResults')}</h3><Link className="btn btn-primary" href="/">{t('backHome')}</Link></div>
+      : <div className="empty"><h3>{t('noResults')}</h3><Link className="btn btn-primary" href="/">{t('navHome')}</Link></div>
   }
   return (
     <section className="section">
-      <div className="single-card"><ListingCard listing={listing} onOpenReviews={setReview} /></div>
+      <ListingDetail listing={listing} onOpenReviews={setReview} />
       <ReviewsModal open={!!review} listing={review} onClose={() => setReview(null)} />
     </section>
   )
 }
 
 export default function ListingView({ id, summary }) {
-  return <PageShell>{() => <Single id={id} summary={summary} />}</PageShell>
+  // Пастда эълоннинг ўз «Qo'ng'iroq / Chat» панели бор — навигация панели кўрсатилмайди.
+  return <PageShell nav={false}>{() => <Single id={id} summary={summary} />}</PageShell>
 }

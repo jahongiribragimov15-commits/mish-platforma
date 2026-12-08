@@ -61,6 +61,7 @@ const STROKE = {
   info: 'M12 11v5.4M12 7.7v.2',
   search: 'M20 20l-4.4-4.4',
   sliders: 'M4 7h9M19 7h1M4 17h3M13 17h7',
+  home: 'M4 10.4L12 4l8 6.4v8.4a1.7 1.7 0 01-1.7 1.7H15v-5.6H9v5.6H5.7A1.7 1.7 0 014 18.8z',
   arrowUp: 'M12 19V5M6 11l6-6 6 6',
 }
 

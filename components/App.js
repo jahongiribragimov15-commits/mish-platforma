@@ -20,12 +20,15 @@ import ChatModal from './ChatModal'
 import { isGoods } from '@/lib/categories'
 import SiteFooter from './SiteFooter'
 import Notice from './Notice'
+import BottomNav from './BottomNav'
+import Icon from './Icon'
 
 function Shell() {
   const {
-    t, tab, setTab, account, login, logout, houseRent, workScope,
+    t, tab, setTab, account, login, logout, houseRent, workScope, hydrated,
     chat, closeChat, needRelogin, doneRelogin, promptProfile, closeProfilePrompt,
   } = useStore()
+  const [wantSearch, setWantSearch] = useState(false)
   const { showInstall } = usePWA()
   const [addModal, setAddModal] = useState({ open: false, type: '', rent: '' })
   const [profileOpen, setProfileOpen] = useState(false)
@@ -94,6 +97,30 @@ function Shell() {
   }
   const openReviews = (listing) => setReviewListing(listing)
 
+  // Пастки навигациядаги «Qidiruv»: бош саҳифадаги қидирув майдонига ўтади.
+  const goSearch = () => {
+    if (tab !== 'home') goHome()
+    setWantSearch(true)
+  }
+  useEffect(() => {
+    if (!wantSearch || tab !== 'home') return
+    setWantSearch(false)
+    const input = document.querySelector('.global-search input')
+    if (!input) return
+    input.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    input.focus({ preventScroll: true })
+  }, [wantSearch, tab])
+
+  // Бошқа саҳифалардаги навигациядан келганда: /?search=1 ёки /?post=1.
+  useEffect(() => {
+    if (!hydrated) return
+    const q = new URLSearchParams(window.location.search)
+    if (!q.has('search') && !q.has('post')) return
+    window.history.replaceState(window.history.state, '', '/')
+    if (q.has('search')) setWantSearch(true)
+    else openAdd('')
+  }, [hydrated]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const closeAdd = (saved, savedType) => {
     setAddModal({ open: false, type: '', rent: '' })
     if (!saved) return
@@ -116,9 +143,9 @@ function Shell() {
           <WelcomeHub onOpenAI={() => setAiOpen(true)} onAdd={openAdd} onNeedLogin={() => setAccountModal(true)} />
         ) : (
           <>
-            <div className="section-bar">
-              <button type="button" className="btn btn-ghost" onClick={goHome}>← {t('backHome')}</button>
-              <button type="button" className="btn btn-primary" onClick={() => openAdd()}>+ {t('postHere')}</button>
+            <div className="section-bar slim">
+              <button type="button" className="back-ic" onClick={goHome} aria-label={t('backHome')} title={t('backHome')}><Icon name="back" size={21} strokeWidth={2.3} /></button>
+              <button type="button" className="pill-btn solid post-here" onClick={() => openAdd()}><Icon name="plus" size={17} strokeWidth={2.4} /> {t('postHere')}</button>
             </div>
             {isGoods(tab)
               ? <CatalogSection key={tab} type={tab} onAdd={openAdd} onOpenReviews={openReviews} />
@@ -131,6 +158,16 @@ function Shell() {
         )}
       </main>
       <SiteFooter />
+
+      <BottomNav
+        active={tab === 'home' ? 'home' : ''}
+        onHome={() => { goHome(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+        onSearch={goSearch}
+        onPost={() => openAdd()}
+        onOpenAccount={() => setAccountModal(true)}
+        onOpenProfile={() => setProfileOpen(true)}
+        onOpenMyListings={() => setMyListings(true)}
+      />
 
       <AIHelper open={aiOpen} onClose={() => setAiOpen(false)} />
       <ChatModal />

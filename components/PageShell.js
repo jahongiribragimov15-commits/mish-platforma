@@ -12,9 +12,11 @@ import MyListingsModal from './MyListingsModal'
 import ChatModal from './ChatModal'
 import SiteFooter from './SiteFooter'
 import Notice from './Notice'
+import BottomNav from './BottomNav'
+import Icon from './Icon'
 
 // Алоҳида саҳифалар (/shops, /shop/…, /listing/…) учун умумий қобиқ.
-function Inner({ children }) {
+function Inner({ children, nav }) {
   const { t, login, logout, account, chat, closeChat, needRelogin, doneRelogin } = useStore()
   const { showInstall } = usePWA()
   const router = useRouter()
@@ -47,12 +49,22 @@ function Inner({ children }) {
         onInstall={showInstall}
       />
       <main className="app-main">
-        <div className="section-bar">
-          <button type="button" className="btn btn-ghost" onClick={() => router.push('/')}>← {t('backHome')}</button>
+        <div className="section-bar slim">
+          <button type="button" className="back-ic" onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))} aria-label={t('backShort')} title={t('backShort')}><Icon name="back" size={21} strokeWidth={2.3} /></button>
         </div>
         {children(open)}
       </main>
       <SiteFooter />
+      {nav && (
+        <BottomNav
+          onHome={() => router.push('/')}
+          onSearch={() => router.push('/?search=1')}
+          onPost={() => router.push('/?post=1')}
+          onOpenAccount={() => setAccountOpen(true)}
+          onOpenProfile={() => setProfileOpen(true)}
+          onOpenMyListings={() => setMyListings(true)}
+        />
+      )}
       <Notice />
       <ChatModal />
       <AccountModal open={accountOpen} onClose={() => setAccountOpen(false)} />
@@ -62,11 +74,11 @@ function Inner({ children }) {
   )
 }
 
-export default function PageShell({ children }) {
+export default function PageShell({ children, nav = true }) {
   return (
     <PWAProvider>
       <ErrorBoundary>
-        <Inner>{children}</Inner>
+        <Inner nav={nav}>{children}</Inner>
       </ErrorBoundary>
     </PWAProvider>
   )

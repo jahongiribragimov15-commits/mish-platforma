@@ -5,13 +5,12 @@ export default function Skeleton({ w = '100%', h = 14, r = 8, className = '', st
 
 export function CardSkeleton() {
   return (
-    <div className="card skel-card" aria-hidden="true">
-      <Skeleton h={170} r={0} className="skel-media" />
+    <div className="ltile skel-ltile" aria-hidden="true">
+      <Skeleton h={0} r={0} className="skel-ltile-media" />
       <div className="skel-body">
-        <Skeleton w="72%" h={18} />
-        <Skeleton w="44%" h={14} />
-        <Skeleton w="58%" h={22} r={10} />
-        <div className="skel-row"><Skeleton h={40} r={12} /><Skeleton h={40} r={12} /></div>
+        <Skeleton w="60%" h={18} />
+        <Skeleton w="90%" h={13} />
+        <Skeleton w="45%" h={12} />
       </div>
     </div>
   )
@@ -19,7 +18,7 @@ export function CardSkeleton() {
 
 export function GridSkeleton({ count = 6 }) {
   return (
-    <div className="grid" role="status" aria-busy="true" aria-live="polite">
+    <div className="lgrid" role="status" aria-busy="true" aria-live="polite">
       {Array.from({ length: count }, (_, i) => <CardSkeleton key={i} />)}
     </div>
   )
