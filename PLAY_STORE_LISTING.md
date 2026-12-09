@@ -36,7 +36,7 @@ MIŞ (Mish) — O'zbekiston uchun bepul e'lonlar va onlayn do'konlar platformasi
 • 🌙 Tun va kun rejimi, lotin va kirill yozuvi, rus va ingliz tillari
 
 🔐 Qulay va xavfsiz kirish:
-Telegram bot, Google, SMS kod yoki telefon/email + parol orqali kiring. Ilovani yopsangiz ham akkauntdan chiqib ketmaysiz.
+Telegram bot, Google, Apple, telefonga Telegram yoki WhatsApp orqali keladigan kod yoki telefon/email + parol orqali kiring. Ilovani yopsangiz ham akkauntdan chiqib ketmaysiz.
 
 🛡 Xavfsizlik birinchi o'rinda:
 Har bir e'lon, do'kon va chat xabarida «🚩 Shikoyat qilish» va «🚫 Bloklash» tugmalari bor. Bloklangan foydalanuvchi sizga ko'rinmaydi va yoza olmaydi. Shikoyatlar 24 soat ichida ko'rib chiqiladi.
@@ -71,7 +71,7 @@ MIŞ (Mish) — бесплатная платформа объявлений и 
 • 🌙 Тёмная и светлая тема, узбекский (латиница и кириллица), русский и английский языки
 
 🔐 Удобный и безопасный вход:
-Через Telegram-бота, Google, SMS-код или телефон/email + пароль. Вы остаётесь в аккаунте даже после закрытия приложения.
+Через Telegram-бота, Google, Apple, код на телефон в Telegram или WhatsApp, либо телефон/email + пароль. Вы остаётесь в аккаунте даже после закрытия приложения.
 
 🛡 Безопасность прежде всего:
 На каждом объявлении, магазине и сообщении в чате есть кнопки «🚩 Пожаловаться» и «🚫 Заблокировать». Заблокированный пользователь скрыт и не может вам писать. Жалобы рассматриваются в течение 24 часов.
@@ -106,7 +106,7 @@ MIŞ (Mish) is a free classifieds and online-shop platform for Uzbekistan. Find 
 • 🌙 Dark and light mode; Uzbek (Latin & Cyrillic), Russian and English
 
 🔐 Easy, secure sign-in:
-Telegram bot, Google, SMS code or phone/email + password. You stay signed in even after closing the app.
+Telegram bot, Google, Apple, a code sent to your phone via Telegram or WhatsApp, or phone/email + password. You stay signed in even after closing the app.
 
 🛡 Safety first:
 Every listing, shop and chat message has “🚩 Report” and “🚫 Block” buttons. Blocked users are hidden and can't message you. Reports are reviewed within 24 hours.
@@ -122,13 +122,13 @@ You can delete your account and all your data with one tap in Profile settings.
 
 - Data encrypted in transit: **Yes** (HTTPS everywhere)
 - Users can request data deletion: **Yes** — in-app (Profile → Delete account) and https://www.mish.uz/delete-account
-- Data shared with third parties for ads/marketing: **No**. Service providers (Supabase, Vercel, Telegram, Google, Groq/Gemini) process data on our behalf — Google treats this as *not sharing*.
+- Data shared with third parties for ads/marketing: **No**. Service providers (Supabase, Vercel, Telegram, VerifyWay, Eskiz, Google, Apple, Groq/Gemini) process data on our behalf — Google treats this as *not sharing*.
 
 | Data type | Collected | Optional? | Purpose |
 |---|---|---|---|
 | Name | Yes | Required for account | App functionality, Account management |
-| Email address | Yes | Optional (Gmail / email login) | Account management |
-| Phone number | Yes | Optional (phone login, listing contact) | App functionality, Account management |
+| Email address | Yes | Optional (Gmail / Apple / email login) | Account management |
+| Phone number | Yes | Optional (phone code login via Telegram/WhatsApp/SMS, listing contact, verified WhatsApp link) | App functionality, Account management, Fraud prevention & security |
 | User IDs (Telegram ID) | Yes | Optional (Telegram login) | Account management |
 | Precise location | Yes | Optional (only when the user drops a map pin) | App functionality |
 | Photos | Yes | Optional (listing / shop / profile photos, verification docs) | App functionality |

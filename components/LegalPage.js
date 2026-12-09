@@ -4,7 +4,7 @@ import { localize } from '@/lib/translit'
 import { LEGAL_LANGS, LANG_LABEL, UPDATED } from '@/lib/legal'
 
 // Бренд ва техник номлар кириллга ўгирилмайди (Supabase, Telegram, mish.uz ...).
-const KEEP = /(https?:\/\/\S+|[\w.-]+\.(?:uz|com)\b\S*|@\w+|mish_session|localStorage|Row Level Security|\b(?:MIŞ|Mish|Supabase|Vercel|Telegram|Gateway|Eskiz|Google|Gmail|Groq|Gemini|OpenStreetMap|Yandex|Maps|HTTPS|HttpOnly|Secure|JavaScript|scrypt|STIR|AI|SMS|GPS|ID|Android)\b)/g
+const KEEP = /(https?:\/\/\S+|[\w.-]+\.(?:uz|com)\b\S*|@\w+|mish_session|localStorage|Row Level Security|\b(?:MIŞ|Mish|Supabase|Vercel|Telegram|Gateway|Eskiz|VerifyWay|WhatsApp|Instagram|Apple|Google|Gmail|Groq|Gemini|OpenStreetMap|Yandex|Maps|HTTPS|HttpOnly|Secure|JavaScript|scrypt|STIR|AI|SMS|GPS|ID|Android)\b)/g
 const cyr = (s) => String(s).split(KEEP).map((part, i) => (i % 2 ? part : localize(part, 'cyr'))).join('')
 
 const UI = {
