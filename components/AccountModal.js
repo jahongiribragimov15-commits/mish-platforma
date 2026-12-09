@@ -2,12 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
-import { isValidPhone, normalizePhone } from '@/lib/validation'
 import Link from 'next/link'
 import Logo from './Logo'
 import PasswordAuth from './PasswordAuth'
 import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
-import { AppleLogo } from './Icon'
+import Icon, { AppleLogo } from './Icon'
 
 // Supabase'да Apple провайдери ёқилганми (очиқ /auth/v1/settings). Аниқлаб бўлмаса — null.
 async function appleReady() {
@@ -24,21 +23,20 @@ async function appleReady() {
   }
 }
 
+// v18.1: Apple провайдери ёқилмаган (ёки текшириб бўлмаган) бўлса — тугма умуман кўрсатилмайди.
+let appleCache = null
+
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
-  const [step, setStep] = useState('choose')      // choose | otp | email | telegram | password
-  const [email, setEmail] = useState('')
-  const [emailCode, setEmailCode] = useState('')
-  const [phone, setPhone] = useState('+998 ')
-  const [otpPhone, setOtpPhone] = useState('')
-  const [code, setCode] = useState('')
+  const [step, setStep] = useState('choose')      // choose | telegram
+  const [pwOpen, setPwOpen] = useState(false)     // v18.1: телефон/email + парол — очиладиган ихчам форма
+  const [appleOk, setAppleOk] = useState(appleCache === true)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [tgToken, setTgToken] = useState('')
   const [tgCode, setTgCode] = useState('')       // ботдан келган 6 хонали код
   const [tgScanned, setTgScanned] = useState(false)
   const [tgLink, setTgLink] = useState('')
-  const [freeCta, setFreeCta] = useState(false)   // Gateway баланси етмаганда чиқади
   const [appleMsg, setAppleMsg] = useState('')    // v17: Apple тугмаси остидаги хабар
   const doneRef = useRef(false)
 
@@ -59,19 +57,24 @@ export default function AccountModal({ open, onClose }) {
     if (!open) return
     doneRef.current = false
     setStep('choose')
-    setEmail('')
-    setEmailCode('')
-    setPhone('+998 ')
-    setOtpPhone('')
-    setCode('')
+    setPwOpen(false)
     setMsg('')
     setBusy(false)
     setTgToken('')
     setTgCode('')
     setTgScanned(false)
     setTgLink('')
-    setFreeCta(false)
     setAppleMsg('')
+  }, [open])
+
+  useEffect(() => {
+    if (!open || appleCache !== null) return
+    let alive = true
+    appleReady().then((r) => {
+      if (r !== null) appleCache = r
+      if (alive) setAppleOk(r === true)
+    })
+    return () => { alive = false }
   }, [open])
 
   // Текширувни useAuthSync бажаради — ойна фақат натижани эшитади.
@@ -113,8 +116,6 @@ export default function AccountModal({ open, onClose }) {
     setBusy(true)
     setMsg('')
     setAppleMsg('')
-    const ready = await appleReady()
-    if (ready === false) { setAppleMsg(t('appleNotConfigured')); setBusy(false); return }
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'apple',
@@ -127,121 +128,6 @@ export default function AccountModal({ open, onClose }) {
     }
   }
 
-  // Телефон рақамга 5 хонали код юбориш (Telegram Gateway / захира SMS).
-  const sendCode = async (e) => {
-    e.preventDefault()
-    if (!isValidPhone(phone)) { setMsg(t('phoneInvalid')); return }
-    const { value } = normalizePhone(phone)
-    try {
-      setBusy(true)
-      setMsg('')
-      setFreeCta(false)
-      const res = await fetch('/api/auth/send-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: value }),
-      })
-      const j = await res.json().catch(() => ({}))
-      if (!j.ok) {
-        // Gateway баланси етмаса — қизил хато ўрнига Telegram ботга йўналтирамиз.
-        if (j.error === 'gateway_no_balance') { setFreeCta(true); return }
-        setMsg(t('authError'))
-        return
-      }
-      setOtpPhone(value)
-      setCode('')
-      setStep('otp')
-    } catch {
-      setMsg(t('authError'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  // 5 хонали кодни тасдиқлаш.
-  const verifyCode = async (e) => {
-    e.preventDefault()
-    if (code.trim().length !== 5) { setMsg(t('codeInvalid')); return }
-    try {
-      setBusy(true)
-      setMsg('')
-      const res = await fetch('/api/auth/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: otpPhone || normalizePhone(phone).value, code: code.trim() }),
-      })
-      const j = await res.json().catch(() => ({}))
-      if (!j.ok) { setMsg(t('codeInvalid')); return }
-      const p = j.profile || {}
-      finish({
-        provider: 'phone',
-        authId: p.authId || '',
-        name: p.name || '',
-        phone: p.phone || otpPhone || normalizePhone(phone).value,
-        telegram: '',
-        photo: p.photo_url || '',
-        ownerProof: j.ownerProof || '',
-        uid: j.uid || '',
-        session: j.session || '',
-      })
-    } catch {
-      setMsg(t('codeInvalid'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  // Email (Gmail) манзилга 6 хонали код юбориш.
-  const sendEmailCode = async (e) => {
-    e?.preventDefault()
-    const value = email.trim().toLowerCase()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) { setMsg(t('emailInvalid')); return }
-    if (!isSupabaseEnabled) { setMsg(t('authError')); return }
-    try {
-      setBusy(true)
-      setMsg('')
-      const { error } = await supabase.auth.signInWithOtp({
-        email: value,
-        options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
-      })
-      if (error) { setMsg(t(error.status === 429 ? 'emailTooMany' : 'authError')); return }
-      setEmail(value)
-      setEmailCode('')
-      setStep('email')
-    } catch {
-      setMsg(t('authError'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  // 6 хонали email кодини тасдиқлаш.
-  const verifyEmailCode = async (e) => {
-    e.preventDefault()
-    if (emailCode.length !== 6) { setMsg(t('codeInvalid')); return }
-    try {
-      setBusy(true)
-      setMsg('')
-      const { data, error } = await supabase.auth.verifyOtp({ email, token: emailCode, type: 'email' })
-      const u = data?.user
-      if (error || !u) { setMsg(t('codeInvalid')); return }
-      const meta = u.user_metadata || {}
-      finish({
-        provider: 'email',
-        authId: u.id,
-        name: meta.full_name || meta.name || u.email,
-        email: u.email || email,
-        phone: '',
-        telegram: '',
-        photo: meta.avatar_url || '',
-      })
-    } catch {
-      setMsg(t('codeInvalid'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   // Тугма босилганда ноёб session_token олинади ва шу браузерда сақланади.
   // window.open ИШЛАТИЛМАЙДИ (iPhone Safari'да оппоқ ойна очилишига сабаб бўлади) —
   // балки фойдаланувчи қўлда босадиган ҳақиқий ҳавола кўрсатилади.
@@ -249,7 +135,6 @@ export default function AccountModal({ open, onClose }) {
     if (!isSupabaseEnabled) { setMsg(t('authError')); return }
     if (!TELEGRAM_BOT_NAME) { setMsg(t('telegramNotConfigured')); return }
     setMsg('')
-    setFreeCta(false)
     setBusy(true)
     try {
       const res = await fetch('/api/telegram/start', { method: 'POST' })
@@ -291,142 +176,60 @@ export default function AccountModal({ open, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-small" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-small auth-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2>{t('loginTitle')}</h2>
           <button className="modal-close" onClick={onClose} aria-label="close">×</button>
         </div>
         <div className="modal-body">
           <div className="auth-logo">
-            <Logo variant="wordmark" size={50} className="auth-logo-mark" />
+            <Logo variant="wordmark" size={40} className="auth-logo-mark" />
             <span className="auth-logo-sub">{t('brandTagline')}</span>
           </div>
           <p className="modal-sub">{t('loginSubtitle')}</p>
 
           {step === 'choose' && (
-            <>
-              {/* Gmail манзилга 6 хонали код */}
-              <form className="phone-form" onSubmit={sendEmailCode} noValidate>
-                <label className="field">
-                  <span className="field-label">{t('emailLabel')}</span>
-                  <input
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="example@gmail.com"
-                  />
-                </label>
-                <button type="submit" className="btn btn-primary" disabled={busy}>✉️ {t('emailCodeBtn')}</button>
-              </form>
+            <div className="auth-choose">
+              {/* 1) Telegram — энг юқорида, ёрқин асосий тугма. */}
+              {TELEGRAM_BOT_NAME && (
+                <button type="button" className="auth-tg" onClick={openTelegram} disabled={busy}>
+                  <span className="auth-tg-ic" aria-hidden="true">✈</span>
+                  <span className="auth-tg-text">
+                    <b>{t('authTgTitle')}</b>
+                    <small>{t('authTgSub', { bot: TELEGRAM_BOT_NAME })}</small>
+                  </span>
+                  <span className="auth-tg-badge">⭐ {t('recommended')}</span>
+                </button>
+              )}
 
-              <p className="auth-or"><span>{t('or')}</span></p>
-
-              {/* 1) Telegram — энг юқорида, яшил «Тавсия этилади ⭐» белгиси билан. */}
               <div className="login-options">
-                {TELEGRAM_BOT_NAME && (
-                  <button type="button" className="login-provider telegram recommended" onClick={openTelegram} disabled={busy}>
-                    <span className="provider-ic">✈</span>
-                    <span className="provider-label">{t('loginTelegram')}</span>
-                    <span className="rec-badge">⭐ {t('recommended')}</span>
-                  </button>
-                )}
-                {/* 2) Google (Gmail) */}
+                {/* 2) Google — бир босишда OAuth */}
                 <button type="button" className="login-provider google" onClick={doGoogle} disabled={busy}>
                   <span className="provider-ic">G</span>
-                  <span className="provider-label">{t('loginGoogle')}</span>
+                  <span className="provider-label">{t('authGoogle')}</span>
                 </button>
-                {/* 2.1) Apple (iCloud) — расмий қора/оқ услубда */}
-                <button type="button" className="login-provider apple" onClick={doApple} disabled={busy}>
-                  <span className="provider-ic"><AppleLogo size={20} /></span>
-                  <span className="provider-label">{t('loginApple')} <small>(iCloud)</small></span>
-                </button>
-                {/* 3) Телефон/Email + парол — SMS кодсиз, бепул */}
-                <button type="button" className="login-provider password" onClick={() => { setMsg(''); setStep('password') }} disabled={busy}>
-                  <span className="provider-ic">🔑</span>
-                  <span className="provider-label">{t('loginPassword')}</span>
-                </button>
+                {/* 2.1) Apple — фақат Supabase'да созланган бўлса */}
+                {appleOk && (
+                  <button type="button" className="login-provider apple" onClick={doApple} disabled={busy}>
+                    <span className="provider-ic"><AppleLogo size={20} /></span>
+                    <span className="provider-label">{t('loginApple')}</span>
+                  </button>
+                )}
               </div>
               {appleMsg && <p className="form-error apple-msg" role="alert">{appleMsg}</p>}
 
-              {freeCta && (
-                <div className="free-cta">
-                  <p className="free-cta-text">{t('tgFreeHint')}</p>
-                  <button type="button" className="btn btn-primary" onClick={openTelegram} disabled={busy}>
-                    ✈ {t('loginTelegram')}
-                  </button>
-                </div>
-              )}
-
-              <p className="auth-or"><span>{t('or')}</span></p>
-
-              {/* 3) Телефон рақам + «Код олиш» */}
-              <form className="phone-form" onSubmit={sendCode}>
-                <label className="field">
-                  <span className="field-label">{t('phoneLabel')}</span>
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder={t('phonePlaceholder')}
-                    inputMode="tel"
-                  />
-                </label>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  📩 {t('phoneCodeBtn')}
+              {/* 3) Телефон ёки email + парол — очиладиган ихчам форма */}
+              <div className={'auth-pw' + (pwOpen ? ' open' : '')}>
+                <button type="button" className="auth-pw-toggle" aria-expanded={pwOpen} onClick={() => { setMsg(''); setPwOpen((v) => !v) }}>
+                  <span className="provider-ic">🔑</span>
+                  <span className="provider-label">{t('loginPassword')}</span>
+                  <Icon name="chevron" size={18} className="auth-pw-chev" />
                 </button>
-              </form>
-
-              {msg && <p className="form-error">{msg}</p>}
-            </>
-          )}
-
-          {step === 'password' && <PasswordAuth onDone={finish} onCancel={() => { setStep('choose'); setMsg('') }} />}
-
-          {step === 'otp' && (
-            <form onSubmit={verifyCode}>
-              <p className="modal-sub">{t('phoneCodeSent')}</p>
-              <label className="field">
-                <span className="field-label">{t('codeLabel')}</span>
-                <input
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  inputMode="numeric"
-                  maxLength={5}
-                  placeholder="00000"
-                  autoFocus
-                />
-              </label>
-              {msg && <p className="form-error">{msg}</p>}
-              <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => { setStep('choose'); setCode(''); setMsg('') }}>{t('cancel')}</button>
-                <button type="submit" className="btn btn-primary" disabled={busy}>{t('codeVerify')}</button>
+                {pwOpen && <PasswordAuth onDone={finish} onCancel={() => setPwOpen(false)} />}
               </div>
-            </form>
-          )}
 
-          {step === 'email' && (
-            <form className="phone-form" onSubmit={verifyEmailCode}>
-              <p className="modal-sub">{t('emailCodeSent', { email })}</p>
-              <label className="field">
-                <span className="field-label">{t('emailCodeLabel')}</span>
-                <input
-                  value={emailCode}
-                  onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  placeholder="000000"
-                  autoFocus
-                />
-              </label>
               {msg && <p className="form-error">{msg}</p>}
-              <div className="modal-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => { setStep('choose'); setMsg('') }}>{t('cancel')}</button>
-                <button type="submit" className="btn btn-primary" disabled={busy}>{t('codeVerify')}</button>
-              </div>
-              <button type="button" className="btn-link" onClick={() => sendEmailCode()} disabled={busy}>↻ {t('resendCode')}</button>
-            </form>
+            </div>
           )}
 
           {step === 'telegram' && (

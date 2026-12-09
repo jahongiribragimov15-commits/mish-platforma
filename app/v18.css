@@ -244,3 +244,33 @@
   .gd-phone { height: 200px; width: 196px; }
   .gd-steps li { font-size: 13px; }
 }
+
+/* v18.1: ихчам кириш ойнаси — Telegram (асосий), Google, керак бўлса Apple, очиладиган парол формаси */
+.auth-modal .auth-logo { margin-bottom: 4px; }
+.auth-modal .modal-sub { margin: 0 0 14px; font-size: 13.5px; }
+.auth-choose { display: flex; flex-direction: column; gap: 10px; }
+.auth-tg { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 6px; border: 0; border-radius: 16px; padding: 13px 14px; color: #fff; text-align: left; font: inherit; cursor: pointer; background: linear-gradient(135deg, #2AABEE 0%, #1E88D9 100%); box-shadow: 0 10px 24px -12px rgba(34, 158, 217, .85); transition: transform .18s, box-shadow .18s; }
+.auth-tg:hover { transform: translateY(-1px); box-shadow: 0 14px 28px -12px rgba(34, 158, 217, .95); }
+.auth-tg:active:not(:disabled) { transform: scale(.98); }
+.auth-tg:disabled { opacity: .7; cursor: default; }
+.auth-tg-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: 0 0 auto; background: rgba(255, 255, 255, .22); font-size: 20px; }
+.auth-tg-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.auth-tg-text b { font-size: 16px; font-weight: 800; line-height: 1.2; }
+.auth-tg-text small { font-size: 12.5px; font-weight: 600; opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-tg-badge { position: absolute; top: -9px; right: 12px; background: #fff; color: #1E88D9; border: 1px solid rgba(30, 136, 217, .25); border-radius: 999px; padding: 2px 8px; font-size: 10.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 10px -4px rgba(30, 136, 217, .5); }
+.auth-choose .login-options { gap: 8px; }
+.auth-choose .login-provider { padding: 11px 14px; font-size: 14.5px; }
+.auth-choose .provider-ic { width: 28px; height: 28px; }
+.auth-pw { border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: hidden; transition: border-color .18s; }
+.auth-pw.open { border-color: var(--blue); }
+.auth-pw-toggle { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: transparent; padding: 11px 14px; font: inherit; font-size: 14.5px; font-weight: 700; color: inherit; cursor: pointer; }
+.auth-pw-toggle .provider-ic { background: #0F1E3D; }
+.auth-pw-chev { flex: 0 0 auto; color: var(--muted); transform: rotate(90deg); transition: transform .2s; }
+.auth-pw.open .auth-pw-chev { transform: rotate(-90deg); }
+.auth-pw .pw-form { padding: 2px 14px 14px; animation: authPwIn .22s ease; }
+.auth-pw .pw-form .modal-actions { margin-top: 4px; }
+.auth-modal .legal-note { margin-top: 12px; }
+@keyframes authPwIn { from { opacity: 0; transform: translateY(-4px); } }
+[data-theme="dark"] .auth-pw { background: hsl(222, 38%, 13%); }
+[data-theme="dark"] .auth-pw-toggle .provider-ic { background: hsl(217, 40%, 26%); }
+@media (prefers-reduced-motion: reduce) { .auth-pw .pw-form { animation: none; } .auth-tg, .auth-pw-chev { transition: none; } }
