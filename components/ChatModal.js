@@ -19,6 +19,7 @@ import PinFlow from './PinPad'
 import ChatStoriesBar from './ChatStoriesBar'
 import { useLongPress } from '@/lib/useLongPress'
 import { lockVault, useVaultOpen, vaultToken } from '@/lib/vault'
+import { REACTIONS } from '@/lib/reactions'
 
 const ERRORS = {
   not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany',
@@ -26,6 +27,7 @@ const ERRORS = {
   saved_not_ready: 'savedNotReady', username_not_ready: 'usernameNotReady',
   // v18
   vault_locked: 'vaultLocked', vault_not_ready: 'vaultNotReady', flags_not_ready: 'flagsNotReady',
+  react_not_ready: 'reactNotReady', forward_not_ready: 'forwardNotReady',
   edit_not_ready: 'editNotReady', edit_expired: 'editExpired', pin_limit: 'chatPinLimit', not_found: 'chatError',
   ...UPLOAD_ERRORS,
 }
@@ -191,6 +193,10 @@ export default function ChatModal() {
   // Ҳар сўров — янги PIN ойнаси (аввалгисининг ҳолати қолмаслиги учун id).
   const askPin = (flow) => setPinFlow({ ...flow, id: Date.now() })
   const [editing, setEditing] = useState(null)
+  // v19.1: узатиш ойнаси ва иккиланган босиш (❤️).
+  const [fwdMsg, setFwdMsg] = useState(null)
+  const [fwdBusy, setFwdBusy] = useState(false)
+  const tapRef = useRef({ id: '', at: 0 })
   const vaultOpen = useVaultOpen()
   const hiddenRef = useRef(null)
   const loadHiddenRef = useRef(null)
@@ -391,6 +397,52 @@ export default function ChatModal() {
     setActiveMsg('')
     const r = await api('/api/saved', { account, method: 'POST', body: { fromMessage: m.id } })
     if (r.ok) { showNotice(t('savedDone'), 'shield'); refreshInbox() } else showNotice(t(ERRORS[r.error] || 'chatError'), 'error')
+  }
+  // v19.1: реакция — аввал дарҳол кўрсатилади, сўнг сервер жавоби билан тенглаштирилади (бир одам — бир реакция).
+  const withReaction = (list, emoji) => {
+    const mineNow = (list || []).find((r) => r.mine)?.emoji
+    let next = (list || []).map((r) => (r.mine ? { ...r, count: r.count - 1, mine: false } : r)).filter((r) => r.count > 0)
+    if (mineNow !== emoji) {
+      const hit = next.find((r) => r.emoji === emoji)
+      next = hit ? next.map((r) => (r === hit ? { ...r, count: r.count + 1, mine: true } : r)) : [...next, { emoji, count: 1, mine: true }]
+    }
+    return next
+  }
+  const react = async (m, emoji) => {
+    setActiveMsg('')
+    const before = m.reactions || []
+    const setR = (reactions) => setMessages((list) => (list || []).map((x) => (x.id === m.id ? { ...x, reactions } : x)))
+    setR(withReaction(before, emoji))
+    const r = await api('/api/chat/react', { account, method: 'POST', body: { id: m.id, emoji } })
+    if (r.ok) setR(r.reactions)
+    else { setR(before); showNotice(t(ERRORS[r.error] || 'chatError'), 'error') }
+  }
+  // Хабарни исталган чатга (ёки Shaxsiy seyf'га) узатиш: қабул қилувчида «Uzatildi: @username» белгиси билан.
+  const forwardTo = async (m, target) => {
+    if (fwdBusy) return
+    setFwdBusy(true)
+    const r = target === 'saved'
+      ? await api('/api/saved', { account, method: 'POST', body: { fromMessage: m.id } })
+      : await api('/api/chat', { account, method: 'POST', body: { listingId: target.listingId, peer: target.peer, forward: m.id } })
+    setFwdBusy(false)
+    if (!r.ok) { showNotice(t(ERRORS[r.error] || 'chatError'), 'error'); return }
+    setFwdMsg(null)
+    showNotice(t(target === 'saved' ? 'savedDone' : 'fwdDone', { name: target === 'saved' ? '' : target.peerName || 'MIŞ' }), target === 'saved' ? 'shield' : undefined)
+    if (target !== 'saved' && target.listingId === listingId && target.peer === peer) load()
+    refreshInbox()
+  }
+  const bubbleTap = (m) => {
+    const now = Date.now()
+    // Тез иккинчи босиш — ❤️ (меню очилмайди).
+    if (!isSaved && tapRef.current.id === m.id && now - tapRef.current.at < 320) {
+      tapRef.current = { id: '', at: 0 }
+      setActiveMsg('')
+      const mine = (m.reactions || []).find((r) => r.mine)?.emoji
+      if (mine !== REACTIONS[0]) react(m, REACTIONS[0])
+      return
+    }
+    tapRef.current = { id: m.id, at: now }
+    setActiveMsg((v) => (v === m.id ? '' : m.id))
   }
   const removeSaved = async (m) => {
     setActiveMsg('')
@@ -750,7 +802,7 @@ export default function ChatModal() {
               {showDay && <div className="day-chip"><span>{day}</span></div>}
               <div
                 className={'bubble ' + (m.mine ? 'out' : 'in') + (visual ? ' has-media' : '') + (visual && !m.body && !m.fwd ? ' bare' : '') + (active ? ' active' : '')}
-                onClick={() => setActiveMsg((v) => (v === m.id ? '' : m.id))}
+                onClick={() => bubbleTap(m)}
               >
                 {m.fwd && <span className="bubble-fwd"><Icon name="forward" size={13} strokeWidth={2.2} /> {t('fwdFrom', { name: m.fwd.name })}</span>}
                 {m.listing && (
@@ -764,6 +816,15 @@ export default function ChatModal() {
                 {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : m.body && <span className="bubble-text">{m.body}</span>}
                 <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}{m.mine && !isSaved && <Icon name={m.read ? 'checks' : 'check'} size={15} className={m.read ? 'read' : ''} />}</small>
               </div>
+              {!isSaved && m.reactions?.length > 0 && (
+                <div className="react-pills">
+                  {m.reactions.map((r) => (
+                    <button key={r.emoji} type="button" className={'react-pill' + (r.mine ? ' mine' : '')} onClick={() => react(m, r.emoji)} aria-pressed={r.mine}>
+                      <span>{r.emoji}</span>{r.count > 0 && <b>{r.count}</b>}
+                    </button>
+                  ))}
+                </div>
+              )}
               {active && (
                 <div className="msg-actions">
                   {isSaved ? (
@@ -774,6 +835,13 @@ export default function ChatModal() {
                     </>
                   ) : (
                     <>
+                      {/* v19.1: тезкор реакциялар */}
+                      <div className="react-bar" role="group" aria-label={t('reactLabel')}>
+                        {REACTIONS.map((e) => (
+                          <button key={e} type="button" className={'react-btn' + ((m.reactions || []).some((r) => r.mine && r.emoji === e) ? ' on' : '')} onClick={() => react(m, e)}>{e}</button>
+                        ))}
+                      </div>
+                      <button type="button" className="msg-act fwd" onClick={() => { setActiveMsg(''); setFwdMsg(m) }}><Icon name="forward" size={15} strokeWidth={2.1} /> {t('fwdBtn')}</button>
                       {/* v18: 1 босишда «Shaxsiy seyf»га — кимдан олингани билан. */}
                       <button type="button" className="msg-act vault" onClick={() => toSaved(m)}><Icon name="lock" size={15} strokeWidth={2.1} /> {t('savedForward')}</button>
                       {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
@@ -876,6 +944,31 @@ export default function ChatModal() {
                   <em>{t('chatBgGallery')}</em>
                   <input type="file" accept="image/*" hidden onChange={(e) => { chooseBg('custom', e.target.files?.[0]); e.target.value = '' }} />
                 </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fwdMsg && (
+        <div className="modal-overlay sheet-overlay" onClick={() => setFwdMsg(null)}>
+          <div className="modal modal-small sheet chat-sheet fwd-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-grip" aria-hidden="true" />
+            <div className="modal-head"><h2>{t('fwdTitle')}</h2><button type="button" className="modal-close" onClick={() => setFwdMsg(null)} aria-label={t('close')}><Icon name="close" size={20} /></button></div>
+            <div className="modal-body">
+              <p className="fwd-preview"><Icon name="forward" size={14} strokeWidth={2.2} /> {fwdMsg.body || t(fwdMsg.media ? 'kindFile' : fwdMsg.voiceUrl ? 'voiceMessage' : 'chatError')}</p>
+              <div className="fwd-list">
+                <button type="button" className="thread v14 saved-thread" disabled={fwdBusy} onClick={() => forwardTo(fwdMsg, 'saved')}>
+                  <SavedAvatar size={44} />
+                  <span className="thread-main"><strong>{t('savedMessages')}</strong><em>{t('savedForwardSub')}</em></span>
+                </button>
+                {visibleThreads.map((th) => (
+                  <button key={th.listingId + th.peer} type="button" className="thread v14" disabled={fwdBusy} onClick={() => forwardTo(fwdMsg, th)}>
+                    <Avatar name={th.peerName || 'MIŞ'} size={44} />
+                    <span className="thread-main"><strong>{th.peerName || 'MIŞ'}</strong><em>{th.title || (th.listingId === DIRECT_ID ? t('chatDirect') : '')}</em></span>
+                  </button>
+                ))}
+                {visibleThreads.length === 0 && <p className="chat-note">{t('fwdNoChats')}</p>}
               </div>
             </div>
           </div>

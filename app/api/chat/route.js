@@ -2,7 +2,7 @@ import { supaFetch } from '@/lib/telegramServer'
 import { verifiedFlags } from '@/lib/server/socialVerify'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
-import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
+import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, readReactions, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 import { vaultState } from '@/lib/server/vault'
 
@@ -72,7 +72,8 @@ export async function GET(req) {
         })
       }
       const info = q.get('info') ? await peerInfo(listing, peer, me.uid, list.length > 0).catch(() => null) : undefined
-      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid)), ...(info !== undefined ? { peer: info } : {}) })
+      const reacts = await readReactions(list.map((m) => m.id), me.uid).catch(() => ({}))
+      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid, reacts[m.id] || [])), ...(info !== undefined ? { peer: info } : {}) })
     }
 
     // v18: ?hidden=1 — фақат яширин чатлар (PIN бўлса, аввал seyf очилган бўлиши керак).
@@ -121,13 +122,34 @@ export async function GET(req) {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function POST(req) {
   const { me, error } = await guard(req)
   if (error) return error
   if (!(await rateLimit('chat:' + me.uid, 30, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
   const listingId = String(b.listingId || '')
-  const content = readContent(b, me.uid)
+  // v19.1: { forward: <хабар id> } — иштирок этган суҳбатдаги хабарни шу чатга узатиш («Uzatildi: @username»).
+  let content
+  let fwdName = ''
+  if (b.forward) {
+    const fid = String(b.forward)
+    if (!UUID_RE.test(fid) || !isId(listingId) || listingId === SAVED_ID) return fail('bad_input')
+    const src = (await rows(`/messages?id=eq.${fid}&select=*&limit=1`).catch(() => []))[0]
+    if (!src || (src.sender_uid !== me.uid && src.receiver_uid !== me.uid)) return fail('not_found', 404)
+    // Мазмун базадаги тасдиқланган қийматлардан нусхаланади (файл манзили қайта текширилмайди — у аввал текширилган).
+    content = {
+      text: src.body || '', voice: src.voice_url || '', peaks: src.voice_peaks || '', media: src.media_url ? {} : null,
+      columns: {
+        body: src.body || '',
+        ...(src.voice_url ? { voice_url: src.voice_url, voice_seconds: src.voice_seconds || 0 } : {}),
+        ...(src.voice_peaks ? { voice_peaks: src.voice_peaks } : {}),
+        ...(src.media_url ? { media_url: src.media_url, media_kind: src.media_kind, media_name: src.media_name, media_size: src.media_size, media_meta: src.media_meta || {} } : {}),
+      },
+    }
+    fwdName = clip(await senderLabel(src), 80) || 'MIŞ'
+  } else content = readContent(b, me.uid)
   if (!isId(listingId) || listingId === SAVED_ID || content.bad) return fail('bad_input')
   const { voice, media, peaks } = content
 
@@ -190,12 +212,15 @@ export async function POST(req) {
       sender_name: clip(profile?.name || b.senderName, 80) || 'MIŞ',
       receiver_name: clip(receiverName, 80),
       ...content.columns,
+      ...(fwdName ? { fwd_name: fwdName } : {}),
     }
     const insert = (data) => supaFetch('/messages', { method: 'POST', body: JSON.stringify(data) })
     let r = await insert(row)
     if (!r?.ok) {
       const errText = r ? await r.text().catch(() => '') : ''
       // supabase_v14.sql ҳали ишга туширилмаган: овоз тўлқинсиз кетади, файл эса аниқ хато қайтаради.
+      // supabase_v19_1.sql ҳали ишга туширилмаган: белгисиз узатмаймиз.
+      if (fwdName && missingColumn(errText)) return fail('forward_not_ready', 503)
       if (media && (missingColumn(errText) || /messages_body_check/.test(errText))) return fail('media_not_ready', 503)
       if (peaks && missingColumn(errText)) { delete row.voice_peaks; r = await insert(row) }
     }
@@ -209,7 +234,6 @@ export async function POST(req) {
 
 // v18: ўзи юборган хабарни таҳрирлаш (48 соат ичида). { id, body } → «tahrirlangan» белгиси.
 const EDIT_HOURS = 48
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function PATCH(req) {
   const { me, error } = await guard(req)

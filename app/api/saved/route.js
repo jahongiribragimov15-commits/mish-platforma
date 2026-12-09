@@ -1,6 +1,6 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
-import { rows, readContent, mediaOf } from '@/lib/server/chat'
+import { rows, readContent, mediaOf, senderLabel } from '@/lib/server/chat'
 import { getListingRow, listingSummary } from '@/lib/server/publicSeo'
 import { vaultState } from '@/lib/server/vault'
 
@@ -40,16 +40,6 @@ async function guard(req) {
 async function locked(req, uid) {
   const v = await vaultState(req, uid).catch(() => ({ open: false, pin: true }))
   return v.open ? null : fail('vault_locked', 403)
-}
-
-// Узатилган хабар кимдан: дўкон чатида дўкон эгаси ёзган бўлса — дўкон номи, бўлмаса @username ёки исм.
-async function senderLabel(m) {
-  if (String(m.listing_id || '').startsWith('shop-')) {
-    const shop = (await rows(`/shops?id=eq.${enc(m.listing_id.slice(5))}&select=name,owner_key&limit=1`).catch(() => []))[0]
-    if (shop && shop.owner_key === m.sender_uid && shop.name) return shop.name
-  }
-  const p = (await rows(`/profiles?uid=eq.${enc(m.sender_uid)}&select=username&limit=1`).catch(() => []))[0]
-  return p?.username ? '@' + p.username : m.sender_name || 'MIŞ'
 }
 
 async function dbFail(res) {
