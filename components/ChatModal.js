@@ -19,7 +19,8 @@ import PinFlow from './PinPad'
 import ChatStoriesBar from './ChatStoriesBar'
 import { useLongPress } from '@/lib/useLongPress'
 import { lockVault, useVaultOpen, vaultToken } from '@/lib/vault'
-import { REACTIONS } from '@/lib/reactions'
+import { REACTIONS, EMOJI_SET, firstEmoji } from '@/lib/reactions'
+import { swipeHandlers } from '@/lib/swipeReply'
 
 const ERRORS = {
   not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany',
@@ -27,7 +28,7 @@ const ERRORS = {
   saved_not_ready: 'savedNotReady', username_not_ready: 'usernameNotReady',
   // v18
   vault_locked: 'vaultLocked', vault_not_ready: 'vaultNotReady', flags_not_ready: 'flagsNotReady',
-  react_not_ready: 'reactNotReady', forward_not_ready: 'forwardNotReady',
+  reply_not_ready: 'replyNotReady', react_not_ready: 'reactNotReady', forward_not_ready: 'forwardNotReady',
   edit_not_ready: 'editNotReady', edit_expired: 'editExpired', pin_limit: 'chatPinLimit', not_found: 'chatError',
   ...UPLOAD_ERRORS,
 }
@@ -197,6 +198,11 @@ export default function ChatModal() {
   const [fwdMsg, setFwdMsg] = useState(null)
   const [fwdBusy, setFwdBusy] = useState(false)
   const tapRef = useRef({ id: '', at: 0 })
+  // v19.2: жавоб (иқтибос), ўнгга суриш ва «+» эмодзи танлагич.
+  const [replyTo, setReplyTo] = useState(null)
+  const [emojiFor, setEmojiFor] = useState(null)
+  const [emojiText, setEmojiText] = useState('')
+  const swipeRef = useRef({ cur: null, swipedAt: 0 })
   const vaultOpen = useVaultOpen()
   const hiddenRef = useRef(null)
   const loadHiddenRef = useRef(null)
@@ -245,6 +251,8 @@ export default function ChatModal() {
     setError(inThread && !peer ? 'chatNoOwner' : '')
     setQuery(inThread ? '' : chat?.search || '')
     setEditing(null)
+    setReplyTo(null)
+    setEmojiFor(null)
     setRowMenu(null)
     countRef.current = 0
     if (!inThread) {
@@ -431,8 +439,27 @@ export default function ChatModal() {
     if (target !== 'saved' && target.listingId === listingId && target.peer === peer) load()
     refreshInbox()
   }
+  const startReply = (m) => {
+    setActiveMsg('')
+    if (editing) cancelEdit()
+    setReplyTo(m)
+    setToolsOpen(false)
+    setTimeout(() => inputRef.current?.focus(), 60)
+  }
+  // Иқтибосга босилса — асл хабарга ўтиб, қисқа вақт ажратиб кўрсатилади.
+  const jumpTo = (id) => {
+    const el = document.getElementById('msg-' + id)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.classList.remove('flash')
+    void el.offsetWidth
+    el.classList.add('flash')
+    setTimeout(() => el.classList.remove('flash'), 1600)
+  }
+  const quoteLabel = (q) => q.body || t({ image: 'kindPhoto', video: 'kindVideo', voice: 'voiceMessage' }[q.kind] || 'kindFile')
   const bubbleTap = (m) => {
     const now = Date.now()
+    if (now - swipeRef.current.swipedAt < 450) return // сурилгандан кейинги тасодифий «click»
     // Тез иккинчи босиш — ❤️ (меню очилмайди).
     if (!isSaved && tapRef.current.id === m.id && now - tapRef.current.at < 320) {
       tapRef.current = { id: '', at: 0 }
@@ -519,9 +546,10 @@ export default function ChatModal() {
       return true
     }
     const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
-    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, senderName, body: '', ...payload } })
+    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, senderName, body: '', ...(replyTo ? { replyTo: replyTo.id } : {}), ...payload } })
     if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
     setError('')
+    setReplyTo(null)
     await load()
     refreshInbox()
     return true
@@ -798,13 +826,20 @@ export default function ChatModal() {
           const legacy = LEGACY_STICKER.test(m.body || '')
           const active = activeMsg === m.id
           return (
-            <div key={m.id} className={'msg-row' + (m.mine ? ' mine' : '')}>
+            <div key={m.id} id={'msg-' + m.id} className={'msg-row' + (m.mine ? ' mine' : '')}>
               {showDay && <div className="day-chip"><span>{day}</span></div>}
               <div
                 className={'bubble ' + (m.mine ? 'out' : 'in') + (visual ? ' has-media' : '') + (visual && !m.body && !m.fwd ? ' bare' : '') + (active ? ' active' : '')}
                 onClick={() => bubbleTap(m)}
+                {...(isSaved ? {} : swipeHandlers(swipeRef.current, () => startReply(m)))}
               >
                 {m.fwd && <span className="bubble-fwd"><Icon name="forward" size={13} strokeWidth={2.2} /> {t('fwdFrom', { name: m.fwd.name })}</span>}
+                {m.reply && (
+                  <button type="button" className="bubble-reply" onClick={(e) => { e.stopPropagation(); jumpTo(m.reply.id) }}>
+                    <strong>{m.reply.mine ? t('replyYou') : peerName}</strong>
+                    <span>{quoteLabel(m.reply)}</span>
+                  </button>
+                )}
                 {m.listing && (
                   <Link className="bubble-listing" href={'/listing/' + m.listing.id} onClick={(e) => { e.stopPropagation(); closeChat() }}>
                     {m.listing.image ? <img src={m.listing.image} alt="" loading="lazy" decoding="async" /> : <span className="bubble-listing-ph"><Icon name="tag" size={22} /></span>}
@@ -840,7 +875,13 @@ export default function ChatModal() {
                         {REACTIONS.map((e) => (
                           <button key={e} type="button" className={'react-btn' + ((m.reactions || []).some((r) => r.mine && r.emoji === e) ? ' on' : '')} onClick={() => react(m, e)}>{e}</button>
                         ))}
+                        {/* v19.2: ўз танлаган бошқа эмодзим бўлса — шу ерда кўринади */}
+                        {(m.reactions || []).filter((r) => r.mine && !REACTIONS.includes(r.emoji)).map((r) => (
+                          <button key={r.emoji} type="button" className="react-btn on" onClick={() => react(m, r.emoji)}>{r.emoji}</button>
+                        ))}
+                        <button type="button" className="react-btn plus" aria-label={t('emojiMore')} onClick={() => { setActiveMsg(''); setEmojiText(''); setEmojiFor(m) }}><Icon name="plus" size={20} strokeWidth={2.4} /></button>
                       </div>
+                      <button type="button" className="msg-act reply" onClick={() => startReply(m)}><Icon name="undo" size={15} strokeWidth={2.2} /> {t('replyBtn')}</button>
                       <button type="button" className="msg-act fwd" onClick={() => { setActiveMsg(''); setFwdMsg(m) }}><Icon name="forward" size={15} strokeWidth={2.1} /> {t('fwdBtn')}</button>
                       {/* v18: 1 босишда «Shaxsiy seyf»га — кимдан олингани билан. */}
                       <button type="button" className="msg-act vault" onClick={() => toSaved(m)}><Icon name="lock" size={15} strokeWidth={2.1} /> {t('savedForward')}</button>
@@ -876,6 +917,13 @@ export default function ChatModal() {
             </div>
           )}
           {/* v18: таҳрирлаш режими — эски матн тепада, ✕ билан бекор қилинади. */}
+          {replyTo && !editing && (
+            <div className="edit-bar reply-bar">
+              <Icon name="undo" size={18} className="edit-bar-ic" />
+              <span className="edit-bar-text"><strong>{t('replyingTo', { name: replyTo.mine ? t('replyYou') : peerName })}</strong><em>{quoteLabel({ body: replyTo.body, kind: replyTo.media?.kind || (replyTo.voiceUrl ? 'voice' : '') })}</em></span>
+              <button type="button" className="edit-bar-x" onClick={() => setReplyTo(null)} aria-label={t('cancel')}><Icon name="close" size={18} /></button>
+            </div>
+          )}
           {editing && (
             <div className="edit-bar">
               <Icon name="pen" size={18} className="edit-bar-ic" />
@@ -949,6 +997,28 @@ export default function ChatModal() {
           </div>
         </div>
       )}
+
+      {emojiFor && (() => {
+        const picked = firstEmoji(emojiText)
+        const pick = (e) => { const cur = (messages || []).find((x) => x.id === emojiFor.id) || emojiFor; setEmojiFor(null); react(cur, e) }
+        return (
+          <div className="modal-overlay sheet-overlay" onClick={() => setEmojiFor(null)}>
+            <div className="modal modal-small sheet chat-sheet emoji-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="sheet-grip" aria-hidden="true" />
+              <div className="modal-head"><h2>{t('emojiTitle')}</h2><button type="button" className="modal-close" onClick={() => setEmojiFor(null)} aria-label={t('close')}><Icon name="close" size={20} /></button></div>
+              <div className="modal-body">
+                <form className="emoji-input" onSubmit={(e) => { e.preventDefault(); if (picked) pick(picked) }}>
+                  <input value={emojiText} onChange={(e) => setEmojiText(e.target.value)} placeholder={t('emojiInputPh')} maxLength={24} autoComplete="off" />
+                  <button type="submit" className="btn btn-primary sm" disabled={!picked}>{picked ? <span className="emoji-picked">{picked}</span> : null} {t('emojiGo')}</button>
+                </form>
+                <div className="emoji-grid">
+                  {EMOJI_SET.map((e, i) => <button key={e + i} type="button" onClick={() => pick(e)}>{e}</button>)}
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {fwdMsg && (
         <div className="modal-overlay sheet-overlay" onClick={() => setFwdMsg(null)}>

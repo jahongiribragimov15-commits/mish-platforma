@@ -2,7 +2,7 @@ import { supaFetch } from '@/lib/telegramServer'
 import { verifiedFlags } from '@/lib/server/socialVerify'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
-import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, readReactions, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
+import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 import { vaultState } from '@/lib/server/vault'
 
@@ -73,7 +73,8 @@ export async function GET(req) {
       }
       const info = q.get('info') ? await peerInfo(listing, peer, me.uid, list.length > 0).catch(() => null) : undefined
       const reacts = await readReactions(list.map((m) => m.id), me.uid).catch(() => ({}))
-      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid, reacts[m.id] || [])), ...(info !== undefined ? { peer: info } : {}) })
+      const quotes = await readQuotes(list, me.uid).catch(() => ({}))
+      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid, reacts[m.id] || [], quotes)), ...(info !== undefined ? { peer: info } : {}) })
     }
 
     // v18: ?hidden=1 — фақат яширин чатлар (PIN бўлса, аввал seyf очилган бўлиши керак).
@@ -204,6 +205,15 @@ export async function POST(req) {
     const since = encodeURIComponent(new Date(Date.now() - 60000).toISOString())
     const recent = await rows(`/messages?listing_id=eq.${listingId}&sender_uid=eq.${me.uid}&receiver_uid=eq.${receiver}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`)
 
+    // v19.2: жавоб — иқтибос қилинган хабар айнан шу суҳбатдан бўлиши шарт.
+    let replyId = ''
+    if (b.replyTo) {
+      replyId = String(b.replyTo)
+      const src = UUID_RE.test(replyId) ? (await rows(`/messages?id=eq.${replyId}&select=listing_id,sender_uid,receiver_uid&limit=1`).catch(() => []))[0] : null
+      const pair = src && ((src.sender_uid === me.uid && src.receiver_uid === receiver) || (src.sender_uid === receiver && src.receiver_uid === me.uid))
+      if (!pair || src.listing_id !== listingId) return fail('bad_input')
+    }
+
     const row = {
       listing_id: listingId,
       listing_title: clip(title, 120),
@@ -213,6 +223,7 @@ export async function POST(req) {
       receiver_name: clip(receiverName, 80),
       ...content.columns,
       ...(fwdName ? { fwd_name: fwdName } : {}),
+      ...(replyId ? { reply_to_id: replyId } : {}),
     }
     const insert = (data) => supaFetch('/messages', { method: 'POST', body: JSON.stringify(data) })
     let r = await insert(row)
@@ -221,6 +232,8 @@ export async function POST(req) {
       // supabase_v14.sql ҳали ишга туширилмаган: овоз тўлқинсиз кетади, файл эса аниқ хато қайтаради.
       // supabase_v19_1.sql ҳали ишга туширилмаган: белгисиз узатмаймиз.
       if (fwdName && missingColumn(errText)) return fail('forward_not_ready', 503)
+      // supabase_v19_2.sql ҳали ишга туширилмаган: иқтибоссиз жавоб юборилмайди.
+      if (replyId && missingColumn(errText)) return fail('reply_not_ready', 503)
       if (media && (missingColumn(errText) || /messages_body_check/.test(errText))) return fail('media_not_ready', 503)
       if (peaks && missingColumn(errText)) { delete row.voice_peaks; r = await insert(row) }
     }

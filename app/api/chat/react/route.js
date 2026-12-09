@@ -2,7 +2,7 @@ import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit } from '@/lib/server/session'
 import { rows, summarizeReactions } from '@/lib/server/chat'
 import { isBlockedBetween } from '@/lib/server/blocks'
-import { REACTIONS } from '@/lib/reactions'
+import { REACTIONS, isSingleEmoji } from '@/lib/reactions'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,7 @@ export async function POST(req) {
   const b = await req.json().catch(() => ({}))
   const id = String(b.id || '')
   const emoji = String(b.emoji || '')
-  if (!UUID_RE.test(id) || !REACTIONS.includes(emoji)) return fail('bad_input')
+  if (!UUID_RE.test(id) || !(REACTIONS.includes(emoji) || isSingleEmoji(emoji))) return fail('bad_input')
   const enc = encodeURIComponent
 
   try {
