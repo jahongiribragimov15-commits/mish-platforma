@@ -1,5 +1,5 @@
 'use client'
-import Icon from './Icon'
+import Icon, { BrandIcon } from './Icon'
 import VaultLogo from './VaultLogo'
 
 // v18: расмий «MIŞ» историясидаги визуал қўлланма слайдлари — жонли (анимацияли) намуна схемалар билан.
@@ -72,7 +72,57 @@ function ProtectDemo({ t }) {
   )
 }
 
-const DEMOS = { vault: VaultDemo, hidden: HiddenDemo, protect: ProtectDemo }
+// v18.2: тасдиқлаш — бот «📱 Raqamni yuborish» → телефон ✓, Telegram ✓, Instagram MIS-коди → ✓.
+function VerifyDemo({ t }) {
+  return (
+    <PhoneFrame className="gd-verify">
+      <div className="gd-title">{t('profileTitle')}</div>
+      <div className="gd-vrow v1">
+        <span className="gd-vic"><Icon name="phone" size={13} strokeWidth={2.2} /></span>
+        <b>+998 90 123 45 67</b>
+        <span className="gd-vbtn">{t('verifyBtn')}</span>
+        <span className="gd-vok"><Icon name="check" size={10} strokeWidth={3.4} /></span>
+      </div>
+      <div className="gd-vrow v2">
+        <span className="gd-vic tg">✈</span>
+        <b>@aziz_uz</b>
+        <span className="gd-vok"><Icon name="check" size={10} strokeWidth={3.4} /></span>
+      </div>
+      <div className="gd-vrow v3">
+        <span className="gd-vic ig"><BrandIcon name="instagram" size={18} /></span>
+        <b>@aziz.shop</b>
+        <span className="gd-vcode">MIS-7K2Q</span>
+        <span className="gd-vok"><Icon name="check" size={10} strokeWidth={3.4} /></span>
+      </div>
+      <div className="gd-bot">
+        <div className="gd-bot-msg">📱 @mish_authbot</div>
+        <span className="gd-bot-btn">📱 {t('verifyBtn')}</span>
+        <span className="gd-finger tap" />
+      </div>
+    </PhoneFrame>
+  )
+}
+
+// v18.2: сохта нусха — ҳақиқий эгаси тасдиқлагач, рақам сохта профилдан ўчади.
+function SpoofDemo({ t }) {
+  return (
+    <PhoneFrame className="gd-spoof">
+      <div className="gd-title">{t('guideSpoofTitle')}</div>
+      <div className="gd-card fake">
+        <span className="gd-ava">X</span>
+        <span className="gd-row-text"><b>{t('guideFakeName')}</b><i className="gd-strike">+998 90 123 45 67</i></span>
+        <span className="gd-x">✕</span>
+      </div>
+      <div className="gd-card real">
+        <span className="gd-ava">A</span>
+        <span className="gd-row-text"><b>Aziz <em className="gd-badge-ok">✓</em></b><i>+998 90 123 45 67</i></span>
+      </div>
+      <span className="gd-shield"><Icon name="shield" size={30} strokeWidth={2} /></span>
+    </PhoneFrame>
+  )
+}
+
+const DEMOS = { vault: VaultDemo, hidden: HiddenDemo, protect: ProtectDemo, verify: VerifyDemo, spoof: SpoofDemo }
 
 export default function GuideSlide({ story, t }) {
   const Demo = DEMOS[story.demo]

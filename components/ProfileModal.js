@@ -18,6 +18,13 @@ import Icon, { BrandIcon } from './Icon'
 import { CategoryTile } from './CategoryIcons'
 import { UsernameStatus, UsernameChip, useUsernameStatus, USERNAME_BLOCKING, USERNAME_ERRORS } from './UsernameField'
 import { cleanUsername } from '@/lib/username'
+import { TELEGRAM_BOT_NAME } from '@/lib/supabase'
+import { VerifyChip, TgVerifySheet, IgVerifySheet } from './VerifySocials'
+
+// v18.2: бошқа одам ✓ тасдиқлаган қийматлар.
+const OWNED = { owned_phone: 'ownedPhone', owned_whatsapp: 'ownedWhatsapp', owned_telegram: 'ownedTelegram', owned_instagram: 'ownedInstagram' }
+const VERIFY_ERR = { verify_not_ready: 'verifyNotReady', not_configured: 'errConfig', too_many: 'errTooMany', auth: 'errRelogin' }
+const digits = (v) => String(v || '').replace(/\D/g, '')
 
 const SOCIAL_FIELDS = [
   { key: 'telegram', name: 'Telegram', ph: '@username', mode: 'text' },
@@ -28,6 +35,8 @@ const SOCIAL_FIELDS = [
 // Профил созламалари — iOS услубидаги гуруҳли рўйхат.
 export default function ProfileModal({ open, welcome, onClose }) {
   const { t, account, profile, saveProfile, showNotice } = useStore()
+  const [verify, setVerify] = useState(null) // v18.2: { kind: 'tg', link } | { kind: 'ig', handle }
+  const [vBusy, setVBusy] = useState(false)
   const [f, setF] = useState(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -51,6 +60,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
     })
     setMsg('')
     setLink('')
+    setVerify(null)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // v17: @username бандлигини ёзиш жараёнида текшириш.
@@ -73,7 +83,9 @@ export default function ProfileModal({ open, welcome, onClose }) {
   const submit = async (e) => {
     e.preventDefault()
     if (!f.firstName.trim() || !f.lastName.trim()) { setMsg(t('errNames')); return }
-    if (!isValidPhone(f.phone)) { setMsg(t('errPhone')); return }
+    // v18.2: ✓ тасдиқланган (хорижий бўлиши ҳам мумкин) рақам ўзгармаган бўлса — ўзидек сақланади.
+    const keepPhone = isOk('phone')
+    if (!keepPhone && !isValidPhone(f.phone)) { setMsg(t('errPhone')); return }
     if (hasProfanity(f.firstName + ' ' + f.lastName)) { setMsg(t('errProfanity')); return }
     const social = {}
     for (const s of SOCIAL_FIELDS) {
@@ -89,13 +101,14 @@ export default function ProfileModal({ open, welcome, onClose }) {
       ...social,
       firstName: f.firstName.trim(),
       lastName: f.lastName.trim(),
-      phone: normalizePhone(f.phone).value,
+      phone: keepPhone ? profile.phone : normalizePhone(f.phone).value,
     })
     setBusy(false)
     if (r.ok) {
       if (r.warn) showNotice(t(USERNAME_ERRORS[r.warn] || 'usernameNotReady'), 'report')
       onClose(true)
     } else if (USERNAME_ERRORS[r.error]) setMsg(t(USERNAME_ERRORS[r.error]))
+    else if (OWNED[r.error]) setMsg(t(OWNED[r.error]))
     else if (r.error === 'bad_social') setMsg(t('socialBad', { name: SOCIAL_FIELDS.find((s) => s.key === r.field)?.name || '' }))
     else setMsg(t(r.error === 'not_configured' ? 'profileLocalOnly' : r.error === 'auth' ? 'errRelogin' : 'errProfileSave'))
   }
@@ -106,6 +119,33 @@ export default function ProfileModal({ open, welcome, onClose }) {
     setBusy(false)
     if (r.ok) setLink(r.deepLink)
     else setMsg(t(r.error === 'not_configured' ? 'errConfig' : 'errProfileSave'))
+  }
+
+  // v18.2: ✓ — сервер тасдиқлаган ва формада ўзгартирилмаган қиймат.
+  const pv = profile?.verified || {}
+  const same = (k) => (k === 'phone' || k === 'whatsapp'
+    ? !!digits(f[k]) && digits(f[k]) === digits(profile?.[k])
+    : !!profile?.[k] && String(cleanSocial(k, f[k]) || '').toLowerCase() === String(profile[k]).replace(/^@/, '').toLowerCase())
+  const isOk = (k) => !!pv[k] && same(k)
+
+  const startTg = async () => {
+    setMsg('')
+    setVBusy(true)
+    const r = await api('/api/verify/phone', { account, method: 'POST' })
+    setVBusy(false)
+    if (r.ok) setVerify({ kind: 'tg', link: r.deepLink })
+    else setMsg(t(VERIFY_ERR[r.error] || 'errProfileSave'))
+  }
+  const startIg = () => {
+    const handle = cleanSocial('instagram', f.instagram)
+    if (!handle) { setMsg(t('verifyIgBad')); return }
+    setMsg('')
+    setVerify({ kind: 'ig', handle })
+  }
+  // Тасдиқлангач формадаги қийматлар серверникига тенглаштирилади (кейинги «Saqlash» ✓ ни бузмаслиги учун).
+  const applyVerified = (p) => {
+    if (!p) return
+    setF((v) => ({ ...v, phone: p.phone || v.phone, telegram: p.telegram || v.telegram, instagram: p.instagram || v.instagram, whatsapp: p.whatsapp || v.whatsapp }))
   }
 
   const fullName = [f.firstName, f.lastName].filter(Boolean).join(' ')
@@ -131,15 +171,19 @@ export default function ProfileModal({ open, welcome, onClose }) {
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
             <strong>{fullName || t('profileTitle')}</strong>
             {profile?.username && <UsernameChip username={profile.username} />}
-            {f.phone.replace(/\D/g, '').length > 3 && <em>{f.phone}</em>}
-            <SocialLinks telegram={f.telegram} instagram={f.instagram} whatsapp={f.whatsapp} size={30} />
+            {f.phone.replace(/\D/g, '').length > 3 && <em>{f.phone}{isOk('phone') && <Icon name="check" size={14} strokeWidth={3} className="hero-ok" />}</em>}
+            <SocialLinks telegram={f.telegram} instagram={f.instagram} whatsapp={f.whatsapp} size={30} verified={{ telegram: isOk('telegram'), instagram: isOk('instagram'), whatsapp: isOk('whatsapp') }} />
           </div>
 
           <h3 className="ios-h">{t('profilePersonal')}</h3>
           <div className="ios-group">
             <label className="ios-row"><span>{t('firstName')}</span><input value={f.firstName} onChange={set('firstName')} autoComplete="given-name" maxLength={40} required /></label>
             <label className="ios-row"><span>{t('lastName')}</span><input value={f.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={40} required /></label>
-            <label className="ios-row"><span>{t('phoneLabel')}</span><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="+998 90 123 45 67" /></label>
+            <label className="ios-row verify-row">
+              <span>{t('phoneLabel')}</span>
+              <input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="+998 90 123 45 67" />
+              <VerifyChip ok={isOk('phone')} onClick={startTg} disabled={vBusy} />
+            </label>
             <label className="ios-row uname-row">
               <span>{t('usernameLabel')}</span>
               <b className="uname-at" aria-hidden="true">@</b>
@@ -163,7 +207,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
           <h3 className="ios-h">{t('socialTitle')}</h3>
           <div className="ios-group">
             {SOCIAL_FIELDS.map((s) => (
-              <label key={s.key} className="ios-row social">
+              <label key={s.key} className="ios-row social verify-row">
                 <BrandIcon name={s.key} size={28} />
                 <input
                   value={f[s.key]}
@@ -176,11 +220,15 @@ export default function ProfileModal({ open, welcome, onClose }) {
                   maxLength={120}
                   aria-label={s.name}
                 />
-                {cleanSocial(s.key, f[s.key]) ? <Icon name="check" size={18} className="ok-tick" strokeWidth={2.4} /> : null}
+                {s.key === 'telegram' ? <VerifyChip ok={isOk('telegram')} onClick={startTg} disabled={vBusy} />
+                  : s.key === 'instagram' && cleanSocial('instagram', f.instagram) ? <VerifyChip ok={isOk('instagram')} onClick={startIg} />
+                  : isOk(s.key) ? <VerifyChip ok />
+                  : cleanSocial(s.key, f[s.key]) ? <Icon name="check" size={18} className="ok-tick" strokeWidth={2.4} /> : null}
               </label>
             ))}
           </div>
           <p className="field-hint">{t('socialHint')}</p>
+          <p className="field-hint verify-hint"><Icon name="shield" size={14} strokeWidth={2.2} /> {t('verifyHint', { bot: TELEGRAM_BOT_NAME || 'mish_authbot' })}</p>
 
           <h3 className="ios-h">{t('profileAppearance')}</h3>
           <div className="ios-group">
@@ -213,6 +261,8 @@ export default function ProfileModal({ open, welcome, onClose }) {
           {/* v18: чиқиш ва аккаунтни ўчириш — фақат шу ерда, энг пастда, «Ha / Yo'q» тасдиқлаш билан. */}
           <DeleteAccount onDeleted={() => onClose(false)} onLoggedOut={() => onClose(false)} />
         </div>
+        {verify?.kind === 'tg' && <TgVerifySheet link={verify.link} before={profile} onDone={applyVerified} onClose={() => setVerify(null)} />}
+        {verify?.kind === 'ig' && <IgVerifySheet handle={verify.handle} onDone={applyVerified} onClose={() => setVerify(null)} />}
       </div>
     </div>
   )

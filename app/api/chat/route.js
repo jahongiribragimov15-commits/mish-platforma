@@ -1,4 +1,5 @@
 import { supaFetch } from '@/lib/telegramServer'
+import { verifiedFlags } from '@/lib/server/socialVerify'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
 import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
@@ -30,7 +31,7 @@ async function peerInfo(listingId, peer, me, hasMessages) {
   if (!p) p = (await rows(`/profiles?uid=eq.${encodeURIComponent(peer)}&select=*&limit=1`).catch(() => []))[0]
   if (!p) return null
   const photo = p.photo_url && !String(p.photo_url).includes('api.telegram.org') ? p.photo_url : ''
-  return { kind: 'user', name: fullName(p), photo, verified: !!p.is_verified, username: p.username || '', socials: { telegram: p.telegram || '', instagram: p.instagram || '', whatsapp: p.whatsapp || '' } }
+  return { kind: 'user', name: fullName(p), photo, verified: !!p.is_verified, username: p.username || '', socials: { telegram: p.telegram || '', instagram: p.instagram || '', whatsapp: p.whatsapp || '', verified: verifiedFlags(p) } }
 }
 
 const between = (a, b) => `or=(and(sender_uid.eq.${a},receiver_uid.eq.${b}),and(sender_uid.eq.${b},receiver_uid.eq.${a}))`

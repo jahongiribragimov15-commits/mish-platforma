@@ -1,5 +1,7 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, uidFor } from '@/lib/server/session'
+import { getProfile } from '@/lib/server/profiles'
+import { digitsOf } from '@/lib/server/socialVerify'
 import {
   normalizeLogin, passwordProblem, hashPassword, verifyPassword, findCredential, credentialsOf, saveCredential,
 } from '@/lib/server/password'
@@ -36,9 +38,14 @@ export async function POST(req) {
   if (problem) return fail(problem)
 
   // Бу логин шу аккаунт эгасига тегишли экани бошқа йўл билан исботланганми (SMS код ёки Gmail).
-  const proven = norm.kind === 'phone'
+  let proven = norm.kind === 'phone'
     ? id.uid === uidFor('ph', norm.login.replace(/\D/g, ''))
     : id.provider === 'supabase' && String(id.email || '').toLowerCase() === norm.login
+  // v18.2: рақам шу аккаунтга Telegram бот орқали ✓ тасдиқланган бўлса — бу ҳам исбот.
+  if (!proven && norm.kind === 'phone') {
+    const p = await getProfile(id.uid).catch(() => null)
+    proven = !!p?.phone_verified && digitsOf(p.phone) === digitsOf(norm.login)
+  }
 
   try {
     const cur = await findCredential(norm.login)

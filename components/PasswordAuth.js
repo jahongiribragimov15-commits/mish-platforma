@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 const ERRORS = {
   bad_credentials: 'pwBadCredentials', exists: 'pwExists', pw_short: 'pwShort', pw_long: 'pwShort', pw_weak: 'pwWeak',
   bad_login: 'pwBadLogin', bad_name: 'pwBadName', agree: 'pwAgreeNeeded', too_many: 'errTooMany', locked: 'pwLocked',
-  blocked: 'pwBanned', not_configured: 'errConfig',
+  blocked: 'pwBanned', not_configured: 'errConfig', phone_owned: 'phoneOwnedErr',
 }
 
 // 🔑 Телефон рақам ёки Email + парол: кириш ва рўйхатдан ўтиш.

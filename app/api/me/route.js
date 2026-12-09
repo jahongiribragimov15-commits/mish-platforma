@@ -3,6 +3,7 @@ import { getProfile, upsertProfileRaw, publicProfile } from '@/lib/server/profil
 import { cleanSocial } from '@/lib/socials'
 import { normalizeUsername } from '@/lib/username'
 import { claimCheck, usernameConflict, notReadyText } from '@/lib/server/usernames'
+import { ownedByOthers } from '@/lib/server/socialVerify'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,6 +29,12 @@ export async function PUT(req) {
     if (v === null) return fail('bad_social', 400, { field: k })
     social[k] = v || null
   }
+  // Instagram ники катта-кичик ҳарфни фарқламайди: ✓ тасдиқ сақланиб қолиши учун доим кичик ҳарфда.
+  if (social.instagram) social.instagram = social.instagram.toLowerCase()
+  // v18.2: бошқа одам ✓ билан тасдиқлаган рақам ёки никни ёзиб бўлмайди (тасдиқланмаганлари ҳеч кимни блокламайди).
+  const owned = await ownedByOthers(identity.uid, { phone: clip(b.phone, 20), whatsapp: social.whatsapp, telegram: social.telegram, instagram: social.instagram })
+  const ownedField = ['phone', 'whatsapp', 'telegram', 'instagram'].find((k) => owned[k])
+  if (ownedField) return fail('owned_' + ownedField, 409, { field: ownedField })
   const first = clip(b.firstName, 40)
   const last = clip(b.lastName, 40)
   const row = {

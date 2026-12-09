@@ -1,6 +1,8 @@
+import crypto from 'crypto'
 import { supaFetch } from '@/lib/telegramServer'
-import { fail, secureServer, rateLimit, clip, clientIp, sessionResponse } from '@/lib/server/session'
-import { upsertProfile } from '@/lib/server/profiles'
+import { fail, secureServer, rateLimit, clip, clientIp, sessionResponse, uidFor } from '@/lib/server/session'
+import { upsertProfile, getProfile } from '@/lib/server/profiles'
+import { ownedByOthers } from '@/lib/server/socialVerify'
 import { accountPayload } from '@/lib/server/accounts'
 import { hasProfanity, normalizePhone } from '@/lib/validation'
 import { normalizeLogin, passwordProblem, hashPassword, findCredential, passwordUid } from '@/lib/server/password'
@@ -22,7 +24,11 @@ export async function POST(req) {
 
   try {
     if (await findCredential(id.login)) return fail('exists', 409)
-    const uid = passwordUid(id.login)
+    // v18.2: бошқа одам Telegram орқали ✓ тасдиқлаган рақам билан янги аккаунт очиб бўлмайди.
+    if (id.kind === 'phone' && (await ownedByOthers('', { phone: id.login })).phone) return fail('phone_owned', 409)
+    // Сохта эгаллаган аккаунтдан логин олиб ташланган бўлса, янги эгаси эски профилни мерос олмасин.
+    let uid = passwordUid(id.login)
+    if (await getProfile(uid).catch(() => null)) uid = uidFor('pw', id.login + ':' + crypto.randomBytes(8).toString('hex'))
     const r = await supaFetch('/credentials', {
       method: 'POST',
       body: JSON.stringify({ login: id.login, kind: id.kind, uid, password_hash: await hashPassword(b.password), verified: false }),

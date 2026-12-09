@@ -5,6 +5,7 @@ import { removeAlertByTelegram } from '@/lib/server/alerts'
 import { removeFollowByTelegram } from '@/lib/server/follows'
 import { supaFetch, supaConfig, tg, getUserPhoto, webhookSecret, siteOrigin } from '@/lib/telegramServer'
 import { isToken, isScanned, quickCode, findSession, moveSession, removeSession, confirmSession, createHandoff } from '@/lib/server/telegramLogin'
+import { claimPhone, claimTelegram, VERIFY_TTL } from '@/lib/server/socialVerify'
 
 function safeEqual(a, b) {
   const A = Buffer.from(String(a || ''))
@@ -46,6 +47,65 @@ async function askConfirm(chatId, from, token) {
         [{ text: '❌ Бу мен эмас', callback_data: 'no:' + token }],
       ],
     },
+  })
+}
+
+// v18.2: телефон ва Telegram'ни тасдиқлаш (0 сўм). /start verify_КОД → «📱 Рақамни юбориш» → contact.
+const VERIFY_EXPIRED = 'Тасдиқлаш ҳаволаси эскирган. Сайтда Профил → телефон ёнидаги «Tasdiqlash» ни қайта босинг.'
+const CONTACT_BTN = '📱 Рақамни юбориш'
+const NO_KEYBOARD = { remove_keyboard: true }
+const isFresh = (row) => row && row.uid && Date.now() - new Date(row.created_at).getTime() < VERIFY_TTL
+
+async function startVerify(chatId, from, code) {
+  const r = isToken(code) ? await supaFetch(`/login_sessions?code=eq.${encodeURIComponent(code)}&select=*&limit=1`).catch(() => null) : null
+  const row = r?.ok ? (await r.json())[0] : null
+  const mine = row?.status === 'verify' || (row?.status === 'verify:wait' && String(row.telegram_id) === String(from.id))
+  if (!isFresh(row) || !mine) return tg('sendMessage', { chat_id: chatId, text: VERIFY_EXPIRED })
+  if (row.status === 'verify' && !(await moveSession(code, 'verify', { status: 'verify:wait', telegram_id: from.id }))) {
+    return tg('sendMessage', { chat_id: chatId, text: VERIFY_EXPIRED })
+  }
+  // Telegram @username — Telegram'нинг ўзи берган қиймат: дарҳол ✓ ва бошқа профиллардан олиб ташланади.
+  const nick = from.username ? await claimTelegram(row.uid, from.username, from.id).catch(() => null) : null
+  return tg('sendMessage', {
+    chat_id: chatId,
+    parse_mode: 'HTML',
+    text: [
+      '📱 <b>MIŞ: телефон рақамини тасдиқлаш</b>',
+      '',
+      nick?.ok ? `✅ Telegram: <b>@${from.username}</b> тасдиқланди.` : "ℹ️ Telegram'да @username йўқ — фақат рақам тасдиқланади.",
+      '',
+      `Пастдаги «${CONTACT_BTN}» тугмасини босинг. Telegram ўзингизнинг рақамингизни юборади — бошқа одамнинг рақамини юбориб бўлмайди.`,
+      '',
+      '🔒 Тасдиқланган рақам фақат сизники бўлади: уни бошқа профилда сохта ёзиб олганлардан автоматик олиб ташланади.',
+    ].join('\n'),
+    reply_markup: { keyboard: [[{ text: CONTACT_BTN, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true },
+  })
+}
+
+async function onContact(chatId, from, contact) {
+  // Фақат ўз рақами: «Рақамни юбориш» тугмаси contact.user_id = from.id беради; бошқанинг контакти қабул қилинмайди.
+  if (!contact || !from.id || String(contact.user_id || '') !== String(from.id)) {
+    return tg('sendMessage', { chat_id: chatId, text: `Фақат ўзингизнинг рақамингизни «${CONTACT_BTN}» тугмаси орқали юборинг.` })
+  }
+  const r = await supaFetch(`/login_sessions?status=eq.${encodeURIComponent('verify:wait')}&telegram_id=eq.${Number(from.id)}&select=*&order=created_at.desc&limit=1`).catch(() => null)
+  const row = r?.ok ? (await r.json())[0] : null
+  if (!isFresh(row)) return tg('sendMessage', { chat_id: chatId, text: VERIFY_EXPIRED, reply_markup: NO_KEYBOARD })
+  const res = await claimPhone(row.uid, contact.phone_number).catch(() => ({ ok: false }))
+  if (!res.ok) {
+    const text = res.error === 'verify_not_ready' ? "Тасдиқлаш ҳали ёқилмаган (сайт маъмури SQL'ни ишга тушириши керак)." : 'Хатолик юз берди. Бироздан сўнг «Tasdiqlash» ни қайта босинг.'
+    return tg('sendMessage', { chat_id: chatId, text, reply_markup: NO_KEYBOARD })
+  }
+  await supaFetch(`/profiles?uid=eq.${encodeURIComponent(row.uid)}`, { method: 'PATCH', body: JSON.stringify({ telegram_id: Number(from.id) }) }).catch(() => null)
+  await removeSession(row.code)
+  return tg('sendMessage', {
+    chat_id: chatId,
+    parse_mode: 'HTML',
+    text: [
+      `✅ Рақамингиз тасдиқланди: <b>${res.phone}</b>`,
+      '',
+      'Энди сайтга қайтинг — профилингизда «✓ Tasdiqlangan» белгиси чиқади. WhatsApp шу рақамда бўлса, у ҳам ✓ билан кўринади.',
+    ].join('\n'),
+    reply_markup: NO_KEYBOARD,
   })
 }
 
@@ -111,7 +171,19 @@ export async function POST(req) {
   const from = msg.from || {}
   const text = String(msg.text || '').trim()
 
+  if (msg.contact) {
+    if (supaConfig().ok) await onContact(chatId, from, msg.contact)
+    return done()
+  }
+
   if (!text.startsWith('/start')) return done()
+
+  // v18.2: телефон ва Telegram'ни тасдиқлаш: /start verify_КОД
+  if (text.startsWith('/start verify_')) {
+    if (supaConfig().ok) await startVerify(chatId, from, text.slice('/start verify_'.length).trim())
+    else await tg('sendMessage', { chat_id: chatId, text: 'Хатолик: база уланмаган.' })
+    return done()
+  }
 
   // Хабарномани улаш: /start link_КОД
   if (text.startsWith('/start link_')) {
