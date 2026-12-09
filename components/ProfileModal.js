@@ -21,6 +21,7 @@ import { cleanUsername } from '@/lib/username'
 import { TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import { VerifyChip, TgVerifySheet, IgVerifySheet } from './VerifySocials'
 import { BotReminder } from './PhoneOtp'
+import { APP_VERSION } from '@/lib/version'
 
 // v18.2: бошқа одам ✓ тасдиқлаган қийматлар.
 const OWNED = { owned_phone: 'ownedPhone', owned_whatsapp: 'ownedWhatsapp', owned_telegram: 'ownedTelegram', owned_instagram: 'ownedInstagram' }
@@ -262,6 +263,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
           </p>
           {/* v18: чиқиш ва аккаунтни ўчириш — фақат шу ерда, энг пастда, «Ha / Yo'q» тасдиқлаш билан. */}
           <DeleteAccount onDeleted={() => onClose(false)} onLoggedOut={() => onClose(false)} />
+          <p className="app-version">MIŞ {APP_VERSION}</p>
         </div>
         {verify?.kind === 'tg' && <TgVerifySheet link={verify.link} before={profile} onDone={applyVerified} onClose={() => setVerify(null)} />}
         {verify?.kind === 'ig' && <IgVerifySheet handle={verify.handle} onDone={applyVerified} onClose={() => setVerify(null)} />}

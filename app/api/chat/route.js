@@ -5,8 +5,13 @@ import { getProfile } from '@/lib/server/profiles'
 import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 import { vaultState } from '@/lib/server/vault'
+import { groupThreads, GROUP_ID } from '@/lib/server/groups'
+import { verifyAdmin } from '@/lib/ownerServer'
+import { SUPPORT_ID, SUPPORT_UID, SUPPORT_TITLE, SUPPORT_NAME, notifyAdmins } from '@/lib/server/support'
 
 export const dynamic = 'force-dynamic'
+// v1.2: қўллаб-қувватлаш хабарида админга Telegram билдиришномаси вақт олиши мумкин.
+export const maxDuration = 30
 
 const missingColumn = (text) => /PGRST204|Could not find the|column .* does not exist/i.test(text || '')
 const fullName = (p) => [p.first_name, p.last_name].filter(Boolean).join(' ') || p.name || ''
@@ -15,6 +20,8 @@ const fullName = (p) => [p.first_name, p.last_name].filter(Boolean).join(' ') ||
 // Профил маълумоти фақат ёзишма бор, суҳбатдош эълон эгаси ёки (v17) @username'и очиқ бўлганда берилади.
 async function peerInfo(listingId, peer, me, hasMessages) {
   let p = null
+  // v1.2: фойдаланувчи учун суҳбатдош — «MIŞ Support» (расмий, тасдиқланган).
+  if (peer === SUPPORT_UID) return { kind: 'support', name: SUPPORT_NAME, photo: '', verified: true, username: '', socials: null }
   if (listingId.startsWith('shop-')) {
     const id = encodeURIComponent(listingId.slice(5))
     const shop = (await rows(`/shops?id=eq.${id}&select=*&limit=1`).catch(() => []))[0]
@@ -62,32 +69,47 @@ export async function GET(req) {
   const peer = q.get('peer')
   try {
     if (listing) {
-      if (!isId(listing) || !isId(peer) || listing === SAVED_ID) return fail('bad_input')
-      // Блокланган фойдаланувчи хабарлари кўрсатилмайди.
-      if ((await isBlockedBetween(me.uid, peer)).mine) return Response.json({ ok: true, messages: [], blocked: true })
-      const list = await rows(`/messages?listing_id=eq.${listing}&${between(me.uid, peer)}&select=*&order=created_at.desc&limit=200`)
-      if (list.some((m) => m.receiver_uid === me.uid && !m.read_at)) {
-        await supaFetch(`/messages?listing_id=eq.${listing}&sender_uid=eq.${peer}&receiver_uid=eq.${me.uid}&read_at=is.null`, {
+      if (!isId(listing) || !isId(peer) || listing === SAVED_ID || listing === GROUP_ID) return fail('bad_input')
+      // v1.2: қўллаб-қувватлаш — фойдаланувчи фақат «MIŞ Support» билан; админ эса исталган фойдаланувчи ёзишмасини
+      // «MIŞ Support» номидан кўради (админ имзоси ва эга шахси серверда текширилади).
+      let viewer = me.uid
+      if (listing === SUPPORT_ID && peer !== SUPPORT_UID) {
+        if (!(await verifyAdmin(req, me))) return fail('forbidden', 403)
+        viewer = SUPPORT_UID
+      } else if (listing === SUPPORT_ID || peer === SUPPORT_UID) {
+        if (listing !== SUPPORT_ID || peer !== SUPPORT_UID) return fail('bad_input')
+      } else if ((await isBlockedBetween(me.uid, peer)).mine) {
+        // Блокланган фойдаланувчи хабарлари кўрсатилмайди.
+        return Response.json({ ok: true, messages: [], blocked: true })
+      }
+      const list = await rows(`/messages?listing_id=eq.${listing}&${between(viewer, peer)}&select=*&order=created_at.desc&limit=200`)
+      if (list.some((m) => m.receiver_uid === viewer && !m.read_at)) {
+        await supaFetch(`/messages?listing_id=eq.${listing}&sender_uid=eq.${peer}&receiver_uid=eq.${viewer}&read_at=is.null`, {
           method: 'PATCH', body: JSON.stringify({ read_at: new Date().toISOString() }),
         })
       }
       const info = q.get('info') ? await peerInfo(listing, peer, me.uid, list.length > 0).catch(() => null) : undefined
-      const reacts = await readReactions(list.map((m) => m.id), me.uid).catch(() => ({}))
-      const quotes = await readQuotes(list, me.uid).catch(() => ({}))
-      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid, reacts[m.id] || [], quotes)), ...(info !== undefined ? { peer: info } : {}) })
+      const reacts = listing === SUPPORT_ID ? {} : await readReactions(list.map((m) => m.id), viewer).catch(() => ({}))
+      const quotes = await readQuotes(list, viewer).catch(() => ({}))
+      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, viewer, reacts[m.id] || [], quotes)), ...(info !== undefined ? { peer: info } : {}) })
     }
 
     // v18: ?hidden=1 — фақат яширин чатлар (PIN бўлса, аввал seyf очилган бўлиши керак).
     const wantHidden = q.get('hidden') === '1'
-    const [all, vault, hiddenFlags, pinnedFlags, blocked] = await Promise.all([
+    const [all, vault, hiddenFlags, pinnedFlags, blocked, groups, admin] = await Promise.all([
       rows(`/messages?or=(sender_uid.eq.${me.uid},receiver_uid.eq.${me.uid})&select=*&order=created_at.desc&limit=500`),
       vaultState(req, me.uid).catch(() => ({ ready: false, pin: false, open: true })),
       readFlags(FLAG_TABLES.hide, me.uid),
       readFlags(FLAG_TABLES.pin, me.uid),
       blockedBy(me.uid),
+      // v1.2: гуруҳлар ҳам шу рўйхатда (SQL ишга туширилмаган бўлса — бўш).
+      groupThreads(me.uid).catch(() => []),
+      req.headers.get('x-mish-admin') ? verifyAdmin(req, me).catch(() => false) : false,
     ])
     if (wantHidden && !vault.open) return fail('vault_locked', 403)
-    const saved = wantHidden ? null : await savedPreview(me.uid, vault)
+    let saved = wantHidden ? null : await savedPreview(me.uid, vault)
+    // v1.2: «Shaxsiy seyf» энди доим 1-ўринда эмас — бошқа чатлар каби тартибланади ва уни ўзи «Pin» қилиш мумкин.
+    if (saved) saved = { ...saved, pinned: pinnedFlags.map.get(threadKey(SAVED_ID, me.uid)) || '' }
     const skip = new Set(blocked.map((b) => b.blocked_uid))
     const threads = new Map()
     for (const m of all) {
@@ -107,9 +129,19 @@ export async function GET(req) {
       const t = threads.get(key)
       if (!t.peerName) t.peerName = (mine ? m.receiver_name : m.sender_name) || ''
       if (!mine && !m.read_at) t.unread++
+      if (m.listing_id === SUPPORT_ID) t.support = true
+    }
+    for (const g of groups) {
+      const key = threadKey(GROUP_ID, g.peer)
+      if (hiddenFlags.map.has(key) !== wantHidden) continue
+      threads.set(key, { ...g, pinned: pinnedFlags.map.get(key) || '', hidden: wantHidden })
+    }
+    // Админ: фойдаланувчилардан келган «🆘 Qo'llab-quvvatlash» ёзишмалари (MIŞ Support номидан).
+    if (admin && !wantHidden) {
+      for (const t of await supportThreads().catch(() => [])) threads.set(threadKey(SUPPORT_ID, t.peer) + '|admin', t)
     }
     // Мустаҳкамланганлар доим тепада (охирги мустаҳкамлангани биринчи), қолганлари — охирги хабар бўйича.
-    const list = [...threads.values()].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.pinned && a.pinned ? Date.parse(b.pinned) - Date.parse(a.pinned) : 0))
+    const list = [...threads.values()].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.pinned && a.pinned ? Date.parse(b.pinned) - Date.parse(a.pinned) : Date.parse(b.at) - Date.parse(a.at)))
     return Response.json({
       ok: true,
       threads: list,
@@ -151,7 +183,11 @@ export async function POST(req) {
     }
     fwdName = clip(await senderLabel(src), 80) || 'MIŞ'
   } else content = readContent(b, me.uid)
-  if (!isId(listingId) || listingId === SAVED_ID || content.bad) return fail('bad_input')
+  if (!isId(listingId) || listingId === SAVED_ID || listingId === GROUP_ID || content.bad) return fail('bad_input')
+  if (listingId === SUPPORT_ID) {
+    if (b.forward) return fail('bad_input')
+    return supportPost(req, me, b, content)
+  }
   const { voice, media, peaks } = content
 
   try {
@@ -240,6 +276,72 @@ export async function POST(req) {
     if (!r?.ok) return fail(media ? 'media_not_ready' : voice ? 'voice_not_ready' : 'db_error', 502)
     const notified = recent.length ? false : await notifyTelegram(receiver).catch(() => false)
     return Response.json({ ok: true, peer: receiver, notified })
+  } catch {
+    return fail('db_error', 502)
+  }
+}
+
+// v1.2: админ учун — фойдаланувчилардан келган қўллаб-қувватлаш ёзишмалари (ҳар фойдаланувчи — битта қатор).
+async function supportThreads() {
+  const list = await rows(`/messages?listing_id=eq.${SUPPORT_ID}&select=sender_uid,receiver_uid,sender_name,receiver_name,body,media_kind,voice_url,created_at,read_at,via&order=created_at.desc&limit=500`)
+  const by = new Map()
+  for (const m of list) {
+    const user = m.sender_uid === SUPPORT_UID ? m.receiver_uid : m.sender_uid
+    if (!by.has(user)) {
+      by.set(user, {
+        listingId: SUPPORT_ID, peer: user, title: SUPPORT_TITLE, peerName: '', support: true, admin: true,
+        last: m.body, lastKind: m.media_kind || (m.voice_url ? 'voice' : ''), at: m.created_at, unread: 0, pinned: '', hidden: false,
+      })
+    }
+    const t = by.get(user)
+    if (!t.peerName && m.sender_uid !== SUPPORT_UID) t.peerName = m.sender_name || ''
+    if (!t.peerName && m.sender_uid === SUPPORT_UID) t.peerName = m.receiver_name || ''
+    if (m.sender_uid !== SUPPORT_UID && !m.read_at) t.unread++
+  }
+  return [...by.values()]
+}
+
+// v1.2: «🆘 Qo'llab-quvvatlash»га хабар. Фойдаланувчи → MIŞ Support (админга Telegram билдиришномаси);
+// админ → фойдаланувчи («MIŞ Support» номидан, via='admin'). Устун йўқ бўлса (SQL ишга туширилмаган) — via'сиз.
+async function supportPost(req, me, b, content) {
+  const peer = String(b.peer || SUPPORT_UID)
+  const isAdminReply = peer !== SUPPORT_UID
+  if (isAdminReply && (!isId(peer) || !(await verifyAdmin(req, me)))) return fail('forbidden', 403)
+  if (!isAdminReply && !(await rateLimit('support:' + me.uid, 10, 60000))) return fail('too_many', 429)
+  try {
+    const profile = isAdminReply ? null : await getProfile(me.uid)
+    if (profile?.blocked) return fail('banned', 403)
+    let userName = ''
+    if (isAdminReply) {
+      const last = (await rows(`/messages?listing_id=eq.${SUPPORT_ID}&sender_uid=eq.${encodeURIComponent(peer)}&receiver_uid=eq.${SUPPORT_UID}&select=sender_name&order=created_at.desc&limit=1`))[0]
+      if (!last) return fail('not_found', 404)
+      userName = last.sender_name || ''
+    }
+    const senderName = isAdminReply ? SUPPORT_NAME : clip((profile && fullName(profile)) || b.senderName, 80) || 'MIŞ'
+    const row = {
+      listing_id: SUPPORT_ID,
+      listing_title: SUPPORT_TITLE,
+      sender_uid: isAdminReply ? SUPPORT_UID : me.uid,
+      receiver_uid: isAdminReply ? peer : SUPPORT_UID,
+      sender_name: senderName,
+      receiver_name: isAdminReply ? clip(userName, 80) : SUPPORT_NAME,
+      ...content.columns,
+      ...(isAdminReply ? { via: 'admin' } : {}),
+    }
+    // Кетма-кет хабарлар учун битта билдиришнома (2 дақиқа ичида ўқилмагани бўлса — юбормаймиз).
+    const since = encodeURIComponent(new Date(Date.now() - 120000).toISOString())
+    const recent = isAdminReply ? [] : await rows(`/messages?listing_id=eq.${SUPPORT_ID}&sender_uid=eq.${encodeURIComponent(me.uid)}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`)
+    const insert = (data) => supaFetch('/messages', { method: 'POST', body: JSON.stringify(data) })
+    let r = await insert(row)
+    if (!r?.ok && row.via) {
+      const errText = await r?.text().catch(() => '')
+      if (missingColumn(errText)) { delete row.via; r = await insert(row) }
+    }
+    if (!r?.ok) return fail(content.media ? 'media_not_ready' : 'db_error', 502)
+    const notified = isAdminReply
+      ? await notifyTelegram(peer).catch(() => false)
+      : recent.length ? false : await notifyAdmins(senderName, content.text || (content.voice ? '🎤' : '📎')).catch(() => false)
+    return Response.json({ ok: true, peer: isAdminReply ? peer : SUPPORT_UID, notified, ai: !isAdminReply })
   } catch {
     return fail('db_error', 502)
   }

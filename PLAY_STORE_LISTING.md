@@ -122,7 +122,7 @@ You can delete your account and all your data with one tap in Profile settings.
 
 - Data encrypted in transit: **Yes** (HTTPS everywhere)
 - Users can request data deletion: **Yes** — in-app (Profile → Delete account) and https://www.mish.uz/delete-account
-- Data shared with third parties for ads/marketing: **No**. Service providers (Supabase, Vercel, Telegram, VerifyWay, Eskiz, Google, Apple, Groq/Gemini) process data on our behalf — Google treats this as *not sharing*.
+- Data shared with third parties for ads/marketing: **No**. Service providers (Supabase, Vercel, Telegram, VerifyWay, Eskiz, Google, Apple, Groq/Gemini, Google/Cloudflare STUN for calls) process data on our behalf — Google treats this as *not sharing*.
 
 | Data type | Collected | Optional? | Purpose |
 |---|---|---|---|
@@ -133,10 +133,13 @@ You can delete your account and all your data with one tap in Profile settings.
 | Precise location | Yes | Optional (only when the user drops a map pin) | App functionality |
 | Photos | Yes | Optional (listing / shop / profile photos, verification docs) | App functionality |
 | Voice or sound recordings | Yes | Optional (voice notes and voice messages) | App functionality |
-| In-app messages | Yes | Optional (chat) | App functionality |
+| In-app messages | Yes | Optional (chat, group chats, in-app support chat; support messages may be answered by AI — Groq/Gemini) | App functionality |
+| App activity → Other actions (call metadata: who called whom, when, status) | Yes | Optional (audio/video calls) | App functionality |
 | Other user-generated content (listings, reviews, reports) | Yes | Optional | App functionality, Fraud prevention & security |
 
 Not collected: financial info, contacts, health, web history, device IDs for ads, crash/analytics data.
+
+Audio/video calls (v1.2): WebRTC peer-to-peer, encrypted (DTLS-SRTP). Call audio and video are **not recorded and not stored** — they are processed ephemerally on the device, so they are not declared as collected. Only call metadata is stored. The IP address is exchanged with the other party and public STUN servers (Google, Cloudflare) to connect. Permissions: CAMERA and RECORD_AUDIO are requested at runtime only when the user starts or answers a call (and for voice messages).
 
 ## Other App content answers
 

@@ -5,9 +5,9 @@ import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import Link from 'next/link'
 import Logo from './Logo'
 import PasswordAuth from './PasswordAuth'
-import PhoneOtp, { BotReminder } from './PhoneOtp'
+import PhoneOtp from './PhoneOtp'
 import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
-import Icon, { AppleLogo } from './Icon'
+import Icon, { AppleLogo, GoogleLogo } from './Icon'
 
 // Supabase'да Apple провайдери ёқилганми (очиқ /auth/v1/settings). Аниқлаб бўлмаса — null.
 async function appleReady() {
@@ -30,7 +30,6 @@ let appleCache = null
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
   const [step, setStep] = useState('choose')      // choose | telegram
-  const [pwOpen, setPwOpen] = useState(false)     // v18.1: телефон/email + парол — очиладиган ихчам форма
   const [otpOpen, setOtpOpen] = useState(false)   // v19: телефон рақамга Telegram/WhatsApp коди
   const [appleOk, setAppleOk] = useState(appleCache === true)
   const [msg, setMsg] = useState('')
@@ -59,7 +58,6 @@ export default function AccountModal({ open, onClose }) {
     if (!open) return
     doneRef.current = false
     setStep('choose')
-    setPwOpen(false)
     setOtpOpen(false)
     setMsg('')
     setBusy(false)
@@ -192,58 +190,54 @@ export default function AccountModal({ open, onClose }) {
           <p className="modal-sub">{t('loginSubtitle')}</p>
 
           {step === 'choose' && (
-            <div className="auth-choose">
-              {/* 1) Telegram — энг юқорида, ёрқин асосий тугма. */}
+            <div className="auth-choose v12">
+              {/* v1.2 — 1) Telegram (@mish_authbot): асосий, энг юқоридаги тугма. */}
               {TELEGRAM_BOT_NAME && (
-                <button type="button" className="auth-tg" onClick={openTelegram} disabled={busy}>
-                  <span className="auth-tg-ic" aria-hidden="true">✈</span>
-                  <span className="auth-tg-text">
-                    <b>{t('authTgTitle')}</b>
-                    <small>{t('authTgSub', { bot: TELEGRAM_BOT_NAME })}</small>
-                  </span>
-                  <span className="auth-tg-badge">⭐ {t('recommended')}</span>
-                </button>
+                <div className="auth-main">
+                  <button type="button" className="auth-tg" onClick={openTelegram} disabled={busy}>
+                    <span className="auth-tg-ic" aria-hidden="true">✈</span>
+                    <span className="auth-tg-text">
+                      <b>{t('authTgTitle')}</b>
+                      <small>@{TELEGRAM_BOT_NAME}</small>
+                    </span>
+                    <span className="auth-tg-badge">⭐ {t('recommended')}</span>
+                  </button>
+                  <p className="auth-tg-cap"><Icon name="bell" size={14} strokeWidth={2.1} /> {t('authTgCaption')}</p>
+                </div>
               )}
 
-              <div className="login-options">
-                {/* 2) Google — бир босишда OAuth */}
-                <button type="button" className="login-provider google" onClick={doGoogle} disabled={busy}>
-                  <span className="provider-ic">G</span>
-                  <span className="provider-label">{t('authGoogle')}</span>
-                </button>
-                {/* 2.1) Apple — фақат Supabase'да созланган бўлса */}
-                {appleOk && (
-                  <button type="button" className="login-provider apple" onClick={doApple} disabled={busy}>
-                    <span className="provider-ic"><AppleLogo size={20} /></span>
-                    <span className="provider-label">{t('loginApple')}</span>
-                  </button>
-                )}
-              </div>
-              {appleMsg && <p className="form-error apple-msg" role="alert">{appleMsg}</p>}
+              {TELEGRAM_BOT_NAME && <div className="auth-or">{t('authOr')}</div>}
 
-              {/* 2.2) v19: телефон рақам → Telegram (бормаса WhatsApp) орқали 5 хонали код */}
+              {/* 2) Телефон рақам + 5 хонали код (Telegram, бормаса WhatsApp ёки SMS). */}
               <div className={'auth-pw auth-otp' + (otpOpen ? ' open' : '')}>
-                <button type="button" className="auth-pw-toggle" aria-expanded={otpOpen} onClick={() => { setMsg(''); setPwOpen(false); setOtpOpen((v) => !v) }}>
+                <button type="button" className="auth-pw-toggle" aria-expanded={otpOpen} onClick={() => { setMsg(''); setOtpOpen((v) => !v) }}>
                   <span className="provider-ic">📱</span>
-                  <span className="provider-label">{t('otpToggle')}</span>
+                  <span className="provider-label">{t('otpToggle')}<small>{t('authPhoneSub')}</small></span>
                   <Icon name="chevron" size={18} className="auth-pw-chev" />
                 </button>
                 {otpOpen && <PhoneOtp onDone={finish} onCancel={() => setOtpOpen(false)} />}
               </div>
 
-              {/* 3) Телефон ёки email + парол — очиладиган ихчам форма */}
-              <div className={'auth-pw' + (pwOpen ? ' open' : '')}>
-                <button type="button" className="auth-pw-toggle" aria-expanded={pwOpen} onClick={() => { setMsg(''); setOtpOpen(false); setPwOpen((v) => !v) }}>
-                  <span className="provider-ic">🔑</span>
-                  <span className="provider-label">{t('loginPassword')}</span>
-                  <Icon name="chevron" size={18} className="auth-pw-chev" />
-                </button>
-                {pwOpen && <PasswordAuth onDone={finish} onCancel={() => setPwOpen(false)} />}
+              {/* 3) Сайт аккаунти: телефон/email + парол, «Kirish / Ro'yxatdan o'tish» (Instagram услубида). */}
+              <div className="auth-ig">
+                <PasswordAuth inline onDone={finish} />
               </div>
 
               {msg && <p className="form-error">{msg}</p>}
-              {/* v19: @mish_authbot — бепул хабарномалар маркази */}
-              <BotReminder />
+
+              {/* 4) Энг пастда: Google ва Apple — ёнма-ён, юмалоқ тугмалар (Apple фақат созланган бўлса). */}
+              <div className="auth-or">{t('authOrSocial')}</div>
+              <div className="auth-round-row">
+                <button type="button" className="auth-round google" onClick={doGoogle} disabled={busy} aria-label={t('authGoogle')} title={t('authGoogle')}>
+                  <GoogleLogo size={24} />
+                </button>
+                {appleOk && (
+                  <button type="button" className="auth-round apple" onClick={doApple} disabled={busy} aria-label={t('loginApple')} title={t('loginApple')}>
+                    <AppleLogo size={24} />
+                  </button>
+                )}
+              </div>
+              {appleMsg && <p className="form-error apple-msg" role="alert">{appleMsg}</p>}
             </div>
           )}
 

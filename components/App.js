@@ -17,6 +17,7 @@ import WelcomeHub from './WelcomeHub'
 import CatalogSection from './CatalogSection'
 import ProfileModal from './ProfileModal'
 import ChatModal from './ChatModal'
+import CallLayer from './CallLayer'
 import { isGoods } from '@/lib/categories'
 import SiteFooter from './SiteFooter'
 import Notice from './Notice'
@@ -126,6 +127,13 @@ function Shell() {
   useEffect(() => {
     if (!hydrated) return
     const q = new URLSearchParams(window.location.search)
+    // v1.2: админ панелидан — /?support=<uid>: шу фойдаланувчининг «🆘 Qo'llab-quvvatlash» ёзишмаси.
+    const sup = (q.get('support') || '').trim()
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(sup)) {
+      window.history.replaceState(window.history.state, '', '/')
+      openChat({ listingId: 'support', peer: sup, title: "🆘 Qo'llab-quvvatlash", peerName: (q.get('name') || '').slice(0, 60), fromList: false })
+      return
+    }
     const who = (q.get('chat') || '').trim().slice(0, 40)
     if (!who) return
     window.history.replaceState(window.history.state, '', '/')
@@ -189,6 +197,8 @@ function Shell() {
 
       <AIHelper open={aiOpen} onClose={() => setAiOpen(false)} />
       <ChatModal />
+      {/* v1.2: WebRTC қўнғироқлар — кирувчи қўнғироқ илованинг исталган жойида кўринади. */}
+      <CallLayer />
 
       <AddListingModal open={addModal.open} initialType={addModal.type} initialRent={addModal.rent} onClose={closeAdd} />
       <ReviewsModal open={!!reviewListing} listing={reviewListing} onClose={() => setReviewListing(null)} />

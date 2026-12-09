@@ -8,8 +8,14 @@ import Icon, { BrandIcon } from './Icon'
 const TITLES = { phone: 'supportCall', telegram: 'supportTelegram', instagram: 'supportInstagram' }
 
 // Қўллаб-қувватлаш маркази: телефон, Telegram ва Instagram — бевосита алоқа.
-export function SupportCard({ compact = false }) {
-  const { t } = useStore()
+// v1.2: «💬 Qo'llab-quvvatlashga yozish (Ilova ichida)» — ёзишма админнинг чатлар рўйхатига «🆘» белгиси билан тушади.
+export function SupportCard({ compact = false, onWrite, noWrite = false }) {
+  const { t, openChat } = useStore()
+  const write = () => {
+    onWrite?.()
+    // Кирмаган бўлса, App кириш ойнасини очади ва «Avval kiring» дейди.
+    openChat({ listingId: 'support', peer: 'mish_support', title: "🆘 Qo'llab-quvvatlash", peerName: 'MIŞ Support', fromList: false })
+  }
   return (
     <div className={'support-card' + (compact ? ' compact' : '')}>
       <div className="support-hero">
@@ -19,6 +25,14 @@ export function SupportCard({ compact = false }) {
           <p>{t('supportSub')}</p>
         </div>
       </div>
+      {!noWrite && <button type="button" className="support-write" onClick={write}>
+        <span className="support-write-ic">🆘</span>
+        <span className="support-text">
+          <strong>{t('supportWrite')}</strong>
+          <em>{t('supportWriteSub')}</em>
+        </span>
+        <Icon name="chevron" size={18} className="support-chev" />
+      </button>}
       <div className="support-list">
         {supportLinks().map((x) => (
           <a
@@ -57,7 +71,7 @@ export default function SupportModal({ open, onClose }) {
       <div className="share-sheet support-sheet" role="dialog" aria-modal="true" aria-label={t('supportTitle')} onClick={(e) => e.stopPropagation()}>
         <span className="sheet-grip" aria-hidden="true" />
         <button type="button" className="sheet-x floating" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
-        <SupportCard />
+        <SupportCard onWrite={onClose} />
       </div>
     </div>,
     document.body

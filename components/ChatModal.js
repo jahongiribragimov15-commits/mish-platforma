@@ -21,6 +21,8 @@ import { useLongPress } from '@/lib/useLongPress'
 import { lockVault, useVaultOpen, vaultToken } from '@/lib/vault'
 import { REACTIONS, EMOJI_SET, firstEmoji } from '@/lib/reactions'
 import { swipeHandlers } from '@/lib/swipeReply'
+import { startCall, startGroupCall } from '@/lib/calls'
+import { GroupCreateSheet, GroupInfoSheet } from './GroupSheets'
 
 const ERRORS = {
   not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany',
@@ -30,12 +32,18 @@ const ERRORS = {
   vault_locked: 'vaultLocked', vault_not_ready: 'vaultNotReady', flags_not_ready: 'flagsNotReady',
   reply_not_ready: 'replyNotReady', react_not_ready: 'reactNotReady', forward_not_ready: 'forwardNotReady',
   edit_not_ready: 'editNotReady', edit_expired: 'editExpired', pin_limit: 'chatPinLimit', not_found: 'chatError',
+  // v1.2
+  groups_not_ready: 'groupsNotReady', forbidden: 'chatError',
   ...UPLOAD_ERRORS,
 }
 
 // v17: «Shaxsiy seyf» (аввалги номи «Saqlangan xabarlar») ва шахсий ёзишма (эълонсиз) — серверда ҳам шу номлар.
 export const SAVED_ID = 'saved'
 export const DIRECT_ID = 'dm'
+// v1.2: гуруҳ чати (peer — гуруҳ id) ва «🆘 Qo'llab-quvvatlash» (фойдаланувчи учун peer — MIŞ Support).
+export const GROUP_ID = 'group'
+export const SUPPORT_ID = 'support'
+export const SUPPORT_UID = 'mish_support'
 // v18: «Chatlar» сарлавҳасини шунча босиб турса — яширин чатлар очилади.
 const HIDDEN_HOLD_MS = 4000
 const EDIT_HOURS = 48
@@ -83,19 +91,31 @@ export function SavedAvatar({ size = 40, locked = false }) {
 }
 
 // v18: суҳбат қатори — босилса очилади, узоқ босилса (ёки ўнг тугма) — «Pin / Yashirish» менюси.
+// v1.2: «🆘 Qo'llab-quvvatlash» белгиси.
+export function SupportAvatar({ size = 40 }) {
+  return <span className="avatar support-ava" style={{ width: size, height: size }}><Icon name="headset" size={Math.round(size * 0.52)} strokeWidth={2} /></span>
+}
+
+// Гуруҳ аватари: расм ёки исм ҳарфи + кичик «👥» белгиси.
+export function GroupAvatar({ photo, name, size = 40 }) {
+  return <span className="group-ava" style={{ width: size, height: size }}><Avatar photo={photo} name={name} size={size} /><i aria-hidden="true"><Icon name="users" size={Math.max(11, Math.round(size * 0.26))} strokeWidth={2.4} /></i></span>
+}
+
+const threadSub = (t, th) => (th.kind === 'group' ? '👥 ' + t('groupLabel') : th.support ? t('supportThread') : th.title || (th.listingId === DIRECT_ID ? t('chatDirect') : ''))
+
 function ThreadRow({ th, t, onOpen, onMenu }) {
   const press = useLongPress(() => onMenu(th), { ms: 520, contextFires: true })
   return (
     <button
       type="button"
-      className={'thread v14' + (th.pinned ? ' is-pinned' : '')}
+      className={'thread v14' + (th.pinned ? ' is-pinned' : '') + (th.support ? ' is-support' : '')}
       {...press.bind}
       onClick={() => { if (!press.fired()) onOpen(th) }}
     >
-      <Avatar name={th.peerName || 'MIŞ'} size={48} />
+      {th.kind === 'group' ? <GroupAvatar photo={th.photo} name={th.peerName} size={48} /> : th.support && !th.admin ? <SupportAvatar size={48} /> : <Avatar name={th.peerName || 'MIŞ'} size={48} />}
       <span className="thread-main">
-        <strong>{th.peerName || 'MIŞ'}</strong>
-        <em>{th.title || (th.listingId === DIRECT_ID ? t('chatDirect') : '')}</em>
+        <strong>{th.support && th.admin && <span className="sos-tag">🆘</span>}{th.peerName || 'MIŞ'}</strong>
+        <em>{threadSub(t, th)}</em>
         <span className="thread-last">{lastLine(t, th)}</span>
       </span>
       <span className="thread-side">
@@ -106,6 +126,32 @@ function ThreadRow({ th, t, onOpen, onMenu }) {
       </span>
     </button>
   )
+}
+
+// v1.2: «Shaxsiy seyf» қатори — энди бошқа чатлар каби тартибланади; узоқ босилса — «Pin» менюси.
+function SavedRow({ onOpen, onMenu, children }) {
+  const press = useLongPress(onMenu, { ms: 520, contextFires: true })
+  return (
+    <button type="button" className="thread v14 saved-thread" {...press.bind} onClick={() => { if (!press.fired()) onOpen() }}>
+      {children}
+    </button>
+  )
+}
+
+// Гуруҳдаги тизим хабарлари: «created», «added:Ali, Vali», «left», «voice:audio».
+function systemText(t, m) {
+  const [tag, rest] = String(m.body || '').split(/:(.*)/s)
+  const name = m.senderName || 'MIŞ'
+  if (tag === 'created') return t('grpSysCreated', { name })
+  if (tag === 'added') return t('grpSysAdded', { name, who: rest || '' })
+  if (tag === 'left') return t('grpSysLeft', { name })
+  if (tag === 'voice') return t(rest === 'video' ? 'grpSysVideo' : 'grpSysVoice', { name })
+  return m.body
+}
+const senderColor = (uid) => {
+  let h = 0
+  for (const ch of String(uid || '')) h = (h * 31 + ch.charCodeAt(0)) % 360
+  return `hsl(${h} 62% 45%)`
 }
 
 function ChatVideo({ media, ratio }) {
@@ -157,7 +203,7 @@ function lastLine(t, th) {
 
 // Ички чат: суҳбатлар рўйхати ва харидор ↔ сотувчи ёзишмаси.
 export default function ChatModal() {
-  const { t, account, profile, chat, openChat, closeChat, inbox, refreshInbox, blockedSet, unblockPerson, showNotice } = useStore()
+  const { t, lang, myUid, account, profile, chat, openChat, closeChat, inbox, refreshInbox, blockedSet, unblockPerson, showNotice } = useStore()
   const panelRef = useRef(null)
   const bodyRef = useRef(null)
   const inputRef = useRef(null)
@@ -182,7 +228,9 @@ export default function ChatModal() {
   const [progress, setProgress] = useState(0)
   const [pending, setPending] = useState(null)
   const [lightbox, setLightbox] = useState('')
-  const [toolsOpen, setToolsOpen] = useState(false)
+  // v1.2: композердаги ягона «+» тугмаси менюси (Mediateka / Kamera / Fayl).
+  const [attachOpen, setAttachOpen] = useState(false)
+  const [aiTyping, setAiTyping] = useState(false)
   // v17: чат бўлимидаги қидирув (@username ёки исм).
   const [query, setQuery] = useState('')
   const [found, setFound] = useState({ q: '', results: [], loading: false, warn: '' })
@@ -212,6 +260,10 @@ export default function ChatModal() {
   const peer = chat?.peer || ''
   const inThread = !!listingId
   const isSaved = listingId === SAVED_ID
+  const isGroup = listingId === GROUP_ID
+  const isSupport = listingId === SUPPORT_ID
+  // Админ фойдаланувчининг қўллаб-қувватлаш ёзишмасини очган (MIŞ Support номидан жавоб беради).
+  const supportAdmin = isSupport && peer !== SUPPORT_UID
   const qClean = query.trim()
 
   useFullScreen(panelRef, open)
@@ -226,6 +278,17 @@ export default function ChatModal() {
       // v18: PIN қўйилган, seyf ёпиқ — PIN ойнаси.
       else if (r.error === 'vault_locked') askPin({ mode: 'unlock', purpose: 'saved', then: 'reload' })
       else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
+      return
+    }
+    if (listingId === GROUP_ID) {
+      // v1.2: гуруҳ хабарлари; ovozli suhbat ҳолати ҳар сўровда янгиланади.
+      const r = await api(`/api/groups/messages?id=${encodeURIComponent(peer)}${withInfo ? '&info=1' : '&call=1'}`, { account })
+      if (r.ok) {
+        setMessages(r.messages)
+        if (withInfo) setPeerData(r.group || null)
+        else if (r.group) setPeerData((d) => (d ? { ...d, call: r.group.call || null } : d))
+        setError('')
+      } else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
       return
     }
     const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}${withInfo ? '&info=1' : ''}`, { account })
@@ -254,6 +317,8 @@ export default function ChatModal() {
     setReplyTo(null)
     setEmojiFor(null)
     setRowMenu(null)
+    setAttachOpen(false)
+    setAiTyping(false)
     countRef.current = 0
     if (!inThread) {
       // Яширин чатдан орқага қайтилса — яна «Yashirin chatlar» рўйхати.
@@ -309,10 +374,20 @@ export default function ChatModal() {
 
   if (!open) return null
 
-  const blockedPeer = inThread && !!peer && blockedSet.has(peer)
-  const peerName = isSaved ? t('savedMessages') : peerData?.name || chat.peerName || t('chatSeller')
+  const blockedPeer = inThread && !!peer && !isGroup && blockedSet.has(peer)
+  const peerName = isSaved ? t('savedMessages') : peerData?.name || chat.peerName || (isSupport ? 'MIŞ Support' : t('chatSeller'))
   const canWrite = inThread && peer && !blockedPeer
-  const peerSub = chat.title || (peerData?.username ? '@' + peerData.username : listingId === DIRECT_ID ? t('chatDirect') : '')
+  const peerSub = isGroup
+    ? (peerData?.members ? t('groupMembersN', { n: peerData.members.length }) : '👥 ' + t('groupLabel'))
+    : isSupport ? (supportAdmin ? '🆘 ' + t('supportThread') : t('supportPeerSub'))
+      : chat.title || (peerData?.username ? '@' + peerData.username : listingId === DIRECT_ID ? t('chatDirect') : '')
+  // v1.2: 📞 / 📹 — шахсий чатлар ва гуруҳларда (seyf ва қўллаб-қувватлашда эмас).
+  const canCall = canWrite && !isSaved && !isSupport
+  const call = (kind) => {
+    setMenu(false)
+    if (isGroup) startGroupCall({ groupId: peer, groupName: peerName, kind })
+    else startCall({ peer, name: peerName, photo: peerData?.photo || '', kind })
+  }
   // v18: seyf PIN ҳолати (сервердан, инбокс билан бирга келади).
   const vaultPin = !!inbox.vault?.pin
   const savedLocked = vaultPin && !vaultOpen
@@ -323,7 +398,11 @@ export default function ChatModal() {
   // Қидирув: мавжуд суҳбатлар (шу ерда) + сервердан топилганлар.
   const searching = !inThread && !inHidden && qClean.length > 0
   const needle = qClean.replace(/^@+/, '').toLowerCase()
-  const visibleThreads = inbox.threads.filter((th) => !blockedSet.has(th.peer))
+  const visibleThreads = inbox.threads.filter((th) => th.kind === 'group' || !blockedSet.has(th.peer))
+  // v1.2: «Shaxsiy seyf» ҳам рўйхатда бошқалар каби: мустаҳкамланганлар тепада, қолгани — охирги хабар вақти бўйича.
+  const savedItem = { saved: true, pinned: inbox.saved?.pinned || '', at: inbox.saved?.at || '' }
+  const byRecent = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.pinned && b.pinned ? Date.parse(b.pinned) - Date.parse(a.pinned) : (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+  const listItems = [savedItem, ...visibleThreads].sort(byRecent)
   const localHits = searching ? visibleThreads.filter((th) => `${th.peerName} ${th.title}`.toLowerCase().includes(needle)) : []
   const savedHit = searching && !!needle && [t('savedMessages'), 'saved', 'saqlangan', 'seyf', 'shaxsiy'].some((s) => s.toLowerCase().includes(needle))
   const globalHits = found.results.filter((x) => !blockedSet.has(x.peer))
@@ -331,6 +410,9 @@ export default function ChatModal() {
   const thisThread = inThread && !isSaved
     ? inbox.threads.find((th) => th.listingId === listingId && th.peer === peer) || (hiddenThreads || []).find((th) => th.listingId === listingId && th.peer === peer) || null
     : null
+
+  // Узатиш рўйхати: гуруҳ ва қўллаб-қувватлаш ёзишмалари бундан мустасно.
+  const fwdTargets = visibleThreads.filter((th) => th.kind !== 'group' && !th.support)
 
   const startWith = (x) => {
     setQuery('')
@@ -344,6 +426,17 @@ export default function ChatModal() {
     enterSaved()
   }
   const openThread = (th) => openChat({ listingId: th.listingId, peer: th.peer, title: th.title, peerName: th.peerName, fromList: true, fromHidden: !!th.hidden })
+  // v1.2: янги гуруҳ очилгач — дарҳол ичига кирамиз.
+  const groupCreated = (g) => {
+    setSheet('')
+    refreshInbox()
+    openChat({ listingId: GROUP_ID, peer: g.id, title: '', peerName: g.name, fromList: true })
+  }
+  const groupLeft = () => {
+    setSheet('')
+    refreshInbox()
+    openChat({})
+  }
 
   // v18: яширин чатлар — «Chatlar» сарлавҳасини 4 сония босиб туриш (PIN бўлса — аввал PIN).
   const loadHidden = async () => {
@@ -391,7 +484,7 @@ export default function ChatModal() {
   const flag = async (th, action) => {
     setRowMenu(null)
     setMenu(false)
-    const r = await api('/api/chat/flags', { account, method: 'POST', body: { listingId: th.listingId, peer: th.peer, action } })
+    const r = await api('/api/chat/flags', { account, method: 'POST', body: { listingId: th.listingId, peer: th.peer || 'me', action } })
     if (!r.ok) { showNotice(t(ERRORS[r.error] || 'chatError', { n: r.limit || 5 }), 'error'); return }
     showNotice(t({ pin: 'chatPinnedDone', unpin: 'chatUnpinnedDone', hide: 'chatHiddenDone', unhide: 'chatUnhiddenDone' }[action]), action === 'hide' ? 'shield' : undefined)
     await refreshInbox()
@@ -443,7 +536,7 @@ export default function ChatModal() {
     setActiveMsg('')
     if (editing) cancelEdit()
     setReplyTo(m)
-    setToolsOpen(false)
+    setAttachOpen(false)
     setTimeout(() => inputRef.current?.focus(), 60)
   }
   // Иқтибосга босилса — асл хабарга ўтиб, қисқа вақт ажратиб кўрсатилади.
@@ -460,8 +553,8 @@ export default function ChatModal() {
   const bubbleTap = (m) => {
     const now = Date.now()
     if (now - swipeRef.current.swipedAt < 450) return // сурилгандан кейинги тасодифий «click»
-    // Тез иккинчи босиш — ❤️ (меню очилмайди).
-    if (!isSaved && tapRef.current.id === m.id && now - tapRef.current.at < 320) {
+    // Тез иккинчи босиш — ❤️ (меню очилмайди). Гуруҳ ва қўллаб-қувватлашда реакция йўқ.
+    if (!isSaved && !isGroup && !isSupport && !m.system && tapRef.current.id === m.id && now - tapRef.current.at < 320) {
       tapRef.current = { id: '', at: 0 }
       setActiveMsg('')
       const mine = (m.reactions || []).find((r) => r.mine)?.emoji
@@ -483,6 +576,7 @@ export default function ChatModal() {
   }
   // Ўзи юборган хабар: овозли хабар ва бошқадан узатилгани таҳрирланмайди; чатда — 48 соат ичида.
   const canEdit = (m) => {
+    if (isGroup || isSupport) return false
     if (!m.mine || m.fwd || LEGACY_STICKER.test(m.body || '') || (m.voiceUrl && !m.body)) return false
     if (isSaved) return !!(m.body || m.media || m.listing)
     return !!(m.body || m.media) && Date.now() - Date.parse(m.at) < EDIT_HOURS * 3600000
@@ -491,7 +585,7 @@ export default function ChatModal() {
     setActiveMsg('')
     setEditing(m)
     setText(m.body || '')
-    setToolsOpen(false)
+    setAttachOpen(false)
     setTimeout(() => inputRef.current?.focus(), 60)
   }
   const cancelEdit = () => { setEditing(null); setText('') }
@@ -516,7 +610,7 @@ export default function ChatModal() {
   const renderThread = (th) => <ThreadRow key={th.listingId + th.peer} th={th} t={t} onOpen={openThread} onMenu={setRowMenu} />
 
   const savedRow = (
-    <button type="button" className="thread v14 saved-thread" onClick={openSaved}>
+    <SavedRow key="saved" onOpen={openSaved} onMenu={() => setRowMenu({ saved: true, listingId: SAVED_ID, peer: 'me', peerName: t('savedMessages'), pinned: inbox.saved?.pinned || '' })}>
       <SavedAvatar size={48} />
       <span className="thread-main">
         <strong className="saved-name">
@@ -531,9 +625,9 @@ export default function ChatModal() {
       </span>
       <span className="thread-side">
         {inbox.saved?.at && <span>{when(inbox.saved.at)}</span>}
-        <Icon name="pinned" size={15} className="thread-pin" title={t('pinnedLabel')} />
+        {inbox.saved?.pinned && <Icon name="pinned" size={15} className="thread-pin" title={t('pinnedLabel')} />}
       </span>
-    </button>
+    </SavedRow>
   )
 
   const post = async (payload) => {
@@ -546,12 +640,29 @@ export default function ChatModal() {
       return true
     }
     const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
-    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, senderName, body: '', ...(replyTo ? { replyTo: replyTo.id } : {}), ...payload } })
+    if (isGroup) {
+      const r = await api('/api/groups/messages', { account, method: 'POST', body: { id: peer, senderName, body: '', ...(replyTo ? { replyTo: replyTo.id } : {}), ...payload } })
+      if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
+      setError('')
+      setReplyTo(null)
+      await load()
+      refreshInbox()
+      return true
+    }
+    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, senderName, body: '', ...(replyTo && !isSupport ? { replyTo: replyTo.id } : {}), ...payload } })
     if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
     setError('')
     setReplyTo(null)
     await load()
     refreshInbox()
+    // v1.2: оператор жавоб бергунча MIŞ AI хушмуомала жавоб беради (оддий саволларга — дарҳол йўриқнома).
+    if (r.ai) {
+      setAiTyping(true)
+      api('/api/support', { account, method: 'POST', body: { action: 'ai', lang } }).then(async (x) => {
+        if (x.ok && x.replied) await load()
+        setAiTyping(false)
+      })
+    }
     return true
   }
 
@@ -563,7 +674,7 @@ export default function ChatModal() {
     setBusy(true)
     const ok = await post({ body })
     setBusy(false)
-    if (ok) { setText(''); setToolsOpen(false) }
+    if (ok) { setText(''); setAttachOpen(false) }
   }
 
   const sendVoice = async (voice) => {
@@ -657,8 +768,8 @@ export default function ChatModal() {
             </span>
           </div>
         ) : inThread ? (
-          <button type="button" className="chat-peer" onClick={() => setSheet('peer')}>
-            <Avatar photo={peerData?.photo} name={peerName} size={38} />
+          <button type="button" className="chat-peer" onClick={() => setSheet(isGroup ? 'group-info' : 'peer')}>
+            {isGroup ? <GroupAvatar photo={peerData?.photo} name={peerName} size={38} /> : isSupport && !supportAdmin ? <SupportAvatar size={38} /> : <Avatar photo={peerData?.photo} name={peerName} size={38} />}
             <span className="chat-peer-text">
               <strong><span>{peerName}</span>{peerData?.verified && <VerifiedTick size={15} />}</strong>
               <em>{peerSub}</em>
@@ -680,13 +791,29 @@ export default function ChatModal() {
           )
         )}
         {inThread && peer ? (
-          <button type="button" className={'bar-btn' + (menu ? ' on' : '')} onClick={() => setMenu((v) => !v)} aria-label={t('chatMenu')} aria-expanded={menu}><Icon name="more" size={22} /></button>
+          <span className="bar-group">
+            {canCall && <button type="button" className="bar-btn call" onClick={() => call('audio')} aria-label={t('callAudio')} title={t('callAudio')}><Icon name="phone" size={20} strokeWidth={2} /></button>}
+            {canCall && <button type="button" className="bar-btn call" onClick={() => call('video')} aria-label={t('callVideo')} title={t('callVideo')}><Icon name="video" size={22} strokeWidth={1.9} /></button>}
+            <button type="button" className={'bar-btn' + (menu ? ' on' : '')} onClick={() => setMenu((v) => !v)} aria-label={t('chatMenu')} aria-expanded={menu}><Icon name="more" size={22} /></button>
+          </span>
         ) : inHidden ? (
           <span className="bar-btn ghost" aria-hidden="true" />
         ) : (
           <button type="button" className="bar-btn" onClick={() => setSheet('bg')} aria-label={t('chatBg')}><Icon name="palette" size={21} /></button>
         )}
       </div>
+
+      {/* v1.2: гуруҳ ичида — «🎙️ Ommaviy ovozli suhbat (Voice Chat)». */}
+      {isGroup && canWrite && (
+        <button type="button" className={'voice-pill' + (peerData?.call ? ' live' : '')} onClick={() => call(peerData?.call?.kind || 'audio')}>
+          <span className="voice-pill-ic">🎙️</span>
+          <span className="voice-pill-text">
+            <strong>{t('voiceChatBtn')}</strong>
+            <em>{peerData?.call ? t('voiceChatLive', { n: peerData.call.count }) + ' · ' + peerData.call.names.join(', ') : t('voiceChatSub')}</em>
+          </span>
+          <span className="voice-pill-go">{t(peerData?.call ? 'callJoin' : 'voiceChatStart')}</span>
+        </button>
+      )}
 
       {!inThread && !inHidden && (
         <div className="chat-search">
@@ -726,8 +853,22 @@ export default function ChatModal() {
                     <button type="button" role="menuitem" className="danger" onClick={() => pinAction('remove')}><Icon name="unlock" size={20} /> {t('pinRemove')}</button>
                   </>
                 )}
+                {/* v1.2: seyf'ни ўзи мустаҳкамлаши мумкин. */}
+                <button type="button" role="menuitem" onClick={() => flag({ listingId: SAVED_ID, peer: 'me' }, inbox.saved?.pinned ? 'unpin' : 'pin')}><Icon name={inbox.saved?.pinned ? 'unpin' : 'pinned'} size={20} /> {t(inbox.saved?.pinned ? 'chatUnpin' : 'chatPin')}</button>
                 <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('bg') }}><Icon name="palette" size={20} /> {t('chatBg')}</button>
               </>
+            ) : isGroup ? (
+              <>
+                <button type="button" role="menuitem" onClick={() => call('audio')}><span className="menu-emoji">🎙️</span> {t('voiceChatBtn')}</button>
+                <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('group-info') }}><Icon name="users" size={20} /> {t('groupInfo')}</button>
+                {thisThread && !thisThread.hidden && (
+                  <button type="button" role="menuitem" onClick={() => flag(thisThread, thisThread.pinned ? 'unpin' : 'pin')}><Icon name={thisThread.pinned ? 'unpin' : 'pinned'} size={20} /> {t(thisThread.pinned ? 'chatUnpin' : 'chatPin')}</button>
+                )}
+                <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('bg') }}><Icon name="palette" size={20} /> {t('chatBg')}</button>
+                <button type="button" role="menuitem" className="danger" onClick={() => { setMenu(false); setSheet('group-info') }}><Icon name="logout" size={20} /> {t('groupLeave')}</button>
+              </>
+            ) : isSupport ? (
+              <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('bg') }}><Icon name="palette" size={20} /> {t('chatBg')}</button>
             ) : (
             <>
             {thisThread && !thisThread.hidden && (
@@ -753,13 +894,19 @@ export default function ChatModal() {
         {error && <p className="chat-note">{t(error)}</p>}
         {/* v18: обуна бўлган дўконларнинг фаол историялари (фақат шулар). */}
         {!inThread && !inHidden && !searching && <ChatStoriesBar />}
-        {/* v17: «Shaxsiy seyf» — доим 1-ўринда, мустаҳкамланган. */}
-        {!inThread && !inHidden && !searching && savedRow}
+        {/* v1.2: ➕ Guruh ochish — рўйхатнинг энг тепасида. */}
+        {!inThread && !inHidden && !searching && (
+          <button type="button" className="grp-new-row" onClick={() => setSheet('group-new')}>
+            <span className="grp-new-ic"><Icon name="users" size={22} strokeWidth={2} /><b>+</b></span>
+            <span className="thread-main"><strong>➕ {t('groupNew')}</strong><em>{t('groupNewSub')}</em></span>
+          </button>
+        )}
+        {/* v1.2: «Shaxsiy seyf» энди бошқа чатлар каби тартибланади (1-ўринга мажбуран қўйилмайди). */}
+        {!inThread && !inHidden && !searching && listItems.map((x) => (x.saved ? savedRow : renderThread(x)))}
         {!inThread && !inHidden && !searching && !error && !inboxLoaded && inbox.threads.length === 0 && <ChatSkeleton />}
         {!inThread && !inHidden && !searching && !error && inboxLoaded && inbox.threads.length === 0 && (
           <div className="chat-empty"><span className="chat-empty-ic"><Icon name="chat" size={30} /></span><p>{t('chatEmpty')}</p></div>
         )}
-        {!inThread && !inHidden && !searching && visibleThreads.map(renderThread)}
 
         {/* v18: «Yashirin chatlar» — асосий рўйхатда умуман кўринмайди. */}
         {inHidden && (
@@ -816,7 +963,10 @@ export default function ChatModal() {
         {canWrite && messages && messages.length === 0 && (isSaved ? (
           <div className="chat-empty saved-empty"><SavedAvatar size={72} /><strong>{t('savedMessages')}</strong><p>{t('savedEmpty')}</p></div>
         ) : (
-          <div className="chat-empty"><Avatar photo={peerData?.photo} name={peerName} size={64} /><p>{t('chatStart')}</p></div>
+          <div className="chat-empty">
+            {isGroup ? <GroupAvatar photo={peerData?.photo} name={peerName} size={64} /> : isSupport && !supportAdmin ? <SupportAvatar size={64} /> : <Avatar photo={peerData?.photo} name={peerName} size={64} />}
+            <p>{t(isGroup ? 'groupStart' : isSupport ? 'supportStart' : 'chatStart')}</p>
+          </div>
         ))}
         {inThread && !blockedPeer && (messages || []).map((m) => {
           const day = dayLabel(t, m.at)
@@ -825,18 +975,28 @@ export default function ChatModal() {
           const visual = m.media && (m.media.kind === 'image' || m.media.kind === 'video')
           const legacy = LEGACY_STICKER.test(m.body || '')
           const active = activeMsg === m.id
+          if (m.system) {
+            return (
+              <div key={m.id} id={'msg-' + m.id} className="msg-row sys">
+                {showDay && <div className="day-chip"><span>{day}</span></div>}
+                <div className="sys-chip">{systemText(t, m)}</div>
+              </div>
+            )
+          }
           return (
             <div key={m.id} id={'msg-' + m.id} className={'msg-row' + (m.mine ? ' mine' : '')}>
               {showDay && <div className="day-chip"><span>{day}</span></div>}
               <div
                 className={'bubble ' + (m.mine ? 'out' : 'in') + (visual ? ' has-media' : '') + (visual && !m.body && !m.fwd ? ' bare' : '') + (active ? ' active' : '')}
                 onClick={() => bubbleTap(m)}
-                {...(isSaved ? {} : swipeHandlers(swipeRef.current, () => startReply(m)))}
+                {...(isSaved || isSupport ? {} : swipeHandlers(swipeRef.current, () => startReply(m)))}
               >
+                {isGroup && !m.mine && <span className="bubble-sender" style={{ color: senderColor(m.sender) }}>{m.senderName || 'MIŞ'}</span>}
+                {m.via && <span className={'bubble-via ' + m.via}>{m.via === 'ai' ? '🤖 ' + t('supportAiTag') : '👤 ' + t('supportOperatorTag')}</span>}
                 {m.fwd && <span className="bubble-fwd"><Icon name="forward" size={13} strokeWidth={2.2} /> {t('fwdFrom', { name: m.fwd.name })}</span>}
                 {m.reply && (
                   <button type="button" className="bubble-reply" onClick={(e) => { e.stopPropagation(); jumpTo(m.reply.id) }}>
-                    <strong>{m.reply.mine ? t('replyYou') : peerName}</strong>
+                    <strong>{m.reply.mine ? t('replyYou') : m.reply.name || peerName}</strong>
                     <span>{quoteLabel(m.reply)}</span>
                   </button>
                 )}
@@ -849,9 +1009,9 @@ export default function ChatModal() {
                 {m.media && <MessageMedia media={m.media} onOpen={setLightbox} t={t} />}
                 {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} />}
                 {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : m.body && <span className="bubble-text">{m.body}</span>}
-                <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}{m.mine && !isSaved && <Icon name={m.read ? 'checks' : 'check'} size={15} className={m.read ? 'read' : ''} />}</small>
+                <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}{m.mine && !isSaved && !isGroup && <Icon name={m.read ? 'checks' : 'check'} size={15} className={m.read ? 'read' : ''} />}</small>
               </div>
-              {!isSaved && m.reactions?.length > 0 && (
+              {!isSaved && !isGroup && m.reactions?.length > 0 && (
                 <div className="react-pills">
                   {m.reactions.map((r) => (
                     <button key={r.emoji} type="button" className={'react-pill' + (r.mine ? ' mine' : '')} onClick={() => react(m, r.emoji)} aria-pressed={r.mine}>
@@ -862,7 +1022,12 @@ export default function ChatModal() {
               )}
               {active && (
                 <div className="msg-actions">
-                  {isSaved ? (
+                  {isGroup || isSupport ? (
+                    <>
+                      {isGroup && <button type="button" className="msg-act reply" onClick={() => startReply(m)}><Icon name="undo" size={15} strokeWidth={2.2} /> {t('replyBtn')}</button>}
+                      {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
+                    </>
+                  ) : isSaved ? (
                     <>
                       {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
                       {canEdit(m) && <button type="button" className="msg-act" onClick={() => startEdit(m)}><Icon name="pen" size={15} /> {t('editMsg')}</button>}
@@ -895,6 +1060,11 @@ export default function ChatModal() {
             </div>
           )
         })}
+        {aiTyping && (
+          <div className="msg-row">
+            <div className="bubble in ai-typing"><span className="bubble-via ai">🤖 {t('supportAiTag')}</span><span className="typing-dots"><i /><i /><i /></span></div>
+          </div>
+        )}
         {pending && (
           <div className="msg-row">
             <div className="bubble out uploading">
@@ -909,7 +1079,7 @@ export default function ChatModal() {
 
       {canWrite && (
         <>
-          {messages && messages.length === 0 && !recording && !isSaved && (
+          {messages && messages.length === 0 && !recording && !isSaved && !isGroup && !isSupport && (
             <div className="ai-quick chat-quick">
               {[t('chatQuick1'), t('chatQuick2'), t('chatQuick3')].map((q) => (
                 <button key={q} type="button" className="quick-btn" onClick={() => setText(q)}>{q}</button>
@@ -920,7 +1090,7 @@ export default function ChatModal() {
           {replyTo && !editing && (
             <div className="edit-bar reply-bar">
               <Icon name="undo" size={18} className="edit-bar-ic" />
-              <span className="edit-bar-text"><strong>{t('replyingTo', { name: replyTo.mine ? t('replyYou') : peerName })}</strong><em>{quoteLabel({ body: replyTo.body, kind: replyTo.media?.kind || (replyTo.voiceUrl ? 'voice' : '') })}</em></span>
+              <span className="edit-bar-text"><strong>{t('replyingTo', { name: replyTo.mine ? t('replyYou') : (isGroup && replyTo.senderName) || peerName })}</strong><em>{quoteLabel({ body: replyTo.body, kind: replyTo.media?.kind || (replyTo.voiceUrl ? 'voice' : '') })}</em></span>
               <button type="button" className="edit-bar-x" onClick={() => setReplyTo(null)} aria-label={t('cancel')}><Icon name="close" size={18} /></button>
             </div>
           )}
@@ -934,21 +1104,28 @@ export default function ChatModal() {
           <form className={'chat-composer' + (recording ? ' rec' : '') + (editing ? ' editing' : '')} onSubmit={sendText}>
             {!recording && (
               <>
-                {editing ? null : !text.trim() || toolsOpen ? (
-                  <div className="chat-tools">
-                    <button type="button" className="chat-tool" onClick={() => cameraRef.current?.click()} aria-label={t('chatCamera')} title={t('chatCamera')}><Icon name="camera" size={22} /></button>
-                    <button type="button" className="chat-tool" onClick={() => galleryRef.current?.click()} aria-label={t('chatGallery')} title={t('chatGallery')}><Icon name="image" size={22} /></button>
-                    <button type="button" className="chat-tool" onClick={() => fileRef.current?.click()} aria-label={t('chatFile')} title={t('chatFile')}><Icon name="clip" size={22} /></button>
-                  </div>
-                ) : (
-                  <button type="button" className="chat-tool more" onClick={() => setToolsOpen(true)} aria-label={t('chatAttach')}><Icon name="plus" size={22} /></button>
+                {/* v1.2: бир дона «+» тугмаси — Mediateka / Kamera / Fayl (такрорланган белгилар олиб ташланди). */}
+                {!editing && (
+                  <span className="attach-wrap">
+                    <button type="button" className={'chat-tool more' + (attachOpen ? ' on' : '')} onClick={() => setAttachOpen((v) => !v)} aria-label={t('chatAttach')} aria-expanded={attachOpen} aria-haspopup="menu"><Icon name="plus" size={24} strokeWidth={2.2} /></button>
+                    {attachOpen && (
+                      <>
+                        <span className="attach-scrim" onClick={() => setAttachOpen(false)} />
+                        <span className="attach-menu" role="menu">
+                          <button type="button" role="menuitem" onClick={() => { setAttachOpen(false); galleryRef.current?.click() }}><span className="att-ic gallery"><Icon name="image" size={20} /></span>{t('attachGallery')}</button>
+                          <button type="button" role="menuitem" onClick={() => { setAttachOpen(false); cameraRef.current?.click() }}><span className="att-ic camera"><Icon name="camera" size={20} /></span>{t('attachCamera')}</button>
+                          <button type="button" role="menuitem" onClick={() => { setAttachOpen(false); fileRef.current?.click() }}><span className="att-ic file"><Icon name="file" size={20} /></span>{t('attachFile')}</button>
+                        </span>
+                      </>
+                    )}
+                  </span>
                 )}
                 <div className="chat-field">
                   <textarea
                     ref={inputRef}
                     rows={1}
                     value={text}
-                    onChange={(e) => { setText(e.target.value); if (toolsOpen && e.target.value) setToolsOpen(false) }}
+                    onChange={(e) => { setText(e.target.value); if (attachOpen) setAttachOpen(false) }}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return }
                       if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) sendText(e)
@@ -1032,13 +1209,13 @@ export default function ChatModal() {
                   <SavedAvatar size={44} />
                   <span className="thread-main"><strong>{t('savedMessages')}</strong><em>{t('savedForwardSub')}</em></span>
                 </button>
-                {visibleThreads.map((th) => (
+                {fwdTargets.map((th) => (
                   <button key={th.listingId + th.peer} type="button" className="thread v14" disabled={fwdBusy} onClick={() => forwardTo(fwdMsg, th)}>
                     <Avatar name={th.peerName || 'MIŞ'} size={44} />
                     <span className="thread-main"><strong>{th.peerName || 'MIŞ'}</strong><em>{th.title || (th.listingId === DIRECT_ID ? t('chatDirect') : '')}</em></span>
                   </button>
                 ))}
-                {visibleThreads.length === 0 && <p className="chat-note">{t('fwdNoChats')}</p>}
+                {fwdTargets.length === 0 && <p className="chat-note">{t('fwdNoChats')}</p>}
               </div>
             </div>
           </div>
@@ -1070,24 +1247,36 @@ export default function ChatModal() {
           <div className="modal modal-small sheet chat-sheet row-sheet" role="dialog" aria-modal="true" aria-label={rowMenu.peerName || 'MIŞ'} onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grip" aria-hidden="true" />
             <div className="row-sheet-head">
-              <Avatar name={rowMenu.peerName || 'MIŞ'} size={44} />
-              <span><strong>{rowMenu.peerName || 'MIŞ'}</strong><em>{rowMenu.title || (rowMenu.listingId === DIRECT_ID ? t('chatDirect') : '')}</em></span>
+              {rowMenu.saved ? <SavedAvatar size={44} /> : rowMenu.kind === 'group' ? <GroupAvatar photo={rowMenu.photo} name={rowMenu.peerName} size={44} /> : <Avatar name={rowMenu.peerName || 'MIŞ'} size={44} />}
+              <span><strong>{rowMenu.peerName || 'MIŞ'}</strong><em>{rowMenu.saved ? t('savedSub') : threadSub(t, rowMenu)}</em></span>
             </div>
             <div className="row-sheet-list">
-              {!rowMenu.hidden && (
+              {!rowMenu.hidden && !rowMenu.admin && (
                 <button type="button" onClick={() => flag(rowMenu, rowMenu.pinned ? 'unpin' : 'pin')}>
                   <span className="row-ic blue"><Icon name={rowMenu.pinned ? 'unpin' : 'pinned'} size={19} /></span>
                   {t(rowMenu.pinned ? 'chatUnpin' : 'chatPin')}
                 </button>
               )}
-              <button type="button" onClick={() => flag(rowMenu, rowMenu.hidden ? 'unhide' : 'hide')}>
+              {!rowMenu.saved && !rowMenu.admin && <button type="button" onClick={() => flag(rowMenu, rowMenu.hidden ? 'unhide' : 'hide')}>
                 <span className="row-ic violet"><Icon name={rowMenu.hidden ? 'eye' : 'eyeOff'} size={19} /></span>
                 <span className="row-text">{t(rowMenu.hidden ? 'chatUnhide' : 'chatHide')}{!rowMenu.hidden && <small>{t('chatHideHint')}</small>}</span>
-              </button>
+              </button>}
               <button type="button" className="row-cancel" onClick={() => setRowMenu(null)}>{t('cancel')}</button>
             </div>
           </div>
         </div>
+      )}
+
+      {sheet === 'group-new' && <GroupCreateSheet onClose={() => setSheet('')} onCreated={groupCreated} />}
+      {sheet === 'group-info' && isGroup && peerData && (
+        <GroupInfoSheet
+          group={peerData}
+          myUid={myUid}
+          onClose={() => setSheet('')}
+          onChanged={() => load(true).then(() => refreshInbox())}
+          onLeft={groupLeft}
+          onVoice={() => { setSheet(''); call('audio') }}
+        />
       )}
 
       {pinFlow && <PinFlow key={pinFlow.id} mode={pinFlow.mode} purpose={pinFlow.purpose} onDone={pinDone} onCancel={pinCancel} />}

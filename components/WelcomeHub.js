@@ -8,6 +8,7 @@ import { CategoryTile } from './CategoryIcons'
 import ServiceTile from './ServiceGlyph'
 import { SERVICE_KINDS } from '@/lib/services'
 import Icon from './Icon'
+import { APP_VERSION } from '@/lib/version'
 
 const CARDS = [
   { id: 'market', title: 'catMarket', sub: 'catMarketSub', tab: 'market' },
@@ -21,9 +22,9 @@ const CARDS = [
 // Бош саҳифа: саломлашув, қидирув, дўконлар историяси, йўналишлар, MIŞ Servis ва «MIŞ ҳақида».
 export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
   const { t, lang, setTab, setHouseRent, setWorkScope, setServiceKind } = useStore()
-  // Бош саҳифада аввал 6 та хизмат, «Barchasi» босилса 12 таси ҳам.
+  // v1.2: бош саҳифада фақат 1 қатор — 3 та хизмат (Hamshira, Evakuator, Santexnik); «Barchasi (12)» босилса ҳаммаси.
   const [allSvc, setAllSvc] = useState(false)
-  const kinds = allSvc ? SERVICE_KINDS : SERVICE_KINDS.slice(0, 6)
+  const kinds = allSvc ? SERVICE_KINDS : SERVICE_KINDS.slice(0, 3)
 
   const go = (c) => {
     setHouseRent(c.rent || '')
@@ -79,7 +80,7 @@ export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
           </span>
           <Icon name="arrowRight" size={20} className="cat-chev" />
         </button>
-        <div className="svc-grid">
+        <div className={'svc-grid' + (allSvc ? '' : ' row3')}>
           {kinds.map((k) => (
             <button key={k.key} type="button" className="svc-item" onClick={() => goService(k.key)}>
               <ServiceTile kind={k.key} />
@@ -101,7 +102,7 @@ export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
       <div className="hub-about">
         <strong>{t('aboutTitle')}</strong>
         <p>{t('aboutText')}</p>
-        <span>© {new Date().getFullYear()} MIŞ</span>
+        <span>© {new Date().getFullYear()} MIŞ · {APP_VERSION}</span>
       </div>
     </section>
   )

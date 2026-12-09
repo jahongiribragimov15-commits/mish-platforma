@@ -11,7 +11,8 @@ const ERRORS = {
 }
 
 // 🔑 Телефон рақам ёки Email + парол: кириш ва рўйхатдан ўтиш.
-export default function PasswordAuth({ onDone, onCancel }) {
+// v1.2: inline — кириш ойнасида доим очиқ, Instagram услубидаги ихчам форма (майдон номи placeholder'да).
+export default function PasswordAuth({ onDone, onCancel, inline = false }) {
   const { t } = useStore()
   const [mode, setMode] = useState('login') // login | register
   const [login, setLogin] = useState('')
@@ -40,21 +41,23 @@ export default function PasswordAuth({ onDone, onCancel }) {
   }
 
   const switchMode = (m) => { setMode(m); setMsg('') }
+  // Instagram услуби: ёрлиқ кўринмайди (placeholder), лекин экран ўқувчилар учун aria-label бор.
+  const lbl = (key) => (inline ? { placeholder: t(key), 'aria-label': t(key) } : {})
 
   return (
-    <form className="phone-form pw-form" onSubmit={submit} noValidate>
+    <form className={'phone-form pw-form' + (inline ? ' ig-form' : '')} onSubmit={submit} noValidate>
       <div className="seg pw-seg" role="tablist">
         <button type="button" role="tab" aria-selected={!register} className={!register ? 'on' : ''} onClick={() => switchMode('login')}>{t('pwLoginTab')}</button>
         <button type="button" role="tab" aria-selected={register} className={register ? 'on' : ''} onClick={() => switchMode('register')}>{t('pwRegisterTab')}</button>
       </div>
       {register && (
         <label className="field">
-          <span className="field-label">{t('pwName')}</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={60} />
+          {!inline && <span className="field-label">{t('pwName')}</span>}
+          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={60} {...lbl('pwName')} />
         </label>
       )}
       <label className="field">
-        <span className="field-label">{t('pwLogin')}</span>
+        {!inline && <span className="field-label">{t('pwLogin')}</span>}
         <input
           value={login}
           onChange={(e) => setLogin(e.target.value)}
@@ -62,10 +65,11 @@ export default function PasswordAuth({ onDone, onCancel }) {
           autoCapitalize="none"
           inputMode="email"
           placeholder="+998 90 123 45 67 / name@mail.uz"
+          {...lbl('pwLogin')}
         />
       </label>
       <label className="field">
-        <span className="field-label">{t('pwPassword')}</span>
+        {!inline && <span className="field-label">{t('pwPassword')}</span>}
         <span className="pw-input">
           <input
             type={show ? 'text' : 'password'}
@@ -74,6 +78,7 @@ export default function PasswordAuth({ onDone, onCancel }) {
             autoComplete={register ? 'new-password' : 'current-password'}
             minLength={8}
             maxLength={128}
+            {...lbl('pwPassword')}
           />
           <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={t('pwShow')}>{show ? '🙈' : '👁️'}</button>
         </span>
@@ -89,12 +94,19 @@ export default function PasswordAuth({ onDone, onCancel }) {
       )}
       {msg && <p className="form-error">{t(msg)}</p>}
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        {busy ? '…' : register ? '✅ ' + t('pwRegisterBtn') : '🔑 ' + t('pwLoginBtn')}
+        {busy ? '…' : register ? (inline ? t('pwRegisterBtn') : '✅ ' + t('pwRegisterBtn')) : (inline ? t('pwLoginBtn') : '🔑 ' + t('pwLoginBtn'))}
       </button>
       {!register && <p className="field-hint pw-forgot">{t('pwForgot')}</p>}
-      <div className="modal-actions">
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('cancel')}</button>
-      </div>
+      {inline ? (
+        <p className="ig-switch">
+          {t(register ? 'igHaveAccount' : 'igNoAccount')}{' '}
+          <button type="button" className="link-btn" onClick={() => switchMode(register ? 'login' : 'register')}>{t(register ? 'pwLoginTab' : 'pwRegisterTab')}</button>
+        </p>
+      ) : (
+        <div className="modal-actions">
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('cancel')}</button>
+        </div>
+      )}
     </form>
   )
 }

@@ -12,6 +12,7 @@ import { Pager } from '@/components/Pagination'
 import AdminUsers from '@/components/AdminUsers'
 import AdminInstagram from '@/components/AdminInstagram'
 import AdminVerifyWay from '@/components/AdminVerifyWay'
+import AdminSupport from '@/components/AdminSupport'
 import AdminMigrate from '@/components/AdminMigrate'
 import { SupportCard } from '@/components/SupportCenter'
 import Icon from '@/components/Icon'
@@ -119,7 +120,7 @@ export default function AdminPage() {
     { key: 'users', label: t('adminUsers') },
     { key: 'shops', label: '🏪 ' + t('adminShops') },
     { key: 'official', label: t('adminOfficial') },
-    { key: 'support', label: t('supportMenu') },
+    { key: 'support', label: '🆘 ' + t('supportMenu') },
   ]
 
   return (
@@ -223,7 +224,8 @@ export default function AdminPage() {
 
       {tab === 'support' && (
         <div className="admin-support">
-          <SupportCard />
+          <AdminSupport />
+          <SupportCard noWrite />
         </div>
       )}
     </div>
