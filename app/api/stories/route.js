@@ -48,6 +48,13 @@ const pubStory = (s, own = false) => ({
   ...(own ? { views: Number(s.views_count) || 0 } : {}),
 })
 
+// v18: story_views'даги «u:<uid>» ёзувлари. Хато бўлса — бўш рўйхат (локал белгилар ишлайверади).
+async function seenBy(uid, ids) {
+  if (!ids.length) return []
+  const r = await supaFetch(`/story_views?viewer_key=eq.${encodeURIComponent('u:' + uid)}&story_id=in.(${ids.slice(0, 400).join(',')})&select=story_id`).catch(() => null)
+  return r?.ok ? (await r.json()).map((x) => x.story_id) : []
+}
+
 // Фаол историялар (24, 48 ёки 72 соат) — дўконлар бўйича, тасдиқланган дўконлар биринчи.
 export async function GET(req) {
   if (!supaConfig().ok) return Response.json({ ok: true, shops: [], mine: null })
@@ -71,9 +78,12 @@ export async function GET(req) {
     for (const s of list) byId.get(s.shop_id)?.stories.push(pubStory(s, !!identity && s.owner_key === identity.uid))
     const out = [...byId.values()].filter((g) => g.stories.length)
       .sort((a, b) => (b.verified - a.verified) || (Date.parse(b.stories.at(-1).at) - Date.parse(a.stories.at(-1).at)))
+    // v18: шу аккаунт қайси историяларни кўрган (бошқа қурилмада кўрганлари ҳам кулранг ҳалқада чиқади).
+    const seen = identity ? await seenBy(identity.uid, out.flatMap((g) => g.stories.map((s) => s.id))) : []
     return Response.json({
       ok: true,
       shops: out,
+      seen,
       official: official || [],
       mine: mine && !mine.hidden ? { shopId: mine.id, slug: mine.slug, name: mine.name, logo: mine.logo || '', verified: !!mine.verified } : null,
     })

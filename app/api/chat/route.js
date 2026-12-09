@@ -1,8 +1,9 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
-import { rows, notifyTelegram, readContent, pubMessage, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
+import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
+import { vaultState } from '@/lib/server/vault'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,12 +41,14 @@ async function guard(req) {
   return me ? { me } : { error: fail('auth', 401) }
 }
 
-// v17: «Saqlangan xabarlar» охирги хабари (рўйхатнинг энг юқорисида). Жадвал йўқ бўлса — бўш.
-async function savedPreview(uid) {
+// v17: «Shaxsiy seyf» охирги хабари (рўйхатнинг энг юқорисида). Жадвал йўқ бўлса — бўш.
+// v18: PIN қўйилган ва seyf ёпиқ бўлса, мазмуни кўрсатилмайди (фақат вақти).
+async function savedPreview(uid, vault) {
   const r = await supaFetch(`/saved_messages?owner_uid=eq.${encodeURIComponent(uid)}&select=body,voice_url,media_kind,fwd_listing_title,created_at&order=created_at.desc&limit=1`).catch(() => null)
   if (!r?.ok) return { ready: false }
   const m = (await r.json())[0]
   if (!m) return { ready: true }
+  if (vault?.pin && !vault.open) return { ready: true, locked: true, at: m.created_at }
   return { ready: true, last: m.body || m.fwd_listing_title || '', lastKind: m.media_kind || (m.voice_url ? 'voice' : m.fwd_listing_title ? 'listing' : ''), at: m.created_at }
 }
 
@@ -71,26 +74,47 @@ export async function GET(req) {
       return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, me.uid)), ...(info !== undefined ? { peer: info } : {}) })
     }
 
-    const [all, saved] = await Promise.all([
+    // v18: ?hidden=1 — фақат яширин чатлар (PIN бўлса, аввал seyf очилган бўлиши керак).
+    const wantHidden = q.get('hidden') === '1'
+    const [all, vault, hiddenFlags, pinnedFlags, blocked] = await Promise.all([
       rows(`/messages?or=(sender_uid.eq.${me.uid},receiver_uid.eq.${me.uid})&select=*&order=created_at.desc&limit=500`),
-      savedPreview(me.uid),
+      vaultState(req, me.uid).catch(() => ({ ready: false, pin: false, open: true })),
+      readFlags(FLAG_TABLES.hide, me.uid),
+      readFlags(FLAG_TABLES.pin, me.uid),
+      blockedBy(me.uid),
     ])
-    const hidden = new Set((await blockedBy(me.uid)).map((b) => b.blocked_uid))
+    if (wantHidden && !vault.open) return fail('vault_locked', 403)
+    const saved = wantHidden ? null : await savedPreview(me.uid, vault)
+    const skip = new Set(blocked.map((b) => b.blocked_uid))
     const threads = new Map()
     for (const m of all) {
       const mine = m.sender_uid === me.uid
       const other = mine ? m.receiver_uid : m.sender_uid
-      if (hidden.has(other)) continue
-      const key = m.listing_id + '|' + other
+      if (skip.has(other)) continue
+      const key = threadKey(m.listing_id, other)
+      // Яширилган чат асосий рўйхатда умуман кўринмайди (ўқилмаганлар сонида ҳам).
+      if (hiddenFlags.map.has(key) !== wantHidden) continue
       if (!threads.has(key)) {
-        threads.set(key, { listingId: m.listing_id, peer: other, title: m.listing_title || '', peerName: '', last: m.body, lastKind: m.media_kind || (m.voice_url ? 'voice' : ''), at: m.created_at, unread: 0 })
+        threads.set(key, {
+          listingId: m.listing_id, peer: other, title: m.listing_title || '', peerName: '',
+          last: m.body, lastKind: m.media_kind || (m.voice_url ? 'voice' : ''), at: m.created_at, unread: 0,
+          pinned: pinnedFlags.map.get(key) || '', hidden: wantHidden,
+        })
       }
       const t = threads.get(key)
       if (!t.peerName) t.peerName = (mine ? m.receiver_name : m.sender_name) || ''
       if (!mine && !m.read_at) t.unread++
     }
-    const list = [...threads.values()]
-    return Response.json({ ok: true, threads: list, unread: list.reduce((n, t) => n + t.unread, 0), saved })
+    // Мустаҳкамланганлар доим тепада (охирги мустаҳкамлангани биринчи), қолганлари — охирги хабар бўйича.
+    const list = [...threads.values()].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.pinned && a.pinned ? Date.parse(b.pinned) - Date.parse(a.pinned) : 0))
+    return Response.json({
+      ok: true,
+      threads: list,
+      unread: list.reduce((n, t) => n + t.unread, 0),
+      saved,
+      vault: { ready: vault.ready, pin: vault.pin, open: vault.open },
+      flags: hiddenFlags.ready && pinnedFlags.ready,
+    })
   } catch {
     return fail('db_error', 502)
   }
@@ -177,6 +201,45 @@ export async function POST(req) {
     if (!r?.ok) return fail(media ? 'media_not_ready' : voice ? 'voice_not_ready' : 'db_error', 502)
     const notified = recent.length ? false : await notifyTelegram(receiver).catch(() => false)
     return Response.json({ ok: true, peer: receiver, notified })
+  } catch {
+    return fail('db_error', 502)
+  }
+}
+
+// v18: ўзи юборган хабарни таҳрирлаш (48 соат ичида). { id, body } → «tahrirlangan» белгиси.
+const EDIT_HOURS = 48
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function PATCH(req) {
+  const { me, error } = await guard(req)
+  if (error) return error
+  if (!(await rateLimit('chat-edit:' + me.uid, 30, 60000))) return fail('too_many', 429)
+  const b = await req.json().catch(() => ({}))
+  const id = String(b.id || '')
+  const body = clip(b.body, 1500)
+  if (!UUID_RE.test(id)) return fail('bad_input')
+  try {
+    const m = (await rows(`/messages?id=eq.${id}&select=*&limit=1`))[0]
+    // Фақат юборувчининг ўзи; овозли хабар матнсиз — таҳрирланмайди.
+    if (!m || m.sender_uid !== me.uid) return fail('not_found', 404)
+    if (!body && !m.media_url) return fail('bad_input')
+    if (m.voice_url && !m.body) return fail('bad_input')
+    if (Date.now() - Date.parse(m.created_at) > EDIT_HOURS * 3600000) return fail('edit_expired', 403)
+    if (body === (m.body || '')) return Response.json({ ok: true, message: pubMessage(m, me.uid) })
+    const block = await isBlockedBetween(me.uid, m.receiver_uid)
+    if (block.mine) return fail('you_blocked', 403)
+    if (block.theirs) return fail('blocked', 403)
+    const r = await supaFetch(`/messages?id=eq.${id}&sender_uid=eq.${encodeURIComponent(me.uid)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ body, edited_at: new Date().toISOString() }),
+    })
+    if (!r?.ok) {
+      const text = r ? await r.text().catch(() => '') : ''
+      return missingColumn(text) ? fail('edit_not_ready', 503) : fail('db_error', 502)
+    }
+    const row = (await r.json())[0]
+    return row ? Response.json({ ok: true, message: pubMessage(row, me.uid) }) : fail('not_found', 404)
   } catch {
     return fail('db_error', 502)
   }

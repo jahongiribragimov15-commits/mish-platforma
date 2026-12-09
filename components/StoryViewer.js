@@ -9,6 +9,7 @@ import FollowButton from './FollowButton'
 import LikeButton from './LikeButton'
 import { recordStoryView } from '@/lib/storyViews'
 import { compactNumber } from '@/lib/likes'
+import GuideSlide from './GuideSlide'
 
 const IMAGE_MS = 6000
 
@@ -68,10 +69,12 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
   // Расм: 6 сония таймер.
   useEffect(() => {
     if (!story || story.mediaType === 'video' || paused) return
-    const began = performance.now() - progress * IMAGE_MS
+    // v18: қўлланма слайдлари — ўз вақти (масалан 10 сония).
+    const dur = story.ms || IMAGE_MS
+    const began = performance.now() - progress * dur
     let raf
     const step = (now) => {
-      const p = (now - began) / IMAGE_MS
+      const p = (now - began) / dur
       if (p >= 1) { next(); return }
       setProgress(p)
       raf = requestAnimationFrame(step)
@@ -151,6 +154,8 @@ export default function StoryViewer({ groups, start = 0, myUid, onSeen, onDelete
             onTimeUpdate={onVideoTime}
             onEnded={next}
           />
+        ) : story.mediaType === 'guide' ? (
+          <GuideSlide key={story.id} story={story} t={t} />
         ) : story.mediaType === 'slide' ? (
           <div key={story.id} className="story-media story-slide">
             <span className="story-slide-ic"><Icon name={story.icon} size={42} strokeWidth={2} /></span>

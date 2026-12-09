@@ -9,6 +9,7 @@ import './v164.css'
 import './v165.css'
 import './v166.css'
 import './v17.css'
+import './v18.css'
 import { StoreProvider } from '@/lib/store'
 import { SITE_URL, SITE_NAME } from '@/lib/siteUrl'
 

@@ -207,10 +207,11 @@ export default function ProfileModal({ open, welcome, onClose }) {
         <div className="modal-body profile-extra">
           <AccountSecurity telegramLinked={!!profile?.telegramLinked} onLinkTelegram={connectTelegram} tgLink={link} busyTg={busy} />
           <BlockedUsers />
-          <DeleteAccount onDeleted={() => onClose(false)} />
           <p className="legal-note">
             <Link href="/privacy" onClick={() => onClose(false)}>{t('legalPrivacy')}</Link> · <Link href="/terms" onClick={() => onClose(false)}>{t('legalTerms')}</Link>
           </p>
+          {/* v18: чиқиш ва аккаунтни ўчириш — фақат шу ерда, энг пастда, «Ha / Yo'q» тасдиқлаш билан. */}
+          <DeleteAccount onDeleted={() => onClose(false)} onLoggedOut={() => onClose(false)} />
         </div>
       </div>
     </div>

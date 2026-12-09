@@ -14,5 +14,6 @@ export async function GET(req) {
   if (!id || id.provider === 'supabase') return none()
   const profile = await getProfile(id.uid).catch(() => null)
   if (profile?.blocked) return none()
-  return sessionResponse(accountPayload(id, profile), { headers: { 'Cache-Control': 'no-store' } })
+  // Эски сессияда кириш вақти (at) йўқ — уни «янги кириш» деб ҳисобламаймиз.
+  return sessionResponse(accountPayload({ ...id, at: id.at || 1 }, profile), { headers: { 'Cache-Control': 'no-store' } })
 }

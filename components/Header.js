@@ -16,7 +16,7 @@ const LANGS = [
 ]
 
 export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyListings, onInstall }) {
-  const { t, lang, setLang, account, profile, logout, notify, setNotify, isOwner, inbox, openChat } = useStore()
+  const { t, lang, setLang, account, profile, notify, setNotify, isOwner, inbox, openChat } = useStore()
   const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account?.name || account?.phone || ''
   const photo = profile?.photo || account?.photo || ''
   const phone = profile?.phone || account?.phone || ''
@@ -83,7 +83,6 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
                           🛡️ {t('adminTitle')}
                         </Link>
                       )}
-                      <button className="danger" onClick={() => { setMenuOpen(false); logout() }}>{t('logout')}</button>
                     </div>
                   </>
                 )}

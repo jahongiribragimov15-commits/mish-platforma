@@ -2,11 +2,14 @@ import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { rows, readContent, mediaOf } from '@/lib/server/chat'
 import { getListingRow, listingSummary } from '@/lib/server/publicSeo'
+import { vaultState } from '@/lib/server/vault'
 
 export const dynamic = 'force-dynamic'
 
-// v17: «Saqlangan xabarlar» — ҳар ким фақат ўзи учун: матн, расм, видео, файл, овоз,
-// бошқа чатдан узатилган хабар ёки эълон. Эгаси фақат серверда (сессиядан) аниқланади.
+// v17: «Shaxsiy seyf» (аввалги номи «Saqlangan xabarlar») — ҳар ким фақат ўзи учун: матн, расм, видео,
+// файл, овоз, бошқа чатдан узатилган хабар ёки эълон. Эгаси фақат серверда (сессиядан) аниқланади.
+// v18: PIN қўйилган бўлса, ўқиш, таҳрирлаш ва ўчириш учун seyf очилган бўлиши керак (x-mish-vault).
+// Seyf'га янги нарса қўшиш (узатиш) ёпиқ ҳолда ҳам мумкин — бу ичидагини очиб бермайди.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const notReady = (text) => /PGRST205|PGRST204|42P01|schema cache|does not exist|Could not find/i.test(text || '')
@@ -22,6 +25,7 @@ const pub = (m) => ({
   media: mediaOf(m),
   at: m.created_at,
   read: true,
+  edited: !!m.edited_at,
   fwd: m.fwd_name ? { name: m.fwd_name } : null,
   listing: m.fwd_listing_id ? { id: m.fwd_listing_id, title: m.fwd_listing_title || '', image: m.fwd_listing_image || '' } : null,
 })
@@ -32,6 +36,22 @@ async function guard(req) {
   return me ? { me } : { error: fail('auth', 401) }
 }
 
+// PIN бор ва seyf ёпиқ бўлса — 403 vault_locked.
+async function locked(req, uid) {
+  const v = await vaultState(req, uid).catch(() => ({ open: false, pin: true }))
+  return v.open ? null : fail('vault_locked', 403)
+}
+
+// Узатилган хабар кимдан: дўкон чатида дўкон эгаси ёзган бўлса — дўкон номи, бўлмаса @username ёки исм.
+async function senderLabel(m) {
+  if (String(m.listing_id || '').startsWith('shop-')) {
+    const shop = (await rows(`/shops?id=eq.${enc(m.listing_id.slice(5))}&select=name,owner_key&limit=1`).catch(() => []))[0]
+    if (shop && shop.owner_key === m.sender_uid && shop.name) return shop.name
+  }
+  const p = (await rows(`/profiles?uid=eq.${enc(m.sender_uid)}&select=username&limit=1`).catch(() => []))[0]
+  return p?.username ? '@' + p.username : m.sender_name || 'MIŞ'
+}
+
 async function dbFail(res) {
   const text = res ? await res.text().catch(() => '') : ''
   return notReady(text) ? fail('saved_not_ready', 503) : fail('db_error', 502)
@@ -40,6 +60,8 @@ async function dbFail(res) {
 export async function GET(req) {
   const { me, error } = await guard(req)
   if (error) return error
+  const closed = await locked(req, me.uid)
+  if (closed) return closed
   const res = await supaFetch(`/saved_messages?owner_uid=eq.${enc(me.uid)}&select=*&order=created_at.desc&limit=300`).catch(() => null)
   if (!res?.ok) return dbFail(res)
   const list = await res.json()
@@ -71,7 +93,7 @@ export async function POST(req) {
         media_name: m.media_name || null,
         media_size: m.media_size || null,
         media_meta: m.media_meta || {},
-        fwd_name: clip(m.sender_name, 80) || 'MIŞ',
+        fwd_name: clip(await senderLabel(m), 80) || 'MIŞ',
       }
     } else if (b.fromListing) {
       const id = String(b.fromListing)
@@ -106,7 +128,38 @@ export async function DELETE(req) {
   if (!(await rateLimit('saved-del:' + me.uid, 60, 60000))) return fail('too_many', 429)
   const id = new URL(req.url).searchParams.get('id') || ''
   if (!UUID_RE.test(id)) return fail('bad_input')
+  const closed = await locked(req, me.uid)
+  if (closed) return closed
   const res = await supaFetch(`/saved_messages?id=eq.${id}&owner_uid=eq.${enc(me.uid)}`, { method: 'DELETE' }).catch(() => null)
   if (!res?.ok) return dbFail(res)
   return Response.json({ ok: true })
+}
+
+// v18: seyf'даги ўз хабарини таҳрирлаш { id, body }. Бошқадан узатилган хабар ўзгартирилмайди.
+export async function PATCH(req) {
+  const { me, error } = await guard(req)
+  if (error) return error
+  if (!(await rateLimit('saved-edit:' + me.uid, 40, 60000))) return fail('too_many', 429)
+  const b = await req.json().catch(() => ({}))
+  const id = String(b.id || '')
+  const body = clip(b.body, 1500)
+  if (!UUID_RE.test(id)) return fail('bad_input')
+  const closed = await locked(req, me.uid)
+  if (closed) return closed
+  const cur = await supaFetch(`/saved_messages?id=eq.${id}&owner_uid=eq.${enc(me.uid)}&select=*&limit=1`).catch(() => null)
+  if (!cur?.ok) return dbFail(cur)
+  const m = (await cur.json())[0]
+  if (!m || m.fwd_name) return fail('not_found', 404)
+  if (!body && !m.media_url && !m.voice_url && !m.fwd_listing_id) return fail('bad_input')
+  const res = await supaFetch(`/saved_messages?id=eq.${id}&owner_uid=eq.${enc(me.uid)}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ body, edited_at: new Date().toISOString() }),
+  }).catch(() => null)
+  if (!res?.ok) {
+    const text = res ? await res.text().catch(() => '') : ''
+    return /PGRST204|Could not find the|edited_at/i.test(text) ? fail('edit_not_ready', 503) : fail('db_error', 502)
+  }
+  const row = (await res.json())[0]
+  return row ? Response.json({ ok: true, message: pub(row) }) : fail('not_found', 404)
 }

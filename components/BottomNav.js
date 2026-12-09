@@ -6,7 +6,7 @@ import Icon from './Icon'
 
 // Телефон экрани пастидаги навигация: Asosiy, Qidiruv, «+», Chat, Profil.
 export default function BottomNav({ active = '', onHome, onSearch, onPost, onOpenAccount, onOpenProfile, onOpenMyListings }) {
-  const { t, account, profile, inbox, openChat, logout } = useStore()
+  const { t, account, profile, inbox, openChat } = useStore()
   const [sheet, setSheet] = useState(false)
   const photo = profile?.photo || account?.photo || ''
 
@@ -66,7 +66,9 @@ export default function BottomNav({ active = '', onHome, onSearch, onPost, onOpe
                 <Icon name="chevron" size={18} className="me-chev" />
               </button>
               <Link href="/shops?manage=1" onClick={() => setSheet(false)}><Icon name="store" size={20} /> {t('myShop')}<Icon name="chevron" size={18} className="me-chev" /></Link>
-              <button type="button" className="danger" onClick={pick(logout)}><Icon name="logout" size={20} /> {t('logout')}</button>
+              {/* v18: «Chiqish» бу ердан олиб ташланди (тасодифан 2 марта босиб чиқиб кетмаслик учун) —
+                  у энди фақат «Profil sozlamalari» энг пастида, «Ha / Yo'q» тасдиқлаш билан. */}
+              <p className="me-exit-hint"><Icon name="shield" size={15} /> {t('logoutWhere')}</p>
             </div>
           </div>
         </div>

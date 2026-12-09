@@ -42,7 +42,12 @@ export default function StoriesRow({ onNeedLogin }) {
     const hit = cached(key)
     if (hit) apply(hit)
     const r = await api('/api/stories', { account })
-    if (r.ok) { remember(key, { shops: r.shops, mine: r.mine, official: r.official }); apply(r) } else if (!hit) setGroups([])
+    if (r.ok) {
+      remember(key, { shops: r.shops, mine: r.mine, official: r.official })
+      apply(r)
+      // v18: бошқа қурилмада кўрилган историялар ҳам кулранг ҳалқада чиқади.
+      if (r.seen?.length) { r.seen.forEach(rememberSeen); setSeen(readSeen()) }
+    } else if (!hit) setGroups([])
   }, [account, myUid])
 
   useEffect(() => { setSeen(readSeen()) }, [])
