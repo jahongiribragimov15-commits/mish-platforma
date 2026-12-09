@@ -5,6 +5,7 @@ import { supabase, isSupabaseEnabled, TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import Link from 'next/link'
 import Logo from './Logo'
 import PasswordAuth from './PasswordAuth'
+import PhoneOtp, { BotReminder } from './PhoneOtp'
 import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
 import Icon, { AppleLogo } from './Icon'
 
@@ -30,6 +31,7 @@ export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
   const [step, setStep] = useState('choose')      // choose | telegram
   const [pwOpen, setPwOpen] = useState(false)     // v18.1: телефон/email + парол — очиладиган ихчам форма
+  const [otpOpen, setOtpOpen] = useState(false)   // v19: телефон рақамга Telegram/WhatsApp коди
   const [appleOk, setAppleOk] = useState(appleCache === true)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,6 +60,7 @@ export default function AccountModal({ open, onClose }) {
     doneRef.current = false
     setStep('choose')
     setPwOpen(false)
+    setOtpOpen(false)
     setMsg('')
     setBusy(false)
     setTgToken('')
@@ -218,9 +221,19 @@ export default function AccountModal({ open, onClose }) {
               </div>
               {appleMsg && <p className="form-error apple-msg" role="alert">{appleMsg}</p>}
 
+              {/* 2.2) v19: телефон рақам → Telegram (бормаса WhatsApp) орқали 5 хонали код */}
+              <div className={'auth-pw auth-otp' + (otpOpen ? ' open' : '')}>
+                <button type="button" className="auth-pw-toggle" aria-expanded={otpOpen} onClick={() => { setMsg(''); setPwOpen(false); setOtpOpen((v) => !v) }}>
+                  <span className="provider-ic">📱</span>
+                  <span className="provider-label">{t('otpToggle')}</span>
+                  <Icon name="chevron" size={18} className="auth-pw-chev" />
+                </button>
+                {otpOpen && <PhoneOtp onDone={finish} onCancel={() => setOtpOpen(false)} />}
+              </div>
+
               {/* 3) Телефон ёки email + парол — очиладиган ихчам форма */}
               <div className={'auth-pw' + (pwOpen ? ' open' : '')}>
-                <button type="button" className="auth-pw-toggle" aria-expanded={pwOpen} onClick={() => { setMsg(''); setPwOpen((v) => !v) }}>
+                <button type="button" className="auth-pw-toggle" aria-expanded={pwOpen} onClick={() => { setMsg(''); setOtpOpen(false); setPwOpen((v) => !v) }}>
                   <span className="provider-ic">🔑</span>
                   <span className="provider-label">{t('loginPassword')}</span>
                   <Icon name="chevron" size={18} className="auth-pw-chev" />
@@ -229,6 +242,8 @@ export default function AccountModal({ open, onClose }) {
               </div>
 
               {msg && <p className="form-error">{msg}</p>}
+              {/* v19: @mish_authbot — бепул хабарномалар маркази */}
+              <BotReminder />
             </div>
           )}
 

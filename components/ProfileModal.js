@@ -20,6 +20,7 @@ import { UsernameStatus, UsernameChip, useUsernameStatus, USERNAME_BLOCKING, USE
 import { cleanUsername } from '@/lib/username'
 import { TELEGRAM_BOT_NAME } from '@/lib/supabase'
 import { VerifyChip, TgVerifySheet, IgVerifySheet } from './VerifySocials'
+import { BotReminder } from './PhoneOtp'
 
 // v18.2: бошқа одам ✓ тасдиқлаган қийматлар.
 const OWNED = { owned_phone: 'ownedPhone', owned_whatsapp: 'ownedWhatsapp', owned_telegram: 'ownedTelegram', owned_instagram: 'ownedInstagram' }
@@ -253,6 +254,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
           </div>
         </form>
         <div className="modal-body profile-extra">
+          {account?.provider === 'phone' && !profile?.telegramLinked && <BotReminder href={link} onConnect={connectTelegram} busy={busy} className="in-profile" />}
           <AccountSecurity telegramLinked={!!profile?.telegramLinked} onLinkTelegram={connectTelegram} tgLink={link} busyTg={busy} />
           <BlockedUsers />
           <p className="legal-note">

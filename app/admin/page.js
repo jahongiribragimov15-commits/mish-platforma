@@ -11,6 +11,7 @@ import AdminReports from '@/components/AdminReports'
 import { Pager } from '@/components/Pagination'
 import AdminUsers from '@/components/AdminUsers'
 import AdminInstagram from '@/components/AdminInstagram'
+import AdminVerifyWay from '@/components/AdminVerifyWay'
 import AdminMigrate from '@/components/AdminMigrate'
 import { SupportCard } from '@/components/SupportCenter'
 import Icon from '@/components/Icon'
@@ -136,6 +137,8 @@ export default function AdminPage() {
           <button className="btn btn-ghost danger" onClick={logout}>{t('logout')}</button>
         </div>
       </header>
+
+      <AdminVerifyWay />
 
       <div className="admin-tabs">
         {TABS.map((tb) => (

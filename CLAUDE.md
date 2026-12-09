@@ -52,7 +52,7 @@ Follow `app/api/likes/route.js`.
 ## Database
 
 - SQL is run **by hand** by the user in the Supabase SQL Editor. Order: `supabase_schema`, `_update`,
-  `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`, `_v17`, `_v18`, `_v18_2`.
+  `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`, `_v17`, `_v18`, `_v18_2`, `_v19`.
 - For a schema change, add a new `supabase_vN.sql`: re-runnable, wrapped in `begin; … commit;`,
   with RLS considered. Never edit a migration that was already run. Tell the user to run it.
 
