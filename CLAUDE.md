@@ -44,7 +44,7 @@ Follow `app/api/likes/route.js`.
 - Every user-visible string goes through `t()`. Four languages: `lat` (default), `cyr`, `ru`, `en`.
   New strings go in the newest `lib/i18nV*.js` as `[uz-latin, ru, en]`; Cyrillic is transliterated
   automatically (add brand/technical words to `KEEP` there). A new file must be merged in `lib/i18n.js`.
-- CSS: `app/globals.css` plus per-release layers (`v14.css`, `v16.css`, `v161.css`, `v163.css`, `v164.css`, `v165.css`, `v166.css`), imported in `app/layout.js`.
+- CSS: `app/globals.css` plus per-release layers (`v14.css`, `v16.css`, `v161.css`, `v163.css`, `v164.css`, `v165.css`, `v166.css`, `v17.css`), imported in `app/layout.js`.
 - Check both themes (`data-theme="dark"`). Rerun the dark-css script after editing `globals.css`;
   do not hand-edit `theme-dark.css`.
 - Design for phones first.
@@ -52,7 +52,7 @@ Follow `app/api/likes/route.js`.
 ## Database
 
 - SQL is run **by hand** by the user in the Supabase SQL Editor. Order: `supabase_schema`, `_update`,
-  `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`.
+  `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`, `_v17`.
 - For a schema change, add a new `supabase_vN.sql`: re-runnable, wrapped in `begin; … commit;`,
   with RLS considered. Never edit a migration that was already run. Tell the user to run it.
 

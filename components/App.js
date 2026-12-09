@@ -26,9 +26,11 @@ import Icon from './Icon'
 function Shell() {
   const {
     t, tab, setTab, account, login, logout, houseRent, workScope, hydrated,
-    chat, closeChat, needRelogin, doneRelogin, promptProfile, closeProfilePrompt,
+    chat, openChat, closeChat, needRelogin, doneRelogin, promptProfile, closeProfilePrompt,
   } = useStore()
   const [wantSearch, setWantSearch] = useState(false)
+  // v17: mish.uz/u/<username> → /?chat=@username: чат қидируви шу ном билан очилади.
+  const [pendingChat, setPendingChat] = useState('')
   const { showInstall } = usePWA()
   const [addModal, setAddModal] = useState({ open: false, type: '', rent: '' })
   const [profileOpen, setProfileOpen] = useState(false)
@@ -120,6 +122,22 @@ function Shell() {
     if (q.has('search')) setWantSearch(true)
     else openAdd('')
   }, [hydrated]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!hydrated) return
+    const q = new URLSearchParams(window.location.search)
+    const who = (q.get('chat') || '').trim().slice(0, 40)
+    if (!who) return
+    window.history.replaceState(window.history.state, '', '/')
+    setPendingChat(who.startsWith('@') ? who : '@' + who)
+  }, [hydrated])
+
+  useEffect(() => {
+    if (!pendingChat) return
+    if (!account) { setAccountModal(true); return }
+    openChat({ search: pendingChat })
+    setPendingChat('')
+  }, [pendingChat, account]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeAdd = (saved, savedType) => {
     setAddModal({ open: false, type: '', rent: '' })

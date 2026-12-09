@@ -1,0 +1,133 @@
+/* ===== v17: Apple (iCloud) орқали кириш, @username, чатда қидирув, «Saqlangan xabarlar» ===== */
+
+/* --- «Apple bilan kirish»: Apple қоидаларига мос — кундузи қора, тунда оқ --- */
+.login-provider.apple { background: #000; color: #fff; border-color: #000; }
+.login-provider.apple:hover { border-color: #000; box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .6); }
+.login-provider.apple .provider-ic { background: transparent; color: #fff; }
+.login-provider.apple .provider-ic svg { margin-top: -2px; }
+.login-provider .provider-label small { font-size: 12.5px; font-weight: 600; opacity: .7; }
+[data-theme="dark"] .login-provider.apple { background: #fff; color: #000; border-color: #fff; }
+[data-theme="dark"] .login-provider.apple .provider-ic { color: #000; }
+
+/* OAuth қайтадиган саҳифа (/auth/callback) */
+.auth-callback { min-height: 70vh; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
+.auth-callback-wait { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-weight: 600; color: var(--s-ink-2, #5b6578); }
+.auth-callback .form-error { max-width: 360px; }
+
+/* --- @username: майдон, ҳолат ва нусхаланадиган чип --- */
+.ios-row.uname-row { gap: 4px; }
+.ios-row.uname-row > span { margin-right: 8px; }
+.ios-row.uname-row input { text-align: left; }
+.uname-at { flex: none; font-size: 16px; font-weight: 800; color: var(--s-accent); }
+[data-theme="dark"] .uname-at { color: #a5b4fc; }
+.uname-hint { margin: -2px 4px 12px; min-height: 18px; }
+.uname-input {
+  display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--line, var(--s-hair)); background: var(--s-surface, #fff);
+}
+.uname-input:focus-within { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, .14); }
+.uname-input b { font-size: 16px; font-weight: 800; color: var(--s-accent); }
+.uname-input input { flex: 1; min-width: 0; height: 44px; border: 0 !important; outline: none; background: transparent; box-shadow: none !important; padding: 0; font-size: 16px; color: var(--s-ink); }
+[data-theme="dark"] .uname-input { background: var(--s-surface); border-color: var(--s-hair); }
+[data-theme="dark"] .uname-input b { color: #a5b4fc; }
+.uname-field { display: grid; gap: 6px; }
+.uname-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; line-height: 1.35; color: var(--s-ink-2); }
+.uname-status .ic { flex: none; }
+.uname-status .spin { width: 13px; height: 13px; }
+.uname-status.ok { color: #059669; }
+.uname-status.bad { color: #dc2626; }
+.uname-status.warn { color: #b45309; }
+.uname-status.muted { font-weight: 600; }
+[data-theme="dark"] .uname-status.ok { color: #34d399; }
+[data-theme="dark"] .uname-status.bad { color: #f87171; }
+[data-theme="dark"] .uname-status.warn { color: #fbbf24; }
+
+.uname-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 11px; border: 0; border-radius: 999px; cursor: pointer;
+  font-family: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: .01em; color: var(--s-accent);
+  background: rgba(79, 70, 229, .1); -webkit-tap-highlight-color: transparent; transition: transform .25s var(--spring, ease), background .2s;
+}
+.uname-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uname-chip .ic { flex: none; opacity: .75; }
+.uname-chip:hover { background: rgba(79, 70, 229, .16); }
+.uname-chip:active { transform: scale(.95); }
+[data-theme="dark"] .uname-chip { color: #c7d2fe; background: rgba(165, 180, 252, .14); }
+.sf-uname { margin: 2px auto 6px; }
+.peer-sheet .uname-chip { margin: -4px auto 4px; }
+
+/* --- Чат: қидирув майдони --- */
+.chat-search { flex: 0 0 auto; padding: 8px 10px; background: var(--s-glass); border-bottom: 1px solid var(--s-hair); }
+.chat-search-box {
+  display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 8px 0 12px; border-radius: 14px;
+  background: var(--s-surface-2); color: var(--s-ink-2); border: 1px solid transparent; transition: border-color .2s, box-shadow .2s;
+}
+.chat-search-box:focus-within { border-color: rgba(79, 70, 229, .45); box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+.chat-search-box .ic { flex: none; }
+.chat-search-box input {
+  flex: 1; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; box-shadow: none; padding: 0;
+  font-family: inherit; font-size: 16px; color: var(--s-ink); -webkit-appearance: none; appearance: none;
+}
+.chat-search-box input::-webkit-search-cancel-button { display: none; }
+.chat-search-box input::placeholder { color: var(--s-ink-2); opacity: .9; }
+.chat-search-clear { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--s-hair); color: var(--s-ink-2); cursor: pointer; }
+
+.chat-found { display: flex; flex-direction: column; }
+.chat-sec-title {
+  display: flex; align-items: center; gap: 8px; margin: 10px 6px 6px; font-size: 12px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--s-ink-2);
+}
+.chat-sec-title .spin { width: 13px; height: 13px; }
+.chat-sec-title:first-child { margin-top: 2px; }
+.found-name { display: flex !important; align-items: center; gap: 4px; min-width: 0; }
+.found-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.found-name .ic { flex: none; }
+.thread.v14 .thread-main em.found-handle { font-weight: 800; }
+.found-go { color: var(--s-accent); justify-content: center; }
+[data-theme="dark"] .found-go { color: #a5b4fc; }
+.found-none small { font-size: 12.5px; color: var(--s-ink-2); max-width: 280px; line-height: 1.45; }
+
+/* --- «Saqlangan xabarlar»: кўк белги, доим юқорида --- */
+.avatar.saved-ava { color: #fff; background: linear-gradient(140deg, #38bdf8 0%, #4f46e5 100%); box-shadow: 0 8px 18px -10px rgba(79, 70, 229, .8); }
+.thread.v14.saved-thread { background: linear-gradient(90deg, rgba(56, 189, 248, .1), rgba(79, 70, 229, .06)), var(--s-surface); }
+.thread.v14.saved-thread .thread-main strong { color: var(--s-accent); }
+[data-theme="dark"] .thread.v14.saved-thread { background: linear-gradient(90deg, rgba(56, 189, 248, .12), rgba(79, 70, 229, .1)), var(--s-surface); }
+[data-theme="dark"] .thread.v14.saved-thread .thread-main strong { color: #c7d2fe; }
+.thread-pin { color: var(--s-ink-2); opacity: .8; transform: rotate(35deg); }
+.saved-empty { gap: 8px; max-width: 340px; margin: 36px auto; }
+.saved-empty strong { font-size: 17px; color: var(--s-ink); }
+.saved-empty p { font-weight: 500; line-height: 1.5; }
+.chat-body.on-dark .saved-empty strong { color: #fff; }
+
+/* --- Хабар амаллари: узатиш, нусхалаш, ўчириш, шикоят --- */
+.bubble.out { cursor: pointer; }
+.msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 6px 2px; align-self: flex-start; animation: trayUp .3s var(--spring); }
+.msg-row.mine .msg-actions { align-self: flex-end; justify-content: flex-end; }
+.msg-act {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--s-accent);
+  border: 1px solid var(--s-hair); background: var(--s-surface); box-shadow: var(--s-elev);
+}
+.msg-act.danger { color: #ef4444; }
+[data-theme="dark"] .msg-act { color: #c7d2fe; }
+[data-theme="dark"] .msg-act.danger { color: #f87171; }
+
+/* Узатилган хабар ва эълон карточкаси */
+.bubble-fwd { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 800; opacity: .85; }
+.bubble.in .bubble-fwd { color: var(--s-accent); }
+[data-theme="dark"] .bubble.in .bubble-fwd { color: #a5b4fc; }
+.bubble.has-media .bubble-fwd { padding: 4px 8px 0; }
+.bubble-listing {
+  display: flex; align-items: center; gap: 10px; min-width: min(240px, 62vw); padding: 6px; border-radius: 14px;
+  color: inherit; text-decoration: none; background: rgba(255, 255, 255, .16);
+}
+.bubble.in .bubble-listing { background: var(--s-surface-2); }
+.bubble-listing img, .bubble-listing-ph { flex: none; width: 56px; height: 56px; border-radius: 11px; object-fit: cover; }
+.bubble-listing-ph { display: grid; place-items: center; background: rgba(255, 255, 255, .2); }
+.bubble-listing-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bubble-listing-text em { font-style: normal; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; opacity: .75; }
+.bubble-listing-text strong { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Эълон саҳифасидаги «Saqlangan xabarlarga yuborish» тугмаси */
+.ld-round.sent { color: #4f46e5; }
+[data-theme="dark"] .ld-round.sent { color: #a5b4fc; }
+@media (max-width: 380px) { .ld-top-right { gap: 6px; } }

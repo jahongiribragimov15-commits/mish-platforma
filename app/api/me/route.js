@@ -1,6 +1,8 @@
 import { getIdentity, fail, secureServer, rateLimit, clip, safeImage } from '@/lib/server/session'
-import { getProfile, upsertProfile, publicProfile } from '@/lib/server/profiles'
+import { getProfile, upsertProfileRaw, publicProfile } from '@/lib/server/profiles'
 import { cleanSocial } from '@/lib/socials'
+import { normalizeUsername } from '@/lib/username'
+import { claimCheck, usernameConflict, notReadyText } from '@/lib/server/usernames'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,12 +45,28 @@ export async function PUT(req) {
     photo_url: safeImage(b.photo, 200000) || null,
   }
   if (identity.tgId) row.telegram_id = identity.tgId
-  let saved = await upsertProfile(row)
+  // v17: @username — фақат юборилган бўлса ўзгаради (бўш сатр — ўчириш).
+  let warn = ''
+  if (b.username !== undefined) {
+    const claim = await claimCheck(normalizeUsername(clip(b.username, 40)), identity.uid, 'user')
+    if (claim.error) return fail(claim.error, claim.status)
+    if (claim.skip) warn = 'username_not_ready'
+    else row.username = claim.value
+  }
+  let { saved, text } = await upsertProfileRaw(row)
+  // Шу орада бошқа одам олиб қўйган бўлса (базадаги ноёблик қоидаси).
+  if (!saved && 'username' in row && usernameConflict(text)) return fail('username_taken', 409)
+  if (!saved && 'username' in row && notReadyText(text)) {
+    // Бўш username (ўзгармаган) учун огоҳлантириш керак эмас.
+    if (row.username) warn = 'username_not_ready'
+    delete row.username
+    ;({ saved, text } = await upsertProfileRaw(row))
+  }
   // supabase_v14.sql ҳали ишга туширилмаган бўлса — янги устунларсиз сақланади.
   if (!saved) {
     delete row.instagram
     delete row.whatsapp
-    saved = await upsertProfile(row)
+    ;({ saved } = await upsertProfileRaw(row))
   }
-  return saved ? Response.json({ ok: true, profile: publicProfile(saved) }) : fail('db_error', 502)
+  return saved ? Response.json({ ok: true, profile: publicProfile(saved), ...(warn ? { warn } : {}) }) : fail('db_error', 502)
 }

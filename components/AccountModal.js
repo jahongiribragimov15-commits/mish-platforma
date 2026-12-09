@@ -7,6 +7,22 @@ import Link from 'next/link'
 import Logo from './Logo'
 import PasswordAuth from './PasswordAuth'
 import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
+import { AppleLogo } from './Icon'
+
+// Supabase'да Apple провайдери ёқилганми (очиқ /auth/v1/settings). Аниқлаб бўлмаса — null.
+async function appleReady() {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    if (!url || !anon) return false
+    const r = await fetch(url + '/auth/v1/settings', { headers: { apikey: anon }, cache: 'no-store' })
+    if (!r.ok) return null
+    const j = await r.json()
+    return j?.external ? !!j.external.apple : null
+  } catch {
+    return null
+  }
+}
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
@@ -23,6 +39,7 @@ export default function AccountModal({ open, onClose }) {
   const [tgScanned, setTgScanned] = useState(false)
   const [tgLink, setTgLink] = useState('')
   const [freeCta, setFreeCta] = useState(false)   // Gateway баланси етмаганда чиқади
+  const [appleMsg, setAppleMsg] = useState('')    // v17: Apple тугмаси остидаги хабар
   const doneRef = useRef(false)
 
   // Ҳеч қачон crash бўлмаслиги учун хавфсиз киритиш.
@@ -54,6 +71,7 @@ export default function AccountModal({ open, onClose }) {
     setTgScanned(false)
     setTgLink('')
     setFreeCta(false)
+    setAppleMsg('')
   }, [open])
 
   // Текширувни useAuthSync бажаради — ойна фақат натижани эшитади.
@@ -84,6 +102,27 @@ export default function AccountModal({ open, onClose }) {
       })
     } catch {
       setMsg(t('authError'))
+      setBusy(false)
+    }
+  }
+
+  // v17: Apple (iCloud) орқали кириш — Supabase OAuth «apple» провайдери ва /auth/callback.
+  // Провайдер Supabase'да ёқилмаган бўлса, хом JSON хато саҳифаси ўрнига тушунарли хабар чиқади.
+  const doApple = async () => {
+    if (!isSupabaseEnabled) { setMsg(t('authError')); return }
+    setBusy(true)
+    setMsg('')
+    setAppleMsg('')
+    const ready = await appleReady()
+    if (ready === false) { setAppleMsg(t('appleNotConfigured')); setBusy(false); return }
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'apple',
+        options: { redirectTo: window.location.origin + '/auth/callback', scopes: 'name email' },
+      })
+      if (error) { setAppleMsg(t(/provider|enabled/i.test(error.message || '') ? 'appleNotConfigured' : 'authError')); setBusy(false) }
+    } catch {
+      setAppleMsg(t('authError'))
       setBusy(false)
     }
   }
@@ -299,12 +338,18 @@ export default function AccountModal({ open, onClose }) {
                   <span className="provider-ic">G</span>
                   <span className="provider-label">{t('loginGoogle')}</span>
                 </button>
+                {/* 2.1) Apple (iCloud) — расмий қора/оқ услубда */}
+                <button type="button" className="login-provider apple" onClick={doApple} disabled={busy}>
+                  <span className="provider-ic"><AppleLogo size={20} /></span>
+                  <span className="provider-label">{t('loginApple')} <small>(iCloud)</small></span>
+                </button>
                 {/* 3) Телефон/Email + парол — SMS кодсиз, бепул */}
                 <button type="button" className="login-provider password" onClick={() => { setMsg(''); setStep('password') }} disabled={busy}>
                   <span className="provider-ic">🔑</span>
                   <span className="provider-label">{t('loginPassword')}</span>
                 </button>
               </div>
+              {appleMsg && <p className="form-error apple-msg" role="alert">{appleMsg}</p>}
 
               {freeCta && (
                 <div className="free-cta">

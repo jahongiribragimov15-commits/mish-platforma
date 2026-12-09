@@ -5,6 +5,8 @@ import { PAGE_SIZE, SHOP_CATEGORIES } from '@/lib/shops'
 import { storeImage, removeImages } from '@/lib/server/images'
 import { REGIONS } from '@/lib/data'
 import { localize } from '@/lib/translit'
+import { normalizeUsername } from '@/lib/username'
+import { claimCheck } from '@/lib/server/usernames'
 
 // Манзил матнида жой номини қидириш учун вариантлар: лотин ва кирилл ёзуви,
 // «shahri/viloyati» сўзларисиз, апостроф ўрнида ҳар қандай белги (ʻ ’ ' ёки умуман йўқ).
@@ -83,11 +85,20 @@ export async function POST(req) {
   const identity = await getIdentity(req)
   if (!identity) return fail('auth', 401)
   if (!(await rateLimit('shop:' + identity.uid, 10, 60000))) return fail('too_many', 429)
-  const { row, error } = buildShop(await req.json().catch(() => null))
+  const body = await req.json().catch(() => null)
+  const { row, error } = buildShop(body)
   if (error) return fail(error)
 
   const mine = await findShop(`owner_key=eq.${encodeURIComponent(identity.uid)}`)
   if (mine.error) return mine.error
+  // v17: дўкон @username'и (фойдаланувчилар билан умумий номлар майдони).
+  let warn = ''
+  if (body.username !== undefined) {
+    const claim = await claimCheck(normalizeUsername(clip(body.username, 40)), identity.uid, 'shop')
+    if (claim.error) return fail(claim.error, claim.status)
+    if (claim.skip) warn = 'username_not_ready'
+    else row.username = claim.value
+  }
   row.logo = await storeImage('shops', identity.uid, row.logo)
   row.banner = await storeImage('shops', identity.uid, row.banner)
   const save = (data) => supaFetch(mine.shop ? `/shops?id=eq.${mine.shop.id}` : '/shops', {
@@ -98,6 +109,13 @@ export async function POST(req) {
   // Устун йўқ (SQL ҳали ишга туширилмаган) деган хатоми.
   const missing = async (r) => !!r && !r.ok && /PGRST204|Could not find the/i.test(await r.clone().text().catch(() => ''))
   let res = await save(row)
+  // supabase_v17.sql ҳали ишга туширилмаган бўлса — username'сиз сақланади.
+  if ('username' in row && (await missing(res))) {
+    // Бўш username (ўзгармаган) учун огоҳлантириш керак эмас.
+    if (row.username) warn = 'username_not_ready'
+    delete row.username
+    res = await save(row)
+  }
   // supabase_v16_8.sql ҳали ишга туширилмаган бўлса — вилоят/тумансиз сақланади.
   if (await missing(res)) {
     const { region, district, ...rest } = row
@@ -111,5 +129,5 @@ export async function POST(req) {
   if (!res?.ok) return dbError(res)
   // Алмаштирилган эски расмлар ўчирилади.
   if (mine.shop) await removeImages('shops', [mine.shop.logo, mine.shop.banner].filter((u) => u && u !== row.logo && u !== row.banner), identity.uid)
-  return Response.json({ ok: true, shop: publicShop((await res.json())[0]) })
+  return Response.json({ ok: true, shop: publicShop((await res.json())[0]), ...(warn ? { warn } : {}) })
 }

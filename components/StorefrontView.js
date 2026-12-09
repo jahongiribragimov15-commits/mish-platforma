@@ -23,6 +23,7 @@ import { useListings } from '@/lib/useListings'
 import SafetyActions from './SafetyActions'
 import Icon from './Icon'
 import SocialLinks from './SocialLinks'
+import { UsernameChip } from './UsernameField'
 import FollowButton from './FollowButton'
 import StoryViewer from './StoryViewer'
 import { useStoryComposer } from './StoryComposer'
@@ -186,6 +187,7 @@ function Storefront({ slug, summary, openAccount }) {
             </button>
           ) : logo}
           <ShopName shop={shop} as="h1" />
+          {shop.username && <UsernameChip username={shop.username} className="sf-uname" />}
           <p className="storefront-meta"><ShopGlyph category={shop.category} size={14} /> {t('shopCat_' + shop.category)}{shop.hours && <> · <Icon name="clock" size={14} /> {shop.hours}</>}</p>
           {(place || shop.address) && <p className="storefront-meta"><Icon name="pin" size={14} /> {[place, shop.address].filter(Boolean).join(' · ')}</p>}
 

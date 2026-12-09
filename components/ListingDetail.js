@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
+import { api } from '@/lib/api'
 import { localize } from '@/lib/translit'
 import { normalizePhone } from '@/lib/validation'
 import { attrPills } from '@/lib/attrs'
@@ -18,13 +19,14 @@ import Icon, { BrandIcon } from './Icon'
 // Тўлиқ эълон: расмлар галереяси, тавсиф, харита, шарҳлар ва пастда доим кўринадиган «Qo'ng'iroq» / «Chat».
 // overlay=true — рўйхат устида очиладиган ойна; акс ҳолда /listing/[id] саҳифаси.
 export default function ListingDetail({ listing, overlay = false, onClose, onOpenReviews, onCart, onNeedLogin }) {
-  const { t, lang, incCall, getRating, getStats, favorites, toggleFavorite, openChat, myUid } = useStore()
+  const { t, lang, incCall, getRating, getStats, favorites, toggleFavorite, openChat, myUid, account, showNotice } = useStore()
   const gallery = useRef(null)
   const [idx, setIdx] = useState(0)
   const [broken, setBroken] = useState({})
   const [revealed, setRevealed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [shared, setShared] = useState(false)
+  const [toSaved, setToSaved] = useState('') // '' | 'busy' | 'done'
 
   const { title, price, unit, place, goods, isService, isHouse, isEmployer } = listingText(listing, t, lang)
   const images = (listing.images || []).filter((_, i) => !broken[i])
@@ -109,6 +111,16 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
 
   const chat = () => openChat({ listingId: listing.id, peer: listing.ownerKey, title, peerName: listing.name })
 
+  // v17: эълонни «Saqlangan xabarlar»га узатиш.
+  const sendToSaved = async () => {
+    if (!account) { onNeedLogin?.(); return }
+    if (toSaved === 'busy') return
+    setToSaved('busy')
+    const r = await api('/api/saved', { account, method: 'POST', body: { fromListing: listing.id } })
+    setToSaved(r.ok ? 'done' : '')
+    showNotice(t(r.ok ? 'savedDone' : r.error === 'saved_not_ready' ? 'savedNotReady' : r.error === 'auth' ? 'errRelogin' : 'chatError'), r.ok ? '' : 'error')
+  }
+
   const body = (
     <article className={'ld' + (overlay ? ' ld-overlay-card' : '')}>
       <div className="ld-media">
@@ -134,6 +146,7 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
             : <span />}
           <span className="ld-top-right">
             <button type="button" className="ld-round" onClick={share} aria-label={t('share')} title={t('share')}><Icon name={shared ? 'check' : 'share'} size={19} strokeWidth={2.1} /></button>
+            <button type="button" className={'ld-round' + (toSaved === 'done' ? ' sent' : '')} onClick={sendToSaved} disabled={toSaved === 'busy'} aria-label={t('savedForward')} title={t('savedForward')}><Icon name={toSaved === 'done' ? 'check' : 'forward'} size={19} strokeWidth={2.1} /></button>
             <button type="button" className={'ld-round' + (fav ? ' on' : '')} onClick={() => toggleFavorite(listing.id)} aria-pressed={fav} aria-label={t('favorite')} title={t('favorite')}><Icon name="bookmark" size={19} strokeWidth={2.1} /></button>
             <LikeButton kind="listing" id={listing.id} count={listing.likes} own={mine} variant="media" onNeedLogin={onNeedLogin} />
           </span>

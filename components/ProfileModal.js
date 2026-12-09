@@ -16,6 +16,8 @@ import DeleteAccount from './DeleteAccount'
 import SocialLinks from './SocialLinks'
 import Icon, { BrandIcon } from './Icon'
 import { CategoryTile } from './CategoryIcons'
+import { UsernameStatus, UsernameChip, useUsernameStatus, USERNAME_BLOCKING, USERNAME_ERRORS } from './UsernameField'
+import { cleanUsername } from '@/lib/username'
 
 const SOCIAL_FIELDS = [
   { key: 'telegram', name: 'Telegram', ph: '@username', mode: 'text' },
@@ -25,7 +27,7 @@ const SOCIAL_FIELDS = [
 
 // Профил созламалари — iOS услубидаги гуруҳли рўйхат.
 export default function ProfileModal({ open, welcome, onClose }) {
-  const { t, account, profile, saveProfile } = useStore()
+  const { t, account, profile, saveProfile, showNotice } = useStore()
   const [f, setF] = useState(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -45,10 +47,14 @@ export default function ProfileModal({ open, welcome, onClose }) {
       region: profile?.region || '',
       district: profile?.district || '',
       photo: profile?.photo || account?.photo || '',
+      username: profile?.username || '',
     })
     setMsg('')
     setLink('')
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // v17: @username бандлигини ёзиш жараёнида текшириш.
+  const unameStatus = useUsernameStatus(f?.username || '', profile?.username || '', 'user')
 
   if (!open || !f || !account) return null
 
@@ -75,6 +81,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
       if (v === null) { setMsg(t('socialBad', { name: s.name })); return }
       social[s.key] = v
     }
+    if (USERNAME_BLOCKING.includes(unameStatus)) { setMsg(t(USERNAME_ERRORS['username_' + unameStatus])); return }
     setBusy(true)
     setMsg('')
     const r = await saveProfile({
@@ -85,7 +92,10 @@ export default function ProfileModal({ open, welcome, onClose }) {
       phone: normalizePhone(f.phone).value,
     })
     setBusy(false)
-    if (r.ok) onClose(true)
+    if (r.ok) {
+      if (r.warn) showNotice(t(USERNAME_ERRORS[r.warn] || 'usernameNotReady'), 'report')
+      onClose(true)
+    } else if (USERNAME_ERRORS[r.error]) setMsg(t(USERNAME_ERRORS[r.error]))
     else if (r.error === 'bad_social') setMsg(t('socialBad', { name: SOCIAL_FIELDS.find((s) => s.key === r.field)?.name || '' }))
     else setMsg(t(r.error === 'not_configured' ? 'profileLocalOnly' : r.error === 'auth' ? 'errRelogin' : 'errProfileSave'))
   }
@@ -120,6 +130,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
             </button>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
             <strong>{fullName || t('profileTitle')}</strong>
+            {profile?.username && <UsernameChip username={profile.username} />}
             {f.phone.replace(/\D/g, '').length > 3 && <em>{f.phone}</em>}
             <SocialLinks telegram={f.telegram} instagram={f.instagram} whatsapp={f.whatsapp} size={30} />
           </div>
@@ -129,7 +140,22 @@ export default function ProfileModal({ open, welcome, onClose }) {
             <label className="ios-row"><span>{t('firstName')}</span><input value={f.firstName} onChange={set('firstName')} autoComplete="given-name" maxLength={40} required /></label>
             <label className="ios-row"><span>{t('lastName')}</span><input value={f.lastName} onChange={set('lastName')} autoComplete="family-name" maxLength={40} required /></label>
             <label className="ios-row"><span>{t('phoneLabel')}</span><input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="+998 90 123 45 67" /></label>
+            <label className="ios-row uname-row">
+              <span>{t('usernameLabel')}</span>
+              <b className="uname-at" aria-hidden="true">@</b>
+              <input
+                value={f.username}
+                onChange={(e) => setF((v) => ({ ...v, username: cleanUsername(e.target.value) }))}
+                placeholder="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={32}
+              />
+            </label>
           </div>
+          <div className="uname-hint"><UsernameStatus status={unameStatus} value={f.username} hint={t('usernameHint')} /></div>
           <div className="ios-group ios-fields">
             <RegionSelect region={f.region} district={f.district} onChange={(region, district) => setF((v) => ({ ...v, region, district }))} />
           </div>

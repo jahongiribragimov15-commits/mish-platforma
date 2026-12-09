@@ -12,6 +12,7 @@ import ShopVerification from './ShopVerification'
 import { BrandIcon } from './Icon'
 import { cleanSocial } from '@/lib/socials'
 import RegionSelect from './RegionSelect'
+import UsernameField, { useUsernameStatus, USERNAME_BLOCKING, USERNAME_ERRORS } from './UsernameField'
 
 const SOCIAL_FIELDS = [
   { key: 'telegram', name: 'Telegram', ph: '@shop_username', mode: 'text' },
@@ -19,11 +20,11 @@ const SOCIAL_FIELDS = [
   { key: 'whatsapp', name: 'WhatsApp', ph: '+998 90 123 45 67', mode: 'tel' },
 ]
 
-const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig', bad_social: 'socialBadShort' }
+const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig', bad_social: 'socialBadShort', ...USERNAME_ERRORS }
 
 // Дўкон очиш ва таҳрирлаш ойнаси.
 export default function ShopEditor({ shop, onClose, onSaved }) {
-  const { t, account, profile, askRelogin } = useStore()
+  const { t, account, profile, askRelogin, showNotice } = useStore()
   const [f, setF] = useState(() => ({
     name: shop?.name || '',
     slug: shop?.slug || '',
@@ -39,7 +40,9 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     telegram: shop?.telegram || '',
     instagram: shop?.instagram || '',
     whatsapp: shop?.whatsapp || '',
+    username: shop?.username || '',
   }))
+  const unameStatus = useUsernameStatus(f.username, shop?.username || '', 'shop')
   const [point, setPoint] = useState(shop?.latitude != null ? { lat: shop.latitude, lng: shop.longitude } : null)
   const [slugTouched, setSlugTouched] = useState(!!shop)
   const [maker, setMaker] = useState(false)
@@ -80,6 +83,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
       if (v === null) { setError('socialBadShort'); return }
       social[s.key] = v
     }
+    if (USERNAME_BLOCKING.includes(unameStatus)) { setError(USERNAME_ERRORS['username_' + unameStatus]); return }
     setBusy(true)
     setError('')
     const r = await api('/api/shops', {
@@ -88,8 +92,10 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
       body: { ...f, ...social, slug, phone: normalizePhone(f.phone).value, latitude: point?.lat ?? null, longitude: point?.lng ?? null },
     })
     setBusy(false)
-    if (r.ok) onSaved(r.shop)
-    else if (r.error === 'auth') askRelogin()
+    if (r.ok) {
+      if (r.warn) showNotice(t(USERNAME_ERRORS[r.warn] || 'usernameNotReady'), 'report')
+      onSaved(r.shop)
+    } else if (r.error === 'auth') askRelogin()
     else setError(ERRORS[r.error] || 'shopSaveError')
   }
 
@@ -108,6 +114,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
             <input value={f.slug} onChange={(e) => { setSlugTouched(true); setF((v) => ({ ...v, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })) }} maxLength={32} autoCapitalize="none" placeholder="baraka" />
             <span className="field-note">mish.uz/shop/{f.slug || '…'}</span>
           </label>
+          <UsernameField kind="shop" value={f.username} original={shop?.username || ''} status={unameStatus} onChange={(username) => setF((v) => ({ ...v, username }))} />
           <label className="field">
             <span className="field-label">{t('shopCategory')}</span>
             <select value={f.category} onChange={set('category')}>
