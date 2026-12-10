@@ -7,6 +7,7 @@ import ShopCard from './ShopCard'
 import ListingResults from './ListingResults'
 import ReviewsModal from './ReviewsModal'
 import SaveSearchButton from './SaveSearchButton'
+import Icon from './Icon'
 
 // Бош саҳифадаги умумий қидирув: дўконлар ва барча эълонлар (тасдиқ белгиси билан).
 export default function GlobalSearch() {
@@ -30,7 +31,12 @@ export default function GlobalSearch() {
 
   return (
     <div className="global-search">
-      <input type="search" value={text} maxLength={60} placeholder={'🔍 ' + t('globalSearch')} onChange={(e) => setText(e.target.value)} />
+      {/* v1.2.1: эмодзи ўрнига вектор иконка (тилларанг «Спорткар» ҳошия ичида). */}
+      <label className="global-search-box">
+        <Icon name="search" size={20} strokeWidth={2.1} className="global-search-ic" />
+        <input type="search" value={text} maxLength={60} placeholder={t('globalSearch')} aria-label={t('globalSearch')} enterKeyHint="search" onChange={(e) => setText(e.target.value)} />
+        {text && <button type="button" className="global-search-clear" onClick={() => setText('')} aria-label={t('close')}><Icon name="close" size={15} strokeWidth={2.3} /></button>}
+      </label>
       {active && (
         <div className="global-results">
           {shops.length > 0 && (

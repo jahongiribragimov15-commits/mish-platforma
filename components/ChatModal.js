@@ -23,6 +23,8 @@ import { REACTIONS, EMOJI_SET, firstEmoji } from '@/lib/reactions'
 import { swipeHandlers } from '@/lib/swipeReply'
 import { startCall, startGroupCall } from '@/lib/calls'
 import { GroupCreateSheet, GroupInfoSheet } from './GroupSheets'
+import { ComposeSheet, ContactSaveSheet } from './ContactSheets'
+import { useContacts, loadContacts } from '@/lib/contacts'
 
 const ERRORS = {
   not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany',
@@ -252,6 +254,7 @@ export default function ChatModal() {
   const [emojiText, setEmojiText] = useState('')
   const swipeRef = useRef({ cur: null, swipedAt: 0 })
   const vaultOpen = useVaultOpen()
+  const contacts = useContacts()
   const hiddenRef = useRef(null)
   const loadHiddenRef = useRef(null)
   const titlePress = useLongPress(() => hiddenRef.current?.(), { ms: HIDDEN_HOLD_MS, track: true })
@@ -267,6 +270,9 @@ export default function ChatModal() {
   const qClean = query.trim()
 
   useFullScreen(panelRef, open)
+
+  // v1.2.1: «Kontaktlarim» — сақланган исмлар чат рўйхатида ва сарлавҳада дарҳол кўринади.
+  useEffect(() => { if (open) loadContacts(account, myUid) }, [open, account, myUid])
 
   useEffect(() => { setBg(readBg()) }, [])
 
@@ -375,7 +381,10 @@ export default function ChatModal() {
   if (!open) return null
 
   const blockedPeer = inThread && !!peer && !isGroup && blockedSet.has(peer)
-  const peerName = isSaved ? t('savedMessages') : peerData?.name || chat.peerName || (isSupport ? 'MIŞ Support' : t('chatSeller'))
+  // v1.2.1: шахсий ва эълон чатларидаги одамни контактга сақлаш мумкин (гуруҳ, seyf, дўкон ва қўллаб-қувватлашдан ташқари).
+  const contactable = inThread && !!peer && !isSaved && !isGroup && !isSupport && !listingId.startsWith('shop-') && peerData?.kind !== 'shop'
+  const contact = contactable ? contacts.byUid[peer] || null : null
+  const peerName = isSaved ? t('savedMessages') : contact?.name || peerData?.name || chat.peerName || (isSupport ? 'MIŞ Support' : t('chatSeller'))
   const canWrite = inThread && peer && !blockedPeer
   const peerSub = isGroup
     ? (peerData?.members ? t('groupMembersN', { n: peerData.members.length }) : '👥 ' + t('groupLabel'))
@@ -398,7 +407,12 @@ export default function ChatModal() {
   // Қидирув: мавжуд суҳбатлар (шу ерда) + сервердан топилганлар.
   const searching = !inThread && !inHidden && qClean.length > 0
   const needle = qClean.replace(/^@+/, '').toLowerCase()
-  const visibleThreads = inbox.threads.filter((th) => th.kind === 'group' || !blockedSet.has(th.peer))
+  // v1.2.1: контактга сақланган одам — рўйхатда сақланган исми билан.
+  const named = (th) => {
+    const c = th.kind !== 'group' && !th.support && !String(th.listingId || '').startsWith('shop-') ? contacts.byUid[th.peer] : null
+    return c ? { ...th, peerName: c.name } : th
+  }
+  const visibleThreads = inbox.threads.filter((th) => th.kind === 'group' || !blockedSet.has(th.peer)).map(named)
   // v1.2: «Shaxsiy seyf» ҳам рўйхатда бошқалар каби: мустаҳкамланганлар тепада, қолгани — охирги хабар вақти бўйича.
   const savedItem = { saved: true, pinned: inbox.saved?.pinned || '', at: inbox.saved?.at || '' }
   const byRecent = (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.pinned && b.pinned ? Date.parse(b.pinned) - Date.parse(a.pinned) : (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
@@ -877,6 +891,9 @@ export default function ChatModal() {
             {thisThread && (
               <button type="button" role="menuitem" onClick={() => flag(thisThread, thisThread.hidden ? 'unhide' : 'hide')}><Icon name={thisThread.hidden ? 'eye' : 'eyeOff'} size={20} /> {t(thisThread.hidden ? 'chatUnhide' : 'chatHide')}</button>
             )}
+            {contactable && (
+              <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('contact') }}><Icon name={contact ? 'pen' : 'user'} size={20} /> {t(contact ? 'contactEdit' : 'contactSave')}</button>
+            )}
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('bg') }}><Icon name="palette" size={20} /> {t('chatBg')}</button>
             {!blockedPeer && <button type="button" role="menuitem" onClick={() => { setMenu(false); setSafety({ mode: 'report', type: 'user', id: peer }) }}><Icon name="flag" size={20} /> {t('reportBtn')}</button>}
             {blockedPeer ? (
@@ -890,17 +907,10 @@ export default function ChatModal() {
         </>
       )}
 
-      <div className={'ai-body chat-body ' + bgClass} ref={bodyRef} style={bg.preset === 'custom' && bg.custom ? { backgroundImage: `url(${bg.custom})` } : undefined}>
+      <div className={'ai-body chat-body ' + bgClass + (!inThread && !inHidden ? ' has-fab' : '')} ref={bodyRef} style={bg.preset === 'custom' && bg.custom ? { backgroundImage: `url(${bg.custom})` } : undefined}>
         {error && <p className="chat-note">{t(error)}</p>}
         {/* v18: обуна бўлган дўконларнинг фаол историялари (фақат шулар). */}
         {!inThread && !inHidden && !searching && <ChatStoriesBar />}
-        {/* v1.2: ➕ Guruh ochish — рўйхатнинг энг тепасида. */}
-        {!inThread && !inHidden && !searching && (
-          <button type="button" className="grp-new-row" onClick={() => setSheet('group-new')}>
-            <span className="grp-new-ic"><Icon name="users" size={22} strokeWidth={2} /><b>+</b></span>
-            <span className="thread-main"><strong>➕ {t('groupNew')}</strong><em>{t('groupNewSub')}</em></span>
-          </button>
-        )}
         {/* v1.2: «Shaxsiy seyf» энди бошқа чатлар каби тартибланади (1-ўринга мажбуран қўйилмайди). */}
         {!inThread && !inHidden && !searching && listItems.map((x) => (x.saved ? savedRow : renderThread(x)))}
         {!inThread && !inHidden && !searching && !error && !inboxLoaded && inbox.threads.length === 0 && <ChatSkeleton />}
@@ -916,7 +926,7 @@ export default function ChatModal() {
             {hiddenThreads && hiddenThreads.length === 0 && (
               <div className="chat-empty"><span className="chat-empty-ic"><Icon name="eyeOff" size={30} /></span><p>{t('hiddenEmpty')}</p></div>
             )}
-            {(hiddenThreads || []).filter((th) => !blockedSet.has(th.peer)).map(renderThread)}
+            {(hiddenThreads || []).filter((th) => !blockedSet.has(th.peer)).map(named).map(renderThread)}
           </div>
         )}
 
@@ -1231,7 +1241,13 @@ export default function ChatModal() {
               <h2>{peerName}{peerData?.verified && <VerifiedTick size={20} />}</h2>
               {peerData?.username && <UsernameChip username={peerData.username} />}
               {chat.title && <p className="modal-sub">{chat.title}</p>}
+              {contact && peerData?.name && contact.name !== peerData.name && <p className="modal-sub peer-real">{peerData.name}</p>}
               {peerData?.socials && <SocialLinks {...peerData.socials} size={40} labels />}
+              {contactable && (
+                <button type="button" className="btn btn-primary peer-contact" onClick={() => setSheet('contact')}>
+                  <Icon name={contact ? 'pen' : 'user'} size={18} strokeWidth={2} /> {t(contact ? 'contactEdit' : 'contactSave')}
+                </button>
+              )}
               {peerData?.kind === 'shop' && peerData.slug && (
                 <Link className="btn btn-primary" href={'/shop/' + peerData.slug} onClick={closeChat}><Icon name="store" size={18} /> {t('storyOpenShop')}</Link>
               )}
@@ -1267,6 +1283,21 @@ export default function ChatModal() {
         </div>
       )}
 
+      {/* v1.2.1: ✎ — янги суҳбат: Guruh ochish, Kontaktlarim ва @username қидируви (катта банер ўрнига). */}
+      {!inThread && !inHidden && !searching && (
+        <button type="button" className="compose-fab" onClick={() => setSheet('compose')} aria-label={t('composeTitle')} title={t('composeTitle')}>
+          <Icon name="pen" size={24} strokeWidth={2.1} />
+        </button>
+      )}
+      {sheet === 'compose' && (
+        <ComposeSheet onClose={() => setSheet('')} onGroup={() => setSheet('group-new')} onStart={(x) => { setSheet(''); startWith(x) }} />
+      )}
+      {sheet === 'contact' && contactable && (
+        <ContactSaveSheet
+          person={{ uid: peer, name: peerData?.name || chat.peerName || '', realName: peerData?.name || chat.peerName || '', photo: peerData?.photo || '', username: peerData?.username || '', verified: !!peerData?.verified }}
+          onClose={() => setSheet('')}
+        />
+      )}
       {sheet === 'group-new' && <GroupCreateSheet onClose={() => setSheet('')} onCreated={groupCreated} />}
       {sheet === 'group-info' && isGroup && peerData && (
         <GroupInfoSheet

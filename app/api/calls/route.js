@@ -4,7 +4,7 @@ import { getProfile } from '@/lib/server/profiles'
 import { isBlockedBetween } from '@/lib/server/blocks'
 import { membership, groupRow, memberUids, fullName, systemMessage, UUID_RE } from '@/lib/server/groups'
 import {
-  q, channelFor, iceServers, pushSignal, pubSignal, callRow, liveParticipants, activeGroupCall, RING_SECONDS, STALE_SECONDS,
+  q, channelFor, iceServers, broadcast, pushSignal, pubSignal, callRow, liveParticipants, activeGroupCall, RING_SECONDS, STALE_SECONDS,
 } from '@/lib/server/calls'
 
 export const dynamic = 'force-dynamic'
@@ -81,6 +81,11 @@ export async function POST(req) {
   if (!(await rateLimit((heavy ? 'call-start:' : 'call-sig:') + me.uid, heavy ? 12 : 240, heavy ? 5 * 60000 : 60000))) return fail('too_many', 429)
   try {
     if (action === 'start') return await start(me, b)
+    // v1.2.1: Realtime текшируви — ўз шахсий каналимга бир марта «echo» (етиб келса, мижоз polling'ни сийраклаштиради).
+    if (action === 'echo') {
+      if (!(await rateLimit('call-echo:' + me.uid, 10, 60000))) return fail('too_many', 429)
+      return Response.json({ ok: true, rt: await broadcast(me.uid, 'sig', { kind: 'echo', at: Date.now() }) })
+    }
     const callId = String(b.callId || '')
     if (!UUID_RE.test(callId)) return fail('bad_input')
     const call = await callRow(callId)
@@ -93,13 +98,20 @@ export async function POST(req) {
     if (action === 'accept' || action === 'decline' || action === 'busy') {
       if (!direct || call.callee_uid !== me.uid) return fail('forbidden', 403)
       if (call.status !== 'ringing') return fail('call_over', 409)
+      // v1.2.1: ёзувлар параллел — чақирувчи «accept»ни тезроқ олади. fast: жавоб (answer) ҳам йўлда,
+      // offer'ни қайта юбориш шарт эмас.
       if (action === 'accept') {
-        await setStatus(callId, { status: 'active', answered_at: now() })
-        await upsertParticipant(callId, me.uid, await nameOf(me.uid))
+        await Promise.all([
+          setStatus(callId, { status: 'active', answered_at: now() }),
+          nameOf(me.uid).then((name) => upsertParticipant(callId, me.uid, name)),
+          pushSignal(callId, me.uid, other, action, { fast: b.fast === true }),
+        ])
       } else {
-        await setStatus(callId, { status: action === 'busy' ? 'busy' : 'declined', ended_at: now() })
+        await Promise.all([
+          setStatus(callId, { status: action === 'busy' ? 'busy' : 'declined', ended_at: now() }),
+          pushSignal(callId, me.uid, other, action),
+        ])
       }
-      await pushSignal(callId, me.uid, other, action)
       return Response.json({ ok: true })
     }
 
@@ -157,11 +169,11 @@ async function nameOf(uid) {
 // { kind: 'audio'|'video', peer } — 1:1;  { kind, groupId } — гуруҳдаги ommaviy suhbat.
 async function start(me, b) {
   const kind = b.kind === 'video' ? 'video' : 'audio'
-  const profile = await getProfile(me.uid)
-  if (profile?.blocked) return fail('banned', 403)
-  const myName = clip(fullName(profile), 80) || 'MIŞ'
 
   if (b.groupId) {
+    const profile = await getProfile(me.uid)
+    if (profile?.blocked) return fail('banned', 403)
+    const myName = clip(fullName(profile), 80) || 'MIŞ'
     const groupId = String(b.groupId)
     if (!UUID_RE.test(groupId) || !(await membership(groupId, me.uid))) return fail('not_found', 404)
     const active = await activeGroupCall(groupId)
@@ -182,19 +194,25 @@ async function start(me, b) {
 
   const peer = String(b.peer || '')
   if (!isId(peer) || peer === me.uid) return fail('bad_input')
-  const block = await isBlockedBetween(me.uid, peer)
+  // v1.2.1: барча текширувлар параллел — жиринглаш суҳбатдошга тезроқ етиб боради.
+  const [profile, block, target, allowed, busy] = await Promise.all([
+    getProfile(me.uid), isBlockedBetween(me.uid, peer), getProfile(peer), canCall(me.uid, peer), isBusy(peer),
+  ])
+  if (profile?.blocked) return fail('banned', 403)
+  const myName = clip(fullName(profile), 80) || 'MIŞ'
   if (block.mine) return fail('you_blocked', 403)
   if (block.theirs) return fail('blocked', 403)
-  const target = await getProfile(peer)
-  if (!target || target.blocked || !(await canCall(me.uid, peer))) return fail('forbidden', 403)
-  if (await isBusy(peer)) return fail('busy', 409)
+  if (!target || target.blocked || !allowed) return fail('forbidden', 403)
+  if (busy) return fail('busy', 409)
   const [call] = await q('/calls', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ kind, scope: 'direct', caller_uid: me.uid, caller_name: myName, callee_uid: peer, status: 'ringing' }),
   })
-  await upsertParticipant(call.id, me.uid, myName)
-  await pushSignal(call.id, me.uid, peer, 'ring', { kind, scope: 'direct', name: myName, photo: smallPhoto(profile?.photo_url) })
+  await Promise.all([
+    upsertParticipant(call.id, me.uid, myName),
+    pushSignal(call.id, me.uid, peer, 'ring', { kind, scope: 'direct', name: myName, photo: smallPhoto(profile?.photo_url) }),
+  ])
   return Response.json({ ok: true, callId: call.id, scope: 'direct', kind, peer: { uid: peer, name: clip(fullName(target), 80) || 'MIŞ', photo: smallPhoto(target.photo_url) } })
 }
 

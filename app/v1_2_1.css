@@ -1,0 +1,202 @@
+/* MIŞ v1.2.1: тилларанг «Спорткар» ҳошиялар (бош саҳифа қидируви ва «Yangi e'lon joylash»),
+   чатлардаги ✎ сузувчи тугма, «Yangi suhbat» ва «Kontaktlarim» ойналари. */
+
+:root {
+  /* amber-400 (#fbbf24): ҳошия 35%, ҳалқа 15% — Tailwind'даги border-amber-400/35 ва ring-amber-400/15. */
+  --sc-border: rgba(251, 191, 36, .35);
+  --sc-border-hi: rgba(251, 191, 36, .75);
+  --sc-ring: 0 0 0 4px rgba(251, 191, 36, .15);
+  --sc-ring-hi: 0 0 0 4px rgba(251, 191, 36, .26);
+  --sc-depth: 0 14px 32px -18px rgba(15, 30, 61, .55), 0 2px 6px -3px rgba(15, 23, 42, .12);
+  --sc-gloss: inset 0 1px 0 rgba(255, 255, 255, .85);
+  --sc-field: #ffffff;
+  --sc-navy: linear-gradient(120deg, #0F1E3D, #23406f);
+  --sc-gold-ink: #f3d9a0;
+}
+[data-theme="dark"] {
+  --sc-border: rgba(251, 191, 36, .32);
+  --sc-border-hi: rgba(251, 191, 36, .7);
+  --sc-ring: 0 0 0 4px rgba(251, 191, 36, .1);
+  --sc-ring-hi: 0 0 0 4px rgba(251, 191, 36, .2);
+  --sc-depth: 0 16px 36px -18px rgba(0, 0, 0, .85), 0 2px 6px -3px rgba(0, 0, 0, .5);
+  --sc-gloss: inset 0 1px 0 rgba(255, 255, 255, .05);
+  --sc-field: #0f1728;
+}
+
+/* ---------- Бош саҳифа: саломлашувдаги 🤝 ва қидирувдаги 🔍 энди вектор иконка ---------- */
+.hub-v14 .hub-greet { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.hub-greet-ic { flex: none; color: var(--sc-gold-ink); filter: drop-shadow(0 2px 6px rgba(201, 164, 92, .45)); }
+
+.global-search-box { position: relative; display: flex; align-items: center; }
+.global-search-box > input {
+  width: 100%; min-height: 54px; padding: 14px 46px 14px 50px; border-radius: 999px; font-size: 15px; font-weight: 600;
+  color: var(--s-ink); background: var(--sc-field); border: 1.5px solid var(--sc-border);
+  box-shadow: var(--sc-ring), var(--sc-depth), var(--sc-gloss); transition: border-color .2s, box-shadow .2s;
+  -webkit-appearance: none; appearance: none;
+}
+.global-search-box > input::placeholder { color: var(--s-ink-2); font-weight: 600; }
+.global-search-box > input::-webkit-search-cancel-button { display: none; }
+.global-search-box > input:focus { outline: none; border-color: var(--sc-border-hi); box-shadow: var(--sc-ring-hi), var(--sc-depth), var(--sc-gloss); }
+.global-search-ic { position: absolute; left: 18px; color: #b8924a; pointer-events: none; }
+.global-search-clear {
+  position: absolute; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  color: var(--s-ink-2); background: var(--s-surface-2); cursor: pointer;
+}
+[data-theme="dark"] .global-search-box > input { background: var(--sc-field); color: var(--s-ink); }
+[data-theme="dark"] .global-search-ic { color: #e8c98a; }
+
+/* ---------- «Yangi e'lon joylash»: премиум «Спорткар» интерьер ---------- */
+.add-v16 { border: 1px solid var(--sc-border); box-shadow: 0 0 0 4px rgba(251, 191, 36, .07), 0 32px 80px -28px rgba(15, 30, 61, .6); }
+.add-v16 .modal-head { border-bottom: 1px solid var(--sc-border); }
+.add-v16 .sheet-ic.accent, .add-v16 .sheet-ic.shop {
+  color: var(--sc-gold-ink); background: var(--sc-navy); border: 1px solid rgba(251, 191, 36, .5);
+  box-shadow: var(--sc-ring), 0 8px 18px -8px rgba(15, 30, 61, .8);
+}
+.add-v16 .modal-close { border: 1px solid var(--sc-border); }
+
+/* Майдонлар: оқ фон, тилларанг ҳошия ва ҳалқа, чуқур соя */
+.add-v16 .field input, .add-v16 .field select, .add-v16 .field textarea {
+  border-radius: 14px; border: 1.5px solid var(--sc-border); background: var(--sc-field); color: var(--s-ink);
+  box-shadow: var(--sc-ring), var(--sc-depth), var(--sc-gloss);
+}
+.add-v16 .field input:hover, .add-v16 .field select:hover, .add-v16 .field textarea:hover { border-color: rgba(251, 191, 36, .55); }
+.add-v16 .field input:focus, .add-v16 .field select:focus, .add-v16 .field textarea:focus {
+  outline: none; border-color: var(--sc-border-hi); background: var(--sc-field); box-shadow: var(--sc-ring-hi), var(--sc-depth), var(--sc-gloss);
+}
+.add-v16 .field select:disabled { opacity: .7; box-shadow: none; }
+.add-v16 .field-label { color: var(--s-ink); letter-spacing: .01em; }
+
+/* Тур танлаш карточкалари ва танланган тур */
+.add-v16 .add-type, .add-v16 .add-locked { border-color: var(--sc-border); background: var(--sc-field); box-shadow: var(--sc-depth), var(--sc-gloss); }
+.add-v16 .add-type:hover { border-color: rgba(251, 191, 36, .6); }
+.add-v16 .add-type.on { border-color: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 16%, transparent), var(--sc-depth); }
+.add-v16 .add-locked { border-width: 1.5px; border-style: solid; border-radius: 18px; }
+.add-v16 .add-locked-change { border: 1px solid var(--sc-border); }
+.add-v16 .add-note.muted { border-color: var(--sc-border); background: rgba(251, 191, 36, .06); }
+
+/* Хизмат тури чиплари */
+.add-v16 .svc-picker .cat-chip { border-color: var(--sc-border); background: var(--sc-field); box-shadow: var(--sc-gloss); }
+.add-v16 .svc-picker .cat-chip.on { border-color: #0f1e3d; background: #0f1e3d; box-shadow: var(--sc-ring); }
+
+/* Овозли изоҳ, расмлар, харита, шошилинч */
+.add-v16 .voice-field .voice-add, .add-v16 .voice-field .voice-box.saved {
+  border-radius: 14px; border: 1.5px solid var(--sc-border); background: var(--sc-field); box-shadow: var(--sc-ring), var(--sc-depth);
+}
+.add-v16 .voice-field .voice-box.saved { padding: 8px 10px; }
+.add-v16 .dropzone {
+  border: 1.5px dashed rgba(251, 191, 36, .6); background: linear-gradient(180deg, rgba(251, 191, 36, .05), transparent 70%), var(--sc-field);
+  box-shadow: var(--sc-ring), var(--sc-depth);
+}
+.add-v16 .dropzone.over { border-color: var(--sc-border-hi); background: rgba(251, 191, 36, .1); }
+.add-v16 .dropzone-icon { color: #b8924a; background: rgba(251, 191, 36, .14); border: 1px solid var(--sc-border); }
+.add-v16 .dropzone .btn-ghost { border: 1.5px solid var(--sc-border); background: var(--sc-field); }
+.add-v16 .thumb { border: 1.5px solid var(--sc-border); box-shadow: var(--sc-depth); }
+.add-v16 .leaflet-container, .add-v16 .map-picker { border-radius: 16px; }
+.add-v16 .profile-photo-check, .add-v16 .urgent-toggle { border: 1.5px solid var(--sc-border); background: var(--sc-field); box-shadow: var(--sc-depth), var(--sc-gloss); }
+.add-v16 .urgent-toggle.on { border-color: rgba(225, 29, 72, .5); background: rgba(225, 29, 72, .06); }
+
+/* Пастки тугмалар: тўқ кўк + тилларанг */
+.add-v16 .modal-actions { border-top: 1px solid var(--sc-border); }
+.add-v16 .modal-actions .btn-ghost { border: 1.5px solid var(--sc-border); background: var(--sc-field); }
+.add-v16 .modal-actions .btn-primary {
+  color: var(--sc-gold-ink); background: var(--sc-navy); border: 1.5px solid #c9a45c;
+  box-shadow: var(--sc-ring), 0 12px 26px -12px rgba(15, 30, 61, .85);
+}
+.add-v16 .modal-actions .btn-primary:disabled { opacity: .6; }
+
+/* Тун режими: theme-dark.css'даги [data-theme="dark"] .field input қоидасидан кучлироқ бўлиши учун. */
+[data-theme="dark"] .add-v16 .field input, [data-theme="dark"] .add-v16 .field select, [data-theme="dark"] .add-v16 .field textarea,
+[data-theme="dark"] .add-v16 .add-type, [data-theme="dark"] .add-v16 .add-locked, [data-theme="dark"] .add-v16 .dropzone,
+[data-theme="dark"] .add-v16 .profile-photo-check, [data-theme="dark"] .add-v16 .urgent-toggle:not(.on),
+[data-theme="dark"] .add-v16 .dropzone .btn-ghost, [data-theme="dark"] .add-v16 .modal-actions .btn-ghost,
+[data-theme="dark"] .add-v16 .voice-field .voice-add, [data-theme="dark"] .add-v16 .voice-field .voice-box.saved,
+[data-theme="dark"] .add-v16 .svc-picker .cat-chip:not(.on) { background-color: var(--sc-field); color: var(--s-ink); }
+[data-theme="dark"] .add-v16 .field input:focus, [data-theme="dark"] .add-v16 .field select:focus, [data-theme="dark"] .add-v16 .field textarea:focus { background: var(--sc-field); }
+[data-theme="dark"] .add-v16 .field select:disabled { background: #18223a; }
+[data-theme="dark"] .add-v16 .dropzone-icon { color: #e8c98a; }
+
+/* ---------- Чатлар: ✎ сузувчи тугма (катта «Guruh ochish» банери ўрнига) ---------- */
+.chat-body.has-fab { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.compose-fab {
+  position: absolute; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 6;
+  display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border-radius: 50%; cursor: pointer;
+  color: var(--sc-gold-ink); border: 2px solid #c9a45c;
+  background: radial-gradient(circle at 30% 22%, #4a7be0 0%, #1d3f86 42%, #0F1E3D 100%);
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, .16), 0 16px 32px -10px rgba(15, 30, 61, .7), inset 0 1px 0 rgba(255, 255, 255, .28);
+  transition: transform .3s var(--spring), box-shadow .2s; animation: fabIn .5s var(--spring) .12s both; -webkit-tap-highlight-color: transparent;
+}
+.compose-fab .ic { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
+.compose-fab:hover { box-shadow: 0 0 0 5px rgba(251, 191, 36, .24), 0 18px 36px -10px rgba(15, 30, 61, .75), inset 0 1px 0 rgba(255, 255, 255, .28); }
+.compose-fab:active { transform: scale(.9); }
+.compose-fab:focus-visible { outline: 3px solid rgba(251, 191, 36, .7); outline-offset: 3px; }
+@keyframes fabIn { from { opacity: 0; transform: translateY(14px) scale(.5); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .compose-fab { animation: none; transition: none; } }
+
+/* ---------- «Yangi suhbat» ойнаси ---------- */
+.compose-sheet .modal-body { display: flex; flex-direction: column; gap: 10px; max-height: min(72vh, 620px); overflow-y: auto; overscroll-behavior: contain; }
+.compose-search {
+  display: flex; align-items: center; gap: 8px; flex: none; min-height: 48px; padding: 0 8px 0 14px; border-radius: 16px; color: #b8924a;
+  background: var(--sc-field); border: 1.5px solid var(--sc-border); box-shadow: var(--sc-ring), var(--sc-gloss); transition: border-color .2s, box-shadow .2s;
+}
+.compose-search:focus-within { border-color: var(--sc-border-hi); box-shadow: var(--sc-ring-hi), var(--sc-gloss); }
+.compose-search input { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; padding: 0; background: none; font: inherit; font-size: 15px; color: var(--s-ink); }
+.compose-search input::-webkit-search-cancel-button { display: none; }
+.compose-clear { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; color: var(--s-ink-2); background: var(--s-surface-2); cursor: pointer; }
+
+.compose-act {
+  display: flex; align-items: center; gap: 12px; flex: none; width: 100%; padding: 10px 12px; border-radius: 18px; cursor: pointer;
+  border: 1px solid var(--sc-border); background: var(--s-surface); color: var(--s-ink); font: inherit; text-align: left;
+  box-shadow: var(--sc-depth); transition: transform .25s var(--spring);
+}
+.compose-act:active { transform: scale(.98); }
+.compose-act-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.compose-act-text strong { font-size: 15px; font-weight: 800; }
+.compose-act-text em { font-style: normal; font-size: 12.5px; color: var(--s-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compose-chev { flex: none; color: var(--s-ink-2); }
+.compose-ic { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 50%; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
+.compose-sheet .compose-ic.group { background: linear-gradient(140deg, #10b981, #047857); }
+.compose-sheet .compose-ic.book { width: 32px; height: 32px; background: linear-gradient(140deg, #3b82f6, #1d4ed8); }
+
+.compose-sec { display: flex; align-items: center; gap: 10px; flex: none; margin: 6px 2px 0; }
+.compose-sec strong { font-size: 15px; font-weight: 800; color: var(--s-ink); }
+.compose-sec em { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 800; color: #7a530b; background: rgba(251, 191, 36, .16); }
+[data-theme="dark"] .compose-sec em { color: #f3d9a0; }
+
+.contact-list { display: flex; flex-direction: column; gap: 2px; }
+.contact-list .chat-note { text-align: center; }
+.contact-row { display: flex; align-items: center; gap: 4px; }
+.contact-main {
+  display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 8px 6px; border: 0; border-radius: 14px; cursor: pointer;
+  background: none; color: var(--s-ink); font: inherit; text-align: left; -webkit-tap-highlight-color: transparent;
+}
+.contact-main:hover, .contact-main:active { background: var(--s-surface-2); }
+.contact-text { display: flex; flex-direction: column; min-width: 0; }
+.contact-text strong { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 15px; font-weight: 750; }
+.contact-text strong span, .contact-text em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-text em { font-style: normal; font-size: 12.5px; color: var(--s-ink-2); }
+.contact-edit { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: var(--s-ink-2); background: var(--s-surface-2); }
+.contact-edit:active { transform: scale(.92); }
+.contact-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px 6px; text-align: center; color: var(--s-ink-2); }
+.contact-empty-ic { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; color: #b8924a; background: rgba(251, 191, 36, .12); border: 1px solid var(--sc-border); }
+.contact-empty p { margin: 0; max-width: 300px; font-size: 13.5px; line-height: 1.45; }
+
+/* ---------- «Kontaktga saqlash» ойнаси ---------- */
+.contact-form { display: flex; flex-direction: column; gap: 14px; }
+.contact-form .field { flex: none; margin: 0; }
+.contact-who { display: flex; align-items: center; gap: 12px; }
+.contact-who > span { display: flex; flex-direction: column; min-width: 0; }
+.contact-who strong { font-size: 17px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-who em { font-style: normal; font-size: 13px; color: var(--s-ink-2); }
+.contact-form .field input {
+  width: 100%; min-height: 48px; border-radius: 14px; border: 1.5px solid var(--sc-border); background: var(--sc-field); color: var(--s-ink);
+  box-shadow: var(--sc-ring), var(--sc-gloss);
+}
+.contact-form .field input:focus { outline: none; border-color: var(--sc-border-hi); box-shadow: var(--sc-ring-hi), var(--sc-gloss); }
+[data-theme="dark"] .contact-form .field input { background: var(--sc-field); color: var(--s-ink); }
+.contact-form .form-error { margin: -4px 0 0; }
+.contact-save, .contact-del { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-radius: 14px; }
+.contact-save { color: var(--sc-gold-ink); background: var(--sc-navy); border: 1.5px solid #c9a45c; }
+.contact-del { color: #dc2626; }
+[data-theme="dark"] .contact-del { color: #f87171; }
+.peer-sheet .peer-real { margin-top: -6px; color: var(--s-ink-2); font-size: 13.5px; }
+.peer-sheet .peer-contact { color: var(--sc-gold-ink); background: var(--sc-navy); border: 1.5px solid #c9a45c; }

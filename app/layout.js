@@ -11,6 +11,7 @@ import './v166.css'
 import './v17.css'
 import './v18.css'
 import './v1_2.css'
+import './v1_2_1.css'
 import { StoreProvider } from '@/lib/store'
 import { SITE_URL, SITE_NAME } from '@/lib/siteUrl'
 

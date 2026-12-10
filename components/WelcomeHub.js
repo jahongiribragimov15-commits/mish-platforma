@@ -42,7 +42,7 @@ export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
       <div className="hub-hero">
         <span className="hub-hero-glow" aria-hidden="true" />
         <h1>{t('hubTitle')}</h1>
-        <p className="hub-greet">{t('hubGreet')}</p>
+        <p className="hub-greet"><span>{t('hubGreet')}</span><Icon name="handshake" size={22} strokeWidth={1.9} className="hub-greet-ic" /></p>
         <p className="hub-text">{t('hubText')}</p>
       </div>
 

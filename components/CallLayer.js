@@ -86,7 +86,8 @@ export default function CallLayer() {
     )
   }
 
-  const remoteVideo = !group && video && hasVideo(remote?.stream)
+  // v1.2.1: offer жиринглаш пайтида келади — масофадаги видео фақат уланиш ўрнатилгач кўрсатилади (қора экран эмас).
+  const remoteVideo = !group && video && s.phase === 'active' && hasVideo(remote?.stream)
   return (
     <div className={'call-screen' + (video ? ' is-video' : '') + (group ? ' is-group' : '') + ' phase-' + s.phase} role="dialog" aria-modal="true" aria-label={title}>
       {remoteVideo && <Media stream={remote.stream} video className="call-remote-video" />}
