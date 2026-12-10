@@ -51,7 +51,12 @@ Follow `app/api/likes/route.js`.
 
 ## Database
 
-- SQL is run **by hand** by the user in the Supabase SQL Editor. Order: `supabase_schema`, `_update`,
+- Since v1.3 the database is **self-hosted Supabase on the Tashkent server** (`https://api.mish.uz`,
+  `/opt/supabase`, Docker; Studio is off). There is no cloud SQL Editor: new SQL is run with
+  `docker exec -i supabase-db psql -U postgres -d postgres < supabase_vN.sql` on the server.
+- `MISH_APP_SECRET` (see `lib/server/appSecret.js`) must keep the old cloud service key forever:
+  sessions, vault PINs and OTP hashes are signed with it.
+- SQL is run **by hand** (by the user, or on the server when asked). Order: `supabase_schema`, `_update`,
   `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`, `_v17`, `_v18`, `_v18_2`, `_v19`, `_v19_1`, `_v19_2`, `_v1_2`, `_v1_2_1`.
 - For a schema change, add a new `supabase_vN.sql`: re-runnable, wrapped in `begin; … commit;`,
   with RLS considered. Never edit a migration that was already run. Tell the user to run it.
