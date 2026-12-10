@@ -4,10 +4,44 @@ Classifieds platform (jobs, housing, auto, market, building, services, online sh
 Installable PWA, also shipped to Play Market as a TWA. Next.js 15 App Router, React 19,
 plain JavaScript (no TypeScript), plain CSS (no Tailwind), Supabase, Telegram bot/login.
 
+## Architecture (v1.3+)
+
+```
+Browser / PWA / TWA (uz.mish.twa)
+  ├─ https://www.mish.uz ── Vercel (Next.js; functions pinned to fra1 in vercel.json)
+  │                           └─ supaFetch() with SUPABASE_SERVICE_ROLE_KEY ─┐
+  └─ https://api.mish.uz (anon key: Auth, Realtime, public Storage) ─────────┤
+                                                                            ▼
+     Tashkent server (Servercore, Ubuntu 24.04, 1 vCPU / 2 GB + 4 GB swap, TAS-IX)
+     ufw 22/80/443 → Caddy (Let's Encrypt) → Envoy 127.0.0.1:8000 → GoTrue · PostgREST ·
+     Realtime · Storage (file backend) · imgproxy · Postgres 17   (/opt/supabase, Docker)
+```
+
+- Self-hosted Supabase, trimmed: Studio, postgres-meta, Edge Functions and Supavisor are off
+  (compose profile `extra`). Postgres listens on 127.0.0.1 only; reach it through SSH.
+- SSH: `root@api.mish.uz`, key only. Server secrets live in `/opt/supabase/.env` (never print it).
+- DNS for mish.uz is at billur.com (ns1–ns4). After any DNS change, check that all four
+  nameservers answer before relying on it (ns3/ns4 lagged during the v1.3 move).
+- Vercel env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `MISH_APP_SECRET`, Telegram/VerifyWay/Gemini keys, `ADMIN_PASSWORD`. `NEXT_PUBLIC_*` need a redeploy.
+- Server load matters: every new query, Realtime channel or upload runs on a 2 GB box.
+
 ## Communication
 
-- Reply in the language of the user's latest message (usually Uzbek Cyrillic or Russian).
+- Speak Uzbek, in the script the user writes (usually Cyrillic). Use Russian only if the user writes Russian.
+- Short and clear: plain words, short sentences, the answer first. Explain a technical term in a
+  few words the first time it appears. No long preambles or repeated summaries.
 - Code comments are written in Uzbek Cyrillic. Keep that style.
+
+## Working rules
+
+- Before changing anything, give a short plan (3–5 lines): what changes, which files, the effect on
+  the database and UI, the risk. For risky changes (DB schema, auth, deleting data, server, payments,
+  anything touching production) wait for the user's OK; for small ones, state the plan and proceed.
+- After every code change run `npm run build` and report the result. Do not call work done while
+  the build fails.
+- New idea or feature from the user → consult the `advisor` agent first (2 options, DB impact, UI).
+- Before a release to mish.uz or Play Market → run the `release-qa` agent and show its GO/NO-GO.
 
 ## Commands
 
@@ -73,6 +107,13 @@ Follow `app/api/likes/route.js`.
 
 - A release is `vN`: branch `vN-short-name`, commit `vN: summary`, PR to `main`.
 - Commit or push only when asked.
+
+## Project agents (`.claude/agents/`)
+
+- `advisor` (Маслаҳатчи): read-only. For a new idea it returns 2 options with DB impact, UI sketch,
+  effort and risks, in Uzbek. It never writes code.
+- `release-qa` (Текширувчи): pre-release check for mish.uz and Play Market (.aab / TWA): build,
+  security, speed, live smoke test, Play requirements. Returns GO / NO-GO. It never fixes or deploys.
 
 ## Project skills (`.claude/skills/`)
 
