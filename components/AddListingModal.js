@@ -15,7 +15,7 @@ import { SERVICE_KINDS } from '@/lib/services'
 import { ServiceIcon } from './ServiceGlyph'
 import { uploadVoice, VOICE_ERRORS } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
-import { isValidPhone, normalizePhone, isNonsense, hasProfanity } from '@/lib/validation'
+import { isValidPhone, normalizePhone, nameProblem, hasProfanity } from '@/lib/validation'
 
 // Ҳар бир тур — MIŞ вектор иконкаси (glyph) ва ранг (tone).
 const TYPES = [
@@ -154,11 +154,12 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     // 2) Телефон: фақат тўғри ўзбек рақами (+998 ...)
     if (!isValidPhone(phone)) { setError('errPhone'); return }
 
-    // 3) Бемаъни (мазмунсиз) исм
-    if (isNonsense(name.replace(/\s+/g, ''))) { setError('errName'); return }
+    // 3) Исм: бемаъни ёки ҳақоратли бўлмасин. Оддий исм-фамилия (лотин/кирилл, апостроф, дефис) доим ўтади.
+    const nameErr = nameProblem(name)
+    if (nameErr) { setError(nameErr === 'profanity' ? 'errProfanity' : 'errName'); return }
 
-    // 4) Ҳақоратли сўзлар текшируви
-    const texts = [['name', name], ['desc', desc], ['profession', effProfession], ['title', itemTitle], ['car', carTitle(car)]]
+    // 4) Ҳақоратли сўзлар текшируви (исм юқорида сўзма-сўз текширилди)
+    const texts = [['desc', desc], ['profession', effProfession], ['title', itemTitle], ['car', carTitle(car)]]
     for (const [, v] of texts) {
       if (v && hasProfanity(v)) { setError('errProfanity'); return }
     }

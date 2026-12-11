@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { compressImage } from '@/lib/image'
-import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
+import { isValidPhone, normalizePhone, hasProfanity, nameHasProfanity } from '@/lib/validation'
 import { SHOP_CATEGORIES, SLUG_RE, slugify } from '@/lib/shops'
 import ShopGlyph from './ShopGlyph'
 import MapPicker from './MapPicker'
@@ -76,7 +76,8 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     if (!isValidPhone(f.phone)) { setError('errPhone'); return }
     // Харидорлар дўконни вилоят/туман бўйича топиши учун вилоят шарт.
     if (!f.region) { setError('shopRegionNeed'); return }
-    if (hasProfanity(f.name + ' ' + f.description)) { setError('errProfanity'); return }
+    // Дўкон номи сўзма-сўз текширилади («Abdurashitov savdo» блокланмасин), тавсиф — тўлиқ матн бўйича.
+    if (nameHasProfanity(f.name) || hasProfanity(f.description)) { setError('errProfanity'); return }
     const social = {}
     for (const s of SOCIAL_FIELDS) {
       const v = cleanSocial(s.key, f[s.key])

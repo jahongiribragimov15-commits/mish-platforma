@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 import { fileToDataUrl } from '@/lib/image'
-import { isValidPhone, normalizePhone, hasProfanity } from '@/lib/validation'
+import { isValidPhone, normalizePhone, nameHasProfanity } from '@/lib/validation'
 import { cleanSocial } from '@/lib/socials'
 import RegionSelect from './RegionSelect'
 import ReferralBox from './ReferralBox'
@@ -88,7 +88,8 @@ export default function ProfileModal({ open, welcome, onClose }) {
     // v18.2: ✓ тасдиқланган (хорижий бўлиши ҳам мумкин) рақам ўзгармаган бўлса — ўзидек сақланади.
     const keepPhone = isOk('phone')
     if (!keepPhone && !isValidPhone(f.phone)) { setMsg(t('errPhone')); return }
-    if (hasProfanity(f.firstName + ' ' + f.lastName)) { setMsg(t('errProfanity')); return }
+    // Исм сўзма-сўз текширилади: «Abdurashitov», «Дунёхон» каби исмлар блокланмайди.
+    if (nameHasProfanity(f.firstName + ' ' + f.lastName)) { setMsg(t('errProfanity')); return }
     const social = {}
     for (const s of SOCIAL_FIELDS) {
       const v = cleanSocial(s.key, f[s.key])

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
+import { nameProblem } from '@/lib/validation'
 
 const ERRORS = {
   bad_credentials: 'pwBadCredentials', exists: 'pwExists', pw_short: 'pwShort', pw_long: 'pwShort', pw_weak: 'pwWeak',
@@ -27,6 +28,8 @@ export default function PasswordAuth({ onDone, onCancel, inline = false }) {
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
+    // Исм серверда ҳам худди шу қоида билан текширилади (app/api/auth/register).
+    if (register && nameProblem(name)) { setMsg('pwBadName'); return }
     if (register && !agree) { setMsg('pwAgreeNeeded'); return }
     if (password.length < 8) { setMsg('pwShort'); return }
     setBusy(true)

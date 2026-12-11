@@ -4,7 +4,7 @@ import { fail, secureServer, rateLimit, clip, clientIp, sessionResponse, uidFor 
 import { upsertProfile, getProfile } from '@/lib/server/profiles'
 import { ownedByOthers } from '@/lib/server/socialVerify'
 import { accountPayload } from '@/lib/server/accounts'
-import { hasProfanity, normalizePhone } from '@/lib/validation'
+import { nameProblem, normalizePhone } from '@/lib/validation'
 import { normalizeLogin, passwordProblem, hashPassword, findCredential, passwordUid } from '@/lib/server/password'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +19,7 @@ export async function POST(req) {
   const problem = passwordProblem(b.password)
   if (problem) return fail(problem)
   const name = clip(b.name, 60).replace(/\s+/g, ' ')
-  if (name.length < 2 || hasProfanity(name)) return fail('bad_name')
+  if (nameProblem(name)) return fail('bad_name')
   if (b.agree !== true) return fail('agree')
 
   try {
