@@ -4,6 +4,7 @@ import { cleanSocial } from '@/lib/socials'
 import { normalizeUsername } from '@/lib/username'
 import { claimCheck, usernameConflict, notReadyText } from '@/lib/server/usernames'
 import { ownedByOthers } from '@/lib/server/socialVerify'
+import { nameHasProfanity } from '@/lib/validation'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,8 @@ export async function PUT(req) {
   if (!(await rateLimit('me:' + identity.uid, 20, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => null)
   if (!b) return fail('bad_input')
+  // Исм-фамилия браузердаги қоида билан сўзма-сўз текширилади (базага мурожаатдан олдин).
+  if (nameHasProfanity(clip(b.firstName, 40) + ' ' + clip(b.lastName, 40))) return fail('profanity')
   // Ижтимоий тармоқлар: «@nik», ҳавола ёки рақам — тоза кўринишда сақланади.
   const social = {}
   for (const k of ['telegram', 'instagram', 'whatsapp']) {

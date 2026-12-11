@@ -30,7 +30,7 @@ const TYPES = [
 
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
-const SAVE_ERRORS = { v8_not_ready: 'v8NotReady', shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', services_not_ready: 'servicesNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired' }
+const SAVE_ERRORS = { v8_not_ready: 'v8NotReady', shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', services_not_ready: 'servicesNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired', bad_name: 'errName', profanity: 'errProfanity' }
 
 export default function AddListingModal({ open, initialType = '', initialRent = '', shop = null, onClose }) {
   const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()

@@ -112,6 +112,7 @@ export default function ProfileModal({ open, welcome, onClose }) {
       onClose(true)
     } else if (USERNAME_ERRORS[r.error]) setMsg(t(USERNAME_ERRORS[r.error]))
     else if (OWNED[r.error]) setMsg(t(OWNED[r.error]))
+    else if (r.error === 'profanity') setMsg(t('errProfanity'))
     else if (r.error === 'bad_social') setMsg(t('socialBad', { name: SOCIAL_FIELDS.find((s) => s.key === r.field)?.name || '' }))
     else setMsg(t(r.error === 'not_configured' ? 'profileLocalOnly' : r.error === 'auth' ? 'errRelogin' : 'errProfileSave'))
   }

@@ -20,7 +20,7 @@ const SOCIAL_FIELDS = [
   { key: 'whatsapp', name: 'WhatsApp', ph: '+998 90 123 45 67', mode: 'tel' },
 ]
 
-const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig', bad_social: 'socialBadShort', ...USERNAME_ERRORS }
+const ERRORS = { slug_taken: 'shopSlugTaken', bad_slug: 'shopSlugBad', bad_input: 'errRequired', shops_not_ready: 'shopsNotReady', not_configured: 'errConfig', too_many: 'errTooMany', network: 'errNetwork', too_big: 'errImagesBig', bad_social: 'socialBadShort', profanity: 'errProfanity', ...USERNAME_ERRORS }
 
 // Дўкон очиш ва таҳрирлаш ойнаси.
 export default function ShopEditor({ shop, onClose, onSaved }) {
