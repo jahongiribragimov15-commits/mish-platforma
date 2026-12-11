@@ -31,7 +31,10 @@ export async function GET(req) {
   }
   const r = await queryListings(q, scope).catch(() => ({ error: 'db_error' }))
   if (r.error) return fail(r.error, 502)
-  return Response.json({ ok: true, listings: r.rows, total: r.total, page: r.page, pages: r.pages })
+  // Очиқ рўйхат ҳамма учун бир хил: Vercel CDN уни 15 сония сақлайди, кейинги 60 сонияда эскисини бериб,
+  // орқада янгилайди. Шахсий (mine) ва админ рўйхатлари кешланмайди.
+  const headers = { 'Cache-Control': scope.ownerKey || scope.admin ? 'private, no-store' : 'public, s-maxage=15, stale-while-revalidate=60' }
+  return Response.json({ ok: true, listings: r.rows, total: r.total, page: r.page, pages: r.pages }, { headers })
 }
 
 // Эълонни сақлаш. Барча кириш усуллари (Gmail, Google, Telegram, телефон) учун ишлайди.
@@ -80,7 +83,8 @@ export async function POST(req) {
 
   const result = await insertWithFallback(row, send).catch(() => ({ error: 'db_error' }))
   if (result.error) return fail(result.error, 502, { code: result.code })
-  await cleanupExpiredUrgent()
+  // Тозалаш жавобни кутдирмайди: жавоб юборилгандан кейин ишлайди.
+  after(() => cleanupExpiredUrgent().catch((e) => console.error('cleanup', e?.message)))
   const origin = siteOrigin(req) || SITE_URL
   after(() => notifyMatches(result.saved, origin).catch((e) => console.error('alerts', e?.message)))
   if (shop && !result.saved?.hidden) after(() => notifyFollowers(shop, 'product', result.saved, origin).catch((e) => console.error('follows', e?.message)))
