@@ -9,29 +9,34 @@ import PhoneOtp from './PhoneOtp'
 import { saveToken, clearToken, finishTelegramLogin } from '@/lib/telegramLogin'
 import Icon, { AppleLogo, GoogleLogo } from './Icon'
 
-// Supabase'да Apple провайдери ёқилганми (очиқ /auth/v1/settings). Аниқлаб бўлмаса — null.
-async function appleReady() {
+const NO_OAUTH = { google: false, apple: false }
+
+// Supabase'да қайси OAuth провайдерлари ёқилган (очиқ /auth/v1/settings, битта сўров).
+// Аниқлаб бўлмаса — null.
+async function oauthProviders() {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
     const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !anon) return false
+    if (!url || !anon) return NO_OAUTH
     const r = await fetch(url + '/auth/v1/settings', { headers: { apikey: anon }, cache: 'no-store' })
     if (!r.ok) return null
     const j = await r.json()
-    return j?.external ? !!j.external.apple : null
+    if (!j?.external) return null
+    return { google: !!j.external.google, apple: !!j.external.apple }
   } catch {
     return null
   }
 }
 
-// v18.1: Apple провайдери ёқилмаган (ёки текшириб бўлмаган) бўлса — тугма умуман кўрсатилмайди.
-let appleCache = null
+// v18.1: провайдер ёқилмаган (ёки текшириб бўлмаган) бўлса — унинг тугмаси умуман кўрсатилмайди.
+// Google ҳам шу текширувдан ўтади: серверда (api.mish.uz) Google ёқилса, тугма ўзи қайтади.
+let oauthCache = null
 
 export default function AccountModal({ open, onClose }) {
   const { t, login } = useStore()
   const [step, setStep] = useState('choose')      // choose | telegram
   const [otpOpen, setOtpOpen] = useState(false)   // v19: телефон рақамга Telegram/WhatsApp коди
-  const [appleOk, setAppleOk] = useState(appleCache === true)
+  const [oauth, setOauth] = useState(oauthCache || NO_OAUTH)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [tgToken, setTgToken] = useState('')
@@ -69,11 +74,11 @@ export default function AccountModal({ open, onClose }) {
   }, [open])
 
   useEffect(() => {
-    if (!open || appleCache !== null) return
+    if (!open || oauthCache !== null) return
     let alive = true
-    appleReady().then((r) => {
-      if (r !== null) appleCache = r
-      if (alive) setAppleOk(r === true)
+    oauthProviders().then((r) => {
+      if (r !== null) oauthCache = r
+      if (alive) setOauth(r || NO_OAUTH)
     })
     return () => { alive = false }
   }, [open])
@@ -225,18 +230,25 @@ export default function AccountModal({ open, onClose }) {
 
               {msg && <p className="form-error">{msg}</p>}
 
-              {/* 4) Энг пастда: Google ва Apple — ёнма-ён, юмалоқ тугмалар (Apple фақат созланган бўлса). */}
-              <div className="auth-or">{t('authOrSocial')}</div>
-              <div className="auth-round-row">
-                <button type="button" className="auth-round google" onClick={doGoogle} disabled={busy} aria-label={t('authGoogle')} title={t('authGoogle')}>
-                  <GoogleLogo size={24} />
-                </button>
-                {appleOk && (
-                  <button type="button" className="auth-round apple" onClick={doApple} disabled={busy} aria-label={t('loginApple')} title={t('loginApple')}>
-                    <AppleLogo size={24} />
-                  </button>
-                )}
-              </div>
+              {/* 4) Энг пастда: Google ва Apple — ёнма-ён, юмалоқ тугмалар (ҳар бири фақат серверда ёқилган бўлса).
+                  Иккаласи ҳам ўчиқ бўлса — «ёки» ажратгичи ҳам кўрсатилмайди. */}
+              {(oauth.google || oauth.apple) && (
+                <>
+                  <div className="auth-or">{t('authOrSocial')}</div>
+                  <div className="auth-round-row">
+                    {oauth.google && (
+                      <button type="button" className="auth-round google" onClick={doGoogle} disabled={busy} aria-label={t('authGoogle')} title={t('authGoogle')}>
+                        <GoogleLogo size={24} />
+                      </button>
+                    )}
+                    {oauth.apple && (
+                      <button type="button" className="auth-round apple" onClick={doApple} disabled={busy} aria-label={t('loginApple')} title={t('loginApple')}>
+                        <AppleLogo size={24} />
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
               {appleMsg && <p className="form-error apple-msg" role="alert">{appleMsg}</p>}
             </div>
           )}
