@@ -1,5 +1,5 @@
 /* АВТОМАТИК ЯСАЛГАН — қўлда ўзгартирманг. Манба: app/globals.css, скрипт: scripts/dark-css.mjs */
-[data-theme="dark"] .app-header { background: hsla(223, 47%, 17%, 0.82); border-bottom: 1px solid hsla(220, 38%, 30%, 0.8); }
+[data-theme="dark"] .app-header { background: hsla(223, 47%, 17%, 0.97); border-bottom: 1px solid hsla(220, 38%, 30%, 0.8); }
 [data-theme="dark"] .lang-switch { background: hsl(222, 38%, 13%); }
 [data-theme="dark"] .btn-icon { background: hsl(222, 38%, 13%); }
 [data-theme="dark"] .btn-account { background: hsl(222, 38%, 13%); }

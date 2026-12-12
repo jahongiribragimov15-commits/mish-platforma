@@ -25,6 +25,8 @@ import { startCall, startGroupCall } from '@/lib/calls'
 import { GroupCreateSheet, GroupInfoSheet } from './GroupSheets'
 import { ComposeSheet, ContactSaveSheet } from './ContactSheets'
 import { useContacts, loadContacts } from '@/lib/contacts'
+import LocationPicker from './LocationPicker'
+import { LocationCard, OfferCard, OfferSheet } from './ChatCards'
 
 const ERRORS = {
   not_configured: 'chatNotReady', auth: 'errRelogin', no_owner: 'chatNoOwner', too_many: 'errTooMany',
@@ -36,6 +38,8 @@ const ERRORS = {
   edit_not_ready: 'editNotReady', edit_expired: 'editExpired', pin_limit: 'chatPinLimit', not_found: 'chatError',
   // v1.2
   groups_not_ready: 'groupsNotReady', forbidden: 'chatError',
+  // v1.4: нарх таклифи
+  offer_closed: 'offerClosed', offer_unavailable: 'offerUnavailable',
   ...UPLOAD_ERRORS,
 }
 
@@ -200,6 +204,8 @@ function lastLine(t, th) {
   const label = { image: 'kindPhoto', video: 'kindVideo', file: 'kindFile', voice: 'voiceMessage', listing: 'fwdListing' }[kind]
   if (icon && !th.last) return <><Icon name={icon} size={14} /> {t(label)}</>
   if (icon) return <><Icon name={icon} size={14} /> {th.last}</>
+  // Локация хабарида ҳавола ўрнига қисқа белги.
+  if (/(^|: )📍 Lokatsiya: https:/.test(th.last || '')) return '📍 ' + t('locLabel')
   return th.last || <><Icon name="mic" size={14} /> {t('voiceMessage')}</>
 }
 
@@ -233,6 +239,10 @@ export default function ChatModal() {
   // v1.2: композердаги ягона «+» тугмаси менюси (Mediateka / Kamera / Fayl).
   const [attachOpen, setAttachOpen] = useState(false)
   const [aiTyping, setAiTyping] = useState(false)
+  // v1.4: эълон чатидаги савдо маълумоти, локация танлаш ва нарх таклифи ойналари.
+  const [deal, setDeal] = useState(null)
+  const [locPick, setLocPick] = useState(null) // { initial }
+  const [offer, setOffer] = useState(null) // { replyTo, offered, currency }
   // v17: чат бўлимидаги қидирув (@username ёки исм).
   const [query, setQuery] = useState('')
   const [found, setFound] = useState({ q: '', results: [], loading: false, warn: '' })
@@ -300,7 +310,7 @@ export default function ChatModal() {
     const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}${withInfo ? '&info=1' : ''}`, { account })
     if (r.ok) {
       setMessages(r.messages)
-      if (withInfo) setPeerData(r.peer || null)
+      if (withInfo) { setPeerData(r.peer || null); setDeal(r.deal || null) }
       setError('')
     } else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
   }, [listingId, peer, account])
@@ -325,6 +335,9 @@ export default function ChatModal() {
     setRowMenu(null)
     setAttachOpen(false)
     setAiTyping(false)
+    setDeal(null)
+    setLocPick(null)
+    setOffer(null)
     countRef.current = 0
     if (!inThread) {
       // Яширин чатдан орқага қайтилса — яна «Yashirin chatlar» рўйхати.
@@ -386,6 +399,11 @@ export default function ChatModal() {
   const contact = contactable ? contacts.byUid[peer] || null : null
   const peerName = isSaved ? t('savedMessages') : contact?.name || peerData?.name || chat.peerName || (isSupport ? 'MIŞ Support' : t('chatSeller'))
   const canWrite = inThread && peer && !blockedPeer
+  const canLocate = canWrite && !isSupport
+  // Нарх таклифи — фақат эълон чатида ва фақат харидорга.
+  const canOffer = canWrite && !!deal && !deal.mine
+  // Қайси таклифга жавоб берилган: { таклиф id: жавоб тури }.
+  const answered = new Map((messages || []).filter((m) => m.card?.ref).map((m) => [m.card.ref, m.card.type]))
   const peerSub = isGroup
     ? (peerData?.members ? t('groupMembersN', { n: peerData.members.length }) : '👥 ' + t('groupLabel'))
     : isSupport ? (supportAdmin ? '🆘 ' + t('supportThread') : t('supportPeerSub'))
@@ -591,7 +609,7 @@ export default function ChatModal() {
   // Ўзи юборган хабар: овозли хабар ва бошқадан узатилгани таҳрирланмайди; чатда — 48 соат ичида.
   const canEdit = (m) => {
     if (isGroup || isSupport) return false
-    if (!m.mine || m.fwd || LEGACY_STICKER.test(m.body || '') || (m.voiceUrl && !m.body)) return false
+    if (!m.mine || m.fwd || m.card || LEGACY_STICKER.test(m.body || '') || (m.voiceUrl && !m.body)) return false
     if (isSaved) return !!(m.body || m.media || m.listing)
     return !!(m.body || m.media) && Date.now() - Date.parse(m.at) < EDIT_HOURS * 3600000
   }
@@ -703,6 +721,32 @@ export default function ChatModal() {
     const ok = await post({ voiceUrl: up.voiceUrl, voiceSeconds: up.voiceSeconds, voicePeaks: voice.peaks })
     setBusy(false)
     return ok
+  }
+
+  // v1.4: локация юбориш.
+  const sendLocation = async (point) => {
+    setLocPick(null)
+    setBusy(true)
+    await post({ location: { lat: point.lat, lng: point.lng, label: point.landmark || '' } })
+    setBusy(false)
+  }
+  const openLocation = (initial = null) => { setAttachOpen(false); setActiveMsg(''); setLocPick({ initial }) }
+  // v1.4: нарх таклифи, қарши нарх ва розилик.
+  const openOffer = (from) => { setAttachOpen(false); setActiveMsg(''); setOffer(from ? { replyTo: from.id, offered: from.card.amount, currency: from.card.currency } : { replyTo: '', offered: 0, currency: deal?.currency }) }
+  const sendOffer = async (amount) => {
+    if (busy) return
+    setBusy(true)
+    const ok = await post({ offer: { amount, ...(offer.replyTo ? { replyTo: offer.replyTo } : {}) } })
+    setBusy(false)
+    if (ok) setOffer(null)
+    else { setOffer(null); load() }
+  }
+  const acceptOffer = async (m) => {
+    if (busy) return
+    setBusy(true)
+    const ok = await post({ accept: m.id })
+    setBusy(false)
+    if (!ok) load()
   }
 
   // 📷 / 🖼️: расм ёки видео → муҳаррир.  GIF анимацияси бузилмаслиги учун тўғридан-тўғри кетади.
@@ -1018,7 +1062,20 @@ export default function ChatModal() {
                 )}
                 {m.media && <MessageMedia media={m.media} onOpen={setLightbox} t={t} />}
                 {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} />}
-                {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : m.body && <span className="bubble-text">{m.body}</span>}
+                {m.card?.type === 'location' && <LocationCard card={m.card} />}
+                {(m.card?.type === 'offer' || m.card?.type === 'offer_ok') && (
+                  <OfferCard
+                    card={m.card}
+                    mine={m.mine}
+                    answer={answered.get(m.id)}
+                    canAnswer={canWrite}
+                    busy={busy}
+                    onAccept={() => acceptOffer(m)}
+                    onCounter={() => openOffer(m)}
+                    onSendAddress={canLocate ? () => openLocation(deal?.point || null) : null}
+                  />
+                )}
+                {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : !m.card && m.body && <span className="bubble-text">{m.body}</span>}
                 <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}{m.mine && !isSaved && !isGroup && <Icon name={m.read ? 'checks' : 'check'} size={15} className={m.read ? 'read' : ''} />}</small>
               </div>
               {!isSaved && !isGroup && m.reactions?.length > 0 && (
@@ -1096,6 +1153,12 @@ export default function ChatModal() {
               ))}
             </div>
           )}
+          {canOffer && !recording && !editing && (
+            <div className="deal-bar">
+              <button type="button" onClick={() => openOffer(null)}>💰 {t('offerTitle')}</button>
+              <button type="button" onClick={() => openLocation()}>📍 {t('locLabel')}</button>
+            </div>
+          )}
           {/* v18: таҳрирлаш режими — эски матн тепада, ✕ билан бекор қилинади. */}
           {replyTo && !editing && (
             <div className="edit-bar reply-bar">
@@ -1125,6 +1188,8 @@ export default function ChatModal() {
                           <button type="button" role="menuitem" onClick={() => { setAttachOpen(false); galleryRef.current?.click() }}><span className="att-ic gallery"><Icon name="image" size={20} /></span>{t('attachGallery')}</button>
                           <button type="button" role="menuitem" onClick={() => { setAttachOpen(false); cameraRef.current?.click() }}><span className="att-ic camera"><Icon name="camera" size={20} /></span>{t('attachCamera')}</button>
                           <button type="button" role="menuitem" onClick={() => { setAttachOpen(false); fileRef.current?.click() }}><span className="att-ic file"><Icon name="file" size={20} /></span>{t('attachFile')}</button>
+                          {canLocate && <button type="button" role="menuitem" onClick={() => openLocation()}><span className="att-ic place"><Icon name="pin" size={20} /></span>{t('locLabel')}</button>}
+                          {canOffer && <button type="button" role="menuitem" onClick={() => openOffer(null)}><span className="att-ic offer"><Icon name="tag" size={20} /></span>{t('offerTitle')}</button>}
                         </span>
                       </>
                     )}
@@ -1308,6 +1373,21 @@ export default function ChatModal() {
           onLeft={groupLeft}
           onVoice={() => { setSheet(''); call('audio') }}
         />
+      )}
+
+      {locPick && (
+        <LocationPicker
+          initial={locPick.initial}
+          landmark={locPick.initial?.landmark || ''}
+          withLandmark
+          title={t('locSendTitle')}
+          doneLabel={t('aiSend')}
+          onClose={() => setLocPick(null)}
+          onDone={sendLocation}
+        />
+      )}
+      {offer && (
+        <OfferSheet price={deal?.price || 0} offered={offer.offered} currency={offer.currency} busy={busy} onSend={sendOffer} onClose={() => setOffer(null)} />
       )}
 
       {pinFlow && <PinFlow key={pinFlow.id} mode={pinFlow.mode} purpose={pinFlow.purpose} onDone={pinDone} onCancel={pinCancel} />}

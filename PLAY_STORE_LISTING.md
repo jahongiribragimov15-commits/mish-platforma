@@ -122,7 +122,7 @@ You can delete your account and all your data with one tap in Profile settings.
 
 - Data encrypted in transit: **Yes** (HTTPS everywhere)
 - Users can request data deletion: **Yes** — in-app (Profile → Delete account) and https://www.mish.uz/delete-account
-- Data shared with third parties for ads/marketing: **No**. Service providers (Supabase, Vercel, Telegram, VerifyWay, Eskiz, Google, Apple, Groq/Gemini, Google/Cloudflare STUN for calls) process data on our behalf — Google treats this as *not sharing*.
+- Data shared with third parties for ads/marketing: **No**. Service providers (Supabase, Vercel, Telegram, VerifyWay, Eskiz, Google, Apple, Groq/Gemini, Google/Cloudflare STUN for calls, CARTO/OpenStreetMap map tiles, Photon/Nominatim address search) process data on our behalf — Google treats this as *not sharing*.
 
 | Data type | Collected | Optional? | Purpose |
 |---|---|---|---|
@@ -130,7 +130,7 @@ You can delete your account and all your data with one tap in Profile settings.
 | Email address | Yes | Optional (Gmail / Apple / email login) | Account management |
 | Phone number | Yes | Optional (phone code login via Telegram/WhatsApp/SMS, listing contact, verified WhatsApp link) | App functionality, Account management, Fraud prevention & security |
 | User IDs (Telegram ID) | Yes | Optional (Telegram login) | Account management |
-| Precise location | Yes | Optional (only when the user drops a map pin) | App functionality |
+| Precise location | Yes | Optional (map pin on a listing or shop, location sent in chat; "distance to listing" is computed on the device) | App functionality |
 | Photos | Yes | Optional (listing / shop / profile photos, verification docs) | App functionality |
 | Voice or sound recordings | Yes | Optional (voice notes and voice messages) | App functionality |
 | In-app messages | Yes | Optional (chat, group chats, in-app support chat; support messages may be answered by AI — Groq/Gemini) | App functionality |
@@ -146,7 +146,7 @@ Audio/video calls (v1.2): WebRTC peer-to-peer, encrypted (DTLS-SRTP). Call audio
 - **Target audience:** 18+ (marketplace). Not designed for children.
 - **Ads:** No ads.
 - **User-generated content:** Yes — moderation via in-app Report & Block on every listing, shop and message; admin queue reviews reports within 24 hours; banned users can't sign in or post. Terms: https://www.mish.uz/terms
-- **Content rating questionnaire:** category "Social / Communication + Shopping"; users can interact and exchange content: **Yes**; shares location: only if the user chooses a map pin.
+- **Content rating questionnaire:** category "Social / Communication + Shopping"; users can interact and exchange content: **Yes**; shares location: only if the user chooses a map pin or sends a location in chat.
 - **Account deletion URL:** https://www.mish.uz/delete-account
 - **News app / Health / Financial features:** No.
 - **Government app:** No.

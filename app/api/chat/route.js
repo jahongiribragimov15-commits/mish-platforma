@@ -2,6 +2,7 @@ import { supaFetch } from '@/lib/telegramServer'
 import { verifiedFlags } from '@/lib/server/socialVerify'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
+import { formatPrice } from '@/lib/format'
 import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 import { vaultState } from '@/lib/server/vault'
@@ -60,6 +61,50 @@ async function savedPreview(uid, vault) {
   return { ready: true, last: m.body || m.fwd_listing_title || '', lastKind: m.media_kind || (m.voice_url ? 'voice' : m.fwd_listing_title ? 'listing' : ''), at: m.created_at }
 }
 
+// v1.4: эълон чати учун — нарх таклифи қилиш мумкинми ва сотувчининг манзили (юбориш учун тайёр).
+async function dealInfo(listingId, me) {
+  if (listingId === DIRECT_ID || listingId === SUPPORT_ID || listingId.startsWith('shop-')) return null
+  const l = (await rows(`/listings?id=eq.${listingId}&select=*&limit=1`))[0]
+  if (!l) return null
+  const seller = l.owner_key || (l.owner_auth_id ? 'sb_' + l.owner_auth_id : '')
+  if (!seller) return null
+  const mine = seller === me
+  return {
+    mine,
+    price: Number(l.price) || 0,
+    currency: l.currency === '$' ? '$' : "so'm",
+    point: mine && l.latitude != null ? { lat: Number(l.latitude), lng: Number(l.longitude), landmark: String(l.attrs?.landmark || '') } : null,
+  }
+}
+
+// v1.4: нарх таклифи. { offer: { amount, replyTo? } } — таклиф ёки «бошқа нарх»; { accept: id } — розилик.
+// Ҳамма қоида серверда: ким таклиф қила олади, ким жавоб бера олади, бир таклифга бир жавоб.
+async function buildDeal(b, { me, listingId, listing, receiver }) {
+  if (!listing) return { error: fail('offer_unavailable', 409) }
+  const seller = listing.owner_key || (listing.owner_auth_id ? 'sb_' + listing.owner_auth_id : '')
+  if (!seller) return { error: fail('offer_unavailable', 409) }
+  const ref = String((b.accept ? b.accept : b.offer?.replyTo) || '')
+  let src = null
+  if (ref) {
+    if (!UUID_RE.test(ref)) return { error: fail('bad_input') }
+    src = (await rows(`/messages?id=eq.${ref}&select=*&limit=1`))[0]
+    if (!src || src.listing_id !== listingId || src.receiver_uid !== me || src.sender_uid !== receiver || src.media_meta?.card?.type !== 'offer') return { error: fail('not_found', 404) }
+    const done = await rows(`/messages?listing_id=eq.${listingId}&media_meta->card->>ref=eq.${ref}&select=id&limit=1`)
+    if (done.length) return { error: fail('offer_closed', 409) }
+  } else if (b.accept || me === seller) return { error: fail('bad_input') }
+  const amount = b.accept ? Number(src.media_meta.card.amount) : Math.round(Number(b.offer?.amount))
+  if (!(amount > 0 && amount <= 1e13)) return { error: fail('bad_input') }
+  const currency = src ? src.media_meta.card.currency : listing.currency === '$' ? '$' : "so'm"
+  const type = b.accept ? 'offer_ok' : 'offer'
+  const head = b.accept ? '✅ Roziman' : ref ? '💰 Boshqa narx' : '💰 Narx taklifi'
+  return {
+    columns: {
+      body: `${head}: ${formatPrice(amount, currency)}`,
+      media_meta: { card: { type, amount, currency, seller: src ? src.media_meta.card.seller : seller, ...(ref ? { ref } : {}) } },
+    },
+  }
+}
+
 // ?listing=..&peer=..  → суҳбат хабарлари;  параметрсиз → суҳбатлар рўйхати ва ўқилмаганлар сони.
 export async function GET(req) {
   const { me, error } = await guard(req)
@@ -89,9 +134,10 @@ export async function GET(req) {
         })
       }
       const info = q.get('info') ? await peerInfo(listing, peer, me.uid, list.length > 0).catch(() => null) : undefined
+      const deal = q.get('info') ? await dealInfo(listing, me.uid).catch(() => null) : undefined
       const reacts = listing === SUPPORT_ID ? {} : await readReactions(list.map((m) => m.id), viewer).catch(() => ({}))
       const quotes = await readQuotes(list, viewer).catch(() => ({}))
-      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, viewer, reacts[m.id] || [], quotes)), ...(info !== undefined ? { peer: info } : {}) })
+      return Response.json({ ok: true, messages: list.reverse().map((m) => pubMessage(m, viewer, reacts[m.id] || [], quotes)), ...(info !== undefined ? { peer: info } : {}), ...(deal !== undefined ? { deal } : {}) })
     }
 
     // v18: ?hidden=1 — фақат яширин чатлар (PIN бўлса, аввал seyf очилган бўлиши керак).
@@ -179,13 +225,19 @@ export async function POST(req) {
         ...(src.voice_url ? { voice_url: src.voice_url, voice_seconds: src.voice_seconds || 0 } : {}),
         ...(src.voice_peaks ? { voice_peaks: src.voice_peaks } : {}),
         ...(src.media_url ? { media_url: src.media_url, media_kind: src.media_kind, media_name: src.media_name, media_size: src.media_size, media_meta: src.media_meta || {} } : {}),
+        // Локация узатилса карточкаси билан кетади; нарх таклифи эса фақат матн бўлиб.
+        ...(src.media_meta?.card?.type === 'location' ? { media_meta: { card: src.media_meta.card } } : {}),
       },
     }
     fwdName = clip(await senderLabel(src), 80) || 'MIŞ'
+  } else if (b.offer || b.accept) {
+    // Мазмун қабул қилувчи ва эълон аниқлангач ясалади (buildDeal).
+    if (listingId === DIRECT_ID || listingId.startsWith('shop-') || listingId === SUPPORT_ID) return fail('bad_input')
+    content = { text: '', voice: '', peaks: '', media: null, columns: {} }
   } else content = readContent(b, me.uid)
   if (!isId(listingId) || listingId === SAVED_ID || listingId === GROUP_ID || content.bad) return fail('bad_input')
   if (listingId === SUPPORT_ID) {
-    if (b.forward) return fail('bad_input')
+    if (b.forward || b.location) return fail('bad_input')
     return supportPost(req, me, b, content)
   }
   const { voice, media, peaks } = content
@@ -194,6 +246,7 @@ export async function POST(req) {
     let receiver = ''
     let title = ''
     let receiverName = ''
+    let listing = null
     if (listingId === DIRECT_ID) {
       // v17: шахсий ёзишма — @username'и очиқ одамга ёки аввал ёзишган одамга.
       const peer = String(b.peer || '')
@@ -212,7 +265,7 @@ export async function POST(req) {
       if (listingId.startsWith('shop-')) {
         const shop = (await rows(`/shops?id=eq.${encodeURIComponent(listingId.slice(5))}&select=owner_key,name&limit=1`))[0]
         l = shop && { owner_key: shop.owner_key, name: shop.name, profession: '🏪 ' + shop.name }
-      } else l = (await rows(`/listings?id=eq.${listingId}&select=*&limit=1`))[0]
+      } else l = listing = (await rows(`/listings?id=eq.${listingId}&select=*&limit=1`))[0]
       const seller = l ? l.owner_key || (l.owner_auth_id ? 'sb_' + l.owner_auth_id : '') : ''
 
       receiver = seller
@@ -248,6 +301,12 @@ export async function POST(req) {
       const src = UUID_RE.test(replyId) ? (await rows(`/messages?id=eq.${replyId}&select=listing_id,sender_uid,receiver_uid&limit=1`).catch(() => []))[0] : null
       const pair = src && ((src.sender_uid === me.uid && src.receiver_uid === receiver) || (src.sender_uid === receiver && src.receiver_uid === me.uid))
       if (!pair || src.listing_id !== listingId) return fail('bad_input')
+    }
+
+    if (b.offer || b.accept) {
+      const deal = await buildDeal(b, { me: me.uid, listingId, listing, receiver })
+      if (deal.error) return deal.error
+      content.columns = deal.columns
     }
 
     const row = {
@@ -362,6 +421,8 @@ export async function PATCH(req) {
     const m = (await rows(`/messages?id=eq.${id}&select=*&limit=1`))[0]
     // Фақат юборувчининг ўзи; овозли хабар матнсиз — таҳрирланмайди.
     if (!m || m.sender_uid !== me.uid) return fail('not_found', 404)
+    // Локация ва нарх карточкалари таҳрирланмайди.
+    if (m.media_meta?.card) return fail('bad_input')
     if (!body && !m.media_url) return fail('bad_input')
     if (m.voice_url && !m.body) return fail('bad_input')
     if (Date.now() - Date.parse(m.created_at) > EDIT_HOURS * 3600000) return fail('edit_expired', 403)

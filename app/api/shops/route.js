@@ -116,6 +116,11 @@ export async function POST(req) {
     delete row.username
     res = await save(row)
   }
+  // supabase_v1_4.sql ҳали ишга туширилмаган бўлса — мўлжалсиз сақланади.
+  if ('landmark' in row && (await missing(res))) {
+    delete row.landmark
+    res = await save(row)
+  }
   // supabase_v16_8.sql ҳали ишга туширилмаган бўлса — вилоят/тумансиз сақланади.
   if (await missing(res)) {
     const { region, district, ...rest } = row

@@ -43,7 +43,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     username: shop?.username || '',
   }))
   const unameStatus = useUsernameStatus(f.username, shop?.username || '', 'shop')
-  const [point, setPoint] = useState(shop?.latitude != null ? { lat: shop.latitude, lng: shop.longitude } : null)
+  const [point, setPoint] = useState(shop?.latitude != null ? { lat: shop.latitude, lng: shop.longitude, landmark: shop.landmark || '' } : null)
   const [slugTouched, setSlugTouched] = useState(!!shop)
   const [maker, setMaker] = useState(false)
   const [error, setError] = useState('')
@@ -90,7 +90,7 @@ export default function ShopEditor({ shop, onClose, onSaved }) {
     const r = await api('/api/shops', {
       account,
       method: 'POST',
-      body: { ...f, ...social, slug, phone: normalizePhone(f.phone).value, latitude: point?.lat ?? null, longitude: point?.lng ?? null },
+      body: { ...f, ...social, slug, phone: normalizePhone(f.phone).value, latitude: point?.lat ?? null, longitude: point?.lng ?? null, landmark: point?.landmark || '' },
     })
     setBusy(false)
     if (r.ok) {

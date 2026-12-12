@@ -221,7 +221,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
           carFuel: car.carFuel,
           carTransmission: car.carTransmission,
         } : {}),
-        ...(isHouse && point ? { latitude: point.lat, longitude: point.lng } : {}),
+        ...(point ? { latitude: point.lat, longitude: point.lng, landmark: point.landmark || '' } : {}),
         region,
         district,
         rentType: isHouse ? rentType : '',
@@ -483,7 +483,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
             <VoiceRecorder value={voice} onChange={setVoice} onRecording={setRecording} />
           </div>
 
-          {isHouse && <MapPicker value={point} onChange={setPoint} />}
+          {current && <MapPicker value={point} onChange={setPoint} label={isHouse ? undefined : t('lpListingLabel')} />}
 
           <div className="field">
               <span className="field-label">{isHouse ? t('photosRequired') : t('photosOptional')}</span>

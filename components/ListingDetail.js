@@ -15,6 +15,8 @@ import SafetyActions from './SafetyActions'
 import LikeButton from './LikeButton'
 import ListingMediaPh from './ListingMediaPh'
 import Icon, { BrandIcon } from './Icon'
+import ShopMap from './ShopMap'
+import Distance from './Distance'
 
 // Тўлиқ эълон: расмлар галереяси, тавсиф, харита, шарҳлар ва пастда доим кўринадиган «Qo'ng'iroq» / «Chat».
 // overlay=true — рўйхат устида очиладиган ойна; акс ҳолда /listing/[id] саҳифаси.
@@ -167,6 +169,7 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
         </div>
 
         {place && <p className="ld-place"><Icon name="pin" size={16} strokeWidth={2} /> {place}</p>}
+        <Distance item={listing} ask />
 
         {specs.length > 0 && <div className="ld-specs">{specs.map((s) => <span key={s}>{s}</span>)}</div>}
 
@@ -198,9 +201,11 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
           </div>
         </section>
 
-        {!goods && !isService && (
+        {(hasPoint || (!goods && !isService)) && (
           <section className="ld-sec">
             <h2>{t('ldMap')}</h2>
+            {hasPoint && <ShopMap lat={listing.latitude} lng={listing.longitude} radius={500} />}
+            {listing.landmark && <p className="ld-place">🧭 {t('lpLandmark')}: {listing.landmark}</p>}
             <div className="ld-maps">
               <a className="ld-map" href={mapYandex} target="_blank" rel="noreferrer"><Icon name="pin" size={16} strokeWidth={2} /> Yandex Maps</a>
               <a className="ld-map" href={mapGoogle} target="_blank" rel="noreferrer"><Icon name="pin" size={16} strokeWidth={2} /> Google Maps</a>

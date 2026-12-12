@@ -11,6 +11,7 @@ import { compactNumber } from '@/lib/likes'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import ShopMap from './ShopMap'
+import Distance from './Distance'
 import AddListingModal from './AddListingModal'
 import ReviewsModal from './ReviewsModal'
 import ListingResults from './ListingResults'
@@ -248,6 +249,8 @@ function Storefront({ slug, summary, openAccount }) {
         <div className="shop-map">
           <h2 className="section-title sf-title"><Icon name="pin" size={20} strokeWidth={2} /> {t('shopOnMap')}</h2>
           <ShopMap lat={shop.latitude} lng={shop.longitude} />
+          {shop.landmark && <p className="ld-place">🧭 {t('lpLandmark')}: {shop.landmark}</p>}
+          <Distance item={shop} ask />
           <a className="btn-map" href={`https://yandex.com/maps/?pt=${shop.longitude},${shop.latitude}&z=16&l=map`} target="_blank" rel="noreferrer">🟡 Yandex Maps</a>
         </div>
       )}

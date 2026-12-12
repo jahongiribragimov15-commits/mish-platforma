@@ -1,0 +1,74 @@
+/* MIŞ v1.4: тўлиқ экранли нуқта танлаш, мини-харита, масофа, чат локацияси ва нарх таклифи. */
+
+/* CARTO калити йўқ бўлса: OSM плиткалари тунги режимда қорамтир кўринади (Pin ва ёзувларга тегмайди). */
+[data-theme="dark"] .tiles-osm { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.92) saturate(.65); }
+
+/* ---------- Нуқта танлаш ---------- */
+.lp { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background: var(--s-surface-2); color: var(--s-ink); }
+.lp-head { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; background: var(--s-surface); border-bottom: 1px solid var(--s-hair); }
+.lp-back { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--s-ink); }
+.lp-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 14px; background: var(--s-surface-2); border: 1px solid var(--s-hair); color: var(--s-ink-2); }
+.lp-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--s-ink); font: inherit; font-size: 16px; }
+.lp-stage { position: relative; flex: 1; min-height: 0; }
+.lp-map { position: absolute; inset: 0; isolation: isolate; background: var(--s-surface-2); }
+/* Pin учи харита марказига тўғри тушади. */
+.lp-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -92%); font-size: 42px; line-height: 1; pointer-events: none; filter: drop-shadow(0 6px 5px rgba(0, 0, 0, .35)); }
+.lp-hits { position: absolute; z-index: 2; left: 10px; right: 10px; top: 8px; max-height: 70%; overflow-y: auto; margin: 0; padding: 6px; list-style: none; border-radius: 16px; background: var(--s-surface); border: 1px solid var(--s-hair); box-shadow: var(--s-elev-hi); }
+.lp-hits button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; text-align: left; font: inherit; color: var(--s-ink); }
+.lp-hits button:active { background: var(--s-hair); }
+.lp-hits span { font-size: 12px; color: var(--s-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-none { padding: 12px; font-size: 14px; color: var(--s-ink-2); }
+.lp-foot { display: flex; flex-direction: column; gap: 8px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--s-surface); border-top: 1px solid var(--s-hair); }
+.lp-title { font-size: 15px; }
+.lp-note { width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--s-hair); background: var(--s-surface-2); color: var(--s-ink); font: inherit; font-size: 16px; }
+.lp-hint { margin: 0; font-size: 12.5px; color: var(--s-ink-2); }
+.lp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lp-btn { height: 48px; border-radius: 14px; font: inherit; font-size: 14.5px; font-weight: 800; border: 1px solid var(--s-hair); }
+.lp-btn.ghost { background: var(--s-surface-2); color: var(--s-ink); }
+.lp-btn.primary { background: linear-gradient(140deg, #4f46e5, #7c3aed); color: #fff; border-color: transparent; }
+.lp-btn:disabled { opacity: .5; }
+
+/* ---------- Енгил мини-харита ---------- */
+.smap { position: relative; display: block; width: 100%; height: 140px; overflow: hidden; border-radius: 14px; background: var(--s-surface-2); }
+.smap img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }
+.smap-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -92%); font-size: 30px; line-height: 1; }
+.smap-credit { position: absolute; right: 4px; bottom: 2px; padding: 0 4px; border-radius: 4px; font-size: 9px; color: #334155; background: rgba(255, 255, 255, .8); }
+.map-preview { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: none; }
+
+/* ---------- Масофа ---------- */
+.dist { display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; margin: 0; padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 800; color: var(--s-ink); background: var(--s-surface-2); border: 1px solid var(--s-hair); }
+.dist-ask { cursor: pointer; font-family: inherit; }
+.ltile-dist { font-size: 12px; font-weight: 800; color: var(--s-accent); white-space: nowrap; }
+[data-theme="dark"] .ltile-dist { color: #a5b4fc; }
+
+/* ---------- Чат: локация ва нарх таклифи ---------- */
+.loc-card { display: flex; flex-direction: column; gap: 6px; width: min(260px, 64vw); }
+.loc-map { display: block; }
+.loc-title { font-size: 14px; }
+.loc-note { font-size: 13px; overflow-wrap: anywhere; }
+.loc-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.loc-links a { display: grid; place-items: center; height: 34px; border-radius: 10px; font-size: 12.5px; font-weight: 800; text-decoration: none; color: inherit; background: rgba(100, 116, 139, .18); }
+.bubble.out .loc-links a { background: rgba(255, 255, 255, .2); }
+
+.offer-card { display: flex; flex-direction: column; gap: 6px; min-width: min(230px, 62vw); }
+.offer-cap { font-size: 12.5px; font-weight: 800; opacity: .85; }
+.offer-sum { font-size: 21px; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.offer-state { font-size: 12.5px; font-weight: 700; opacity: .8; }
+.offer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.offer-btns button, .offer-addr { height: 38px; padding: 0 8px; border: 0; border-radius: 11px; font: inherit; font-size: 13px; font-weight: 800; color: var(--s-ink); background: var(--s-surface-2); }
+.offer-btns button.offer-yes { color: #fff; background: #16a34a; }
+.offer-addr { color: #fff; background: linear-gradient(140deg, #4f46e5, #7c3aed); }
+.bubble.out .offer-addr { color: #312e81; background: #fff; }
+
+.deal-bar { display: flex; gap: 8px; overflow-x: auto; padding: 8px 10px 0; flex: 0 0 auto; }
+.deal-bar button { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 800; color: var(--s-ink); background: var(--s-surface); border: 1px solid var(--s-hair); box-shadow: var(--s-elev); }
+.att-ic.place { background: linear-gradient(140deg, #34d399, #059669); }
+.att-ic.offer { background: linear-gradient(140deg, #fbbf24, #d97706); }
+
+.offer-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.offer-presets button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 14px; border: 1px solid var(--s-hair); background: var(--s-surface-2); color: var(--s-ink); font: inherit; }
+.offer-presets strong { font-size: 13.5px; }
+.offer-presets em { font-style: normal; font-size: 11.5px; color: var(--s-ink-2); }
+.offer-form { display: flex; align-items: center; gap: 8px; }
+.offer-form input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--s-hair); background: var(--s-surface-2); color: var(--s-ink); font: inherit; font-size: 18px; font-weight: 800; }
+.offer-form > span { font-weight: 800; color: var(--s-ink-2); }

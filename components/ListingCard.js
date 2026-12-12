@@ -5,6 +5,7 @@ import { listingText } from '@/lib/listingText'
 import LikeButton from './LikeButton'
 import ListingMediaPh from './ListingMediaPh'
 import Icon from './Icon'
+import Distance from './Distance'
 
 const viewedOnce = new Set()
 
@@ -65,6 +66,7 @@ export default function ListingCard({ listing, onOpen, onNeedLogin }) {
           <strong className="ltile-price">{price}{unit && <em> {unit}</em>}</strong>
           <span className="ltile-title">{isEmployer && <b className="ltile-tag">{t('hiring')}</b>}{title}</span>
           {city && <span className="ltile-place"><Icon name="pin" size={12} strokeWidth={2} /> {city}</span>}
+          <Distance item={listing} className="ltile-dist" />
         </span>
       </a>
       <span className="ltile-tr">

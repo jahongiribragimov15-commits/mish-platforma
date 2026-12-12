@@ -1,6 +1,6 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
-import { rows, readContent, mediaOf, senderLabel } from '@/lib/server/chat'
+import { rows, readContent, mediaOf, cardOf, senderLabel } from '@/lib/server/chat'
 import { getListingRow, listingSummary } from '@/lib/server/publicSeo'
 import { vaultState } from '@/lib/server/vault'
 
@@ -23,6 +23,7 @@ const pub = (m) => ({
   voiceSeconds: m.voice_seconds || 0,
   voicePeaks: m.voice_peaks || '',
   media: mediaOf(m),
+  ...(m.media_meta?.card?.type === 'location' ? { card: cardOf(m) } : {}),
   at: m.created_at,
   read: true,
   edited: !!m.edited_at,
@@ -140,6 +141,7 @@ export async function PATCH(req) {
   if (!cur?.ok) return dbFail(cur)
   const m = (await cur.json())[0]
   if (!m || m.fwd_name) return fail('not_found', 404)
+  if (m.media_meta?.card) return fail('bad_input')
   if (!body && !m.media_url && !m.voice_url && !m.fwd_listing_id) return fail('bad_input')
   const res = await supaFetch(`/saved_messages?id=eq.${id}&owner_uid=eq.${enc(me.uid)}`, {
     method: 'PATCH',
