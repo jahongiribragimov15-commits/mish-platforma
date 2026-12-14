@@ -13,6 +13,7 @@ import { listingQuery } from '@/lib/useListings'
 import { api } from '@/lib/api'
 import { useVoiceInput } from '@/lib/useVoiceInput'
 import Icon from './Icon'
+import { SafetySheet } from './SafetyActions'
 import VerifiedBadge, { ShopName } from './VerifiedBadge'
 
 const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiNoKey', ai_busy: 'aiBusy' }
@@ -38,6 +39,7 @@ export default function AIHelper({ open, onClose }) {
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState([])
   const [photo, setPhoto] = useState('')
+  const [flag, setFlag] = useState(null) // шикоят қилинаётган жавоб
   const fileRef = useRef(null)
   const bodyRef = useRef(null)
   const panelRef = useRef(null)
@@ -79,7 +81,7 @@ export default function AIHelper({ open, onClose }) {
       }
     }
     setBusy(false)
-    setMessages((m) => [...m, { id: 'a' + Date.now(), role: 'ai', ...answer }])
+    setMessages((m) => [...m, { id: 'a' + Date.now(), role: 'ai', question: q, ...answer }])
   }
 
   const pickImage = async (file) => {
@@ -141,6 +143,11 @@ export default function AIHelper({ open, onClose }) {
                   ))}
                 </div>
               )}
+              {!m.failed && (
+                <button type="button" className="ai-flag" onClick={() => setFlag(m)} disabled={m.reported}>
+                  <Icon name={m.reported ? 'check' : 'flag'} size={14} /> {t(m.reported ? 'aiReported' : 'reportBtn')}
+                </button>
+              )}
             </div>
           )
         })}
@@ -172,6 +179,16 @@ export default function AIHelper({ open, onClose }) {
         <button type="button" className={'mic-btn' + (listening ? ' on' : '')} onClick={startVoice} disabled={busy || voice.state === 'working'} aria-label={listening ? t('aiVoiceStop') : t('aiVoice')}>{voice.state === 'working' ? <span className="spin" /> : <Icon name={listening ? 'stop' : 'mic'} size={21} />}</button>
         <button type="button" className="send-btn" onClick={() => send()} disabled={busy} aria-label={t('aiSend')}><Icon name="send" size={20} strokeWidth={2.4} /></button>
       </div>
+
+      {flag && (
+        <SafetySheet
+          mode="report"
+          type="ai"
+          context={{ place: 'chat', question: flag.question, answer: flag.text }}
+          onReported={() => setMessages((list) => list.map((x) => (x.id === flag.id ? { ...x, reported: true } : x)))}
+          onClose={() => setFlag(null)}
+        />
+      )}
     </div>
   )
 }

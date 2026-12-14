@@ -25,7 +25,7 @@ export async function GET(req) {
   return Response.json({
     ok: true,
     reports: rows.map((x) => ({
-      id: x.id, type: x.target_type || 'listing', target: x.target_id || x.listing_id, targetUid: x.target_uid || '',
+      id: x.id, type: String(x.target_id || '').startsWith('ai-') ? 'ai' : x.target_type || 'listing', target: x.target_id || x.listing_id, targetUid: x.target_uid || '',
       reason: x.reason, details: x.details || '', at: x.created_at, listing: titles[x.listing_id] || null,
     })),
   })

@@ -1093,6 +1093,7 @@ export default function ChatModal() {
                     <>
                       {isGroup && <button type="button" className="msg-act reply" onClick={() => startReply(m)}><Icon name="undo" size={15} strokeWidth={2.2} /> {t('replyBtn')}</button>}
                       {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
+                      {m.via === 'ai' && !supportAdmin && m.body && <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); setSafety({ mode: 'report', type: 'ai', id: m.id, context: { place: 'support', question: messages.slice(0, messages.indexOf(m)).filter((x) => x.mine).pop()?.body || '', answer: m.body } }) }}><Icon name="flag" size={15} /> {t('reportBtn')}</button>}
                     </>
                   ) : isSaved ? (
                     <>
@@ -1397,6 +1398,7 @@ export default function ChatModal() {
           mode={safety.mode}
           type={safety.type}
           id={safety.id}
+          context={safety.context}
           ownerUid={peer}
           ownerName={peerName}
           onClose={() => setSafety(null)}

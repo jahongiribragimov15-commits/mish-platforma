@@ -7,6 +7,7 @@ import { beautifyDescription } from '@/lib/ai'
 import { FUEL_TYPES, TRANSMISSIONS, carTitle, fuelKey, transmissionKey, isGoods } from '@/lib/categories'
 import MapPicker from './MapPicker'
 import Icon from './Icon'
+import { SafetySheet } from './SafetyActions'
 import { CategoryTile } from './CategoryIcons'
 import VoiceRecorder from './VoiceRecorder'
 import AttrFields, { ProfessionOptions } from './AttrFields'
@@ -66,6 +67,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
   const [aiLoading, setAiLoading] = useState(false)
   // Расмдан тўлдириш: { busy, error, result, before (аввалги қийматлар) }.
   const [fill, setFill] = useState({})
+  const [flagFill, setFlagFill] = useState(false)
   const fillId = useRef(0)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
@@ -291,6 +293,7 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
   }
 
   return (
+    <>
     <div className="modal-overlay" onClick={() => onClose(false)}>
       <div className="modal add-v16" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -386,6 +389,11 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
                       <p>{t('aiFillOther', { type: t(TYPES.find((x) => x.key === fill.result.type).label) })}</p>
                       <button type="button" onClick={() => applyFill(fill.result, fill.result.type, fill.result.description)}>{t('aiFillSwitch')}</button>
                     </div>
+                  )}
+                  {fill.result && (
+                    <button type="button" className="ai-flag" onClick={() => setFlagFill(true)} disabled={fill.reported}>
+                      <Icon name={fill.reported ? 'check' : 'flag'} size={14} /> {t(fill.reported ? 'aiReported' : 'reportBtn')}
+                    </button>
                   )}
                   {!fill.result && !fill.error && <p>{t('aiFillHint')}</p>}
                 </div>
@@ -616,5 +624,16 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
         </form>
       </div>
     </div>
+    {/* Форма ойнасидан ташқарида: акс ҳолда шикоят ойнасини ёпиш формани ҳам ёпиб юборади. */}
+    {flagFill && fill.result && (
+      <SafetySheet
+        mode="report"
+        type="ai"
+        context={{ place: 'fill', question: fill.before?.desc || '', answer: [fill.result.type, fill.result.title, fill.result.description].filter(Boolean).join('\n') }}
+        onReported={() => setFill((f) => ({ ...f, reported: true }))}
+        onClose={() => setFlagFill(false)}
+      />
+    )}
+    </>
   )
 }

@@ -146,6 +146,7 @@ Audio/video calls (v1.2): WebRTC peer-to-peer, encrypted (DTLS-SRTP). Call audio
 - **Target audience:** 18+ (marketplace). Not designed for children.
 - **Ads:** No ads.
 - **User-generated content:** Yes — moderation via in-app Report & Block on every listing, shop and message; admin queue reviews reports within 24 hours; banned users can't sign in or post. Terms: https://www.mish.uz/terms
+- **AI-generated content:** Yes (Groq/Gemini: AI assistant, "Fill in with AI", automatic support replies). Every AI answer has an in-app "Report" button (🚩); reports go to the admin queue.
 - **Content rating questionnaire:** category "Social / Communication + Shopping"; users can interact and exchange content: **Yes**; shares location: only if the user chooses a map pin or sends a location in chat.
 - **Account deletion URL:** https://www.mish.uz/delete-account
 - **News app / Health / Financial features:** No.
@@ -158,7 +159,7 @@ Before submitting, create a reviewer account on https://www.mish.uz → Kirish �
 
 - Username: *(the email you registered, e.g. a new mailbox just for review)*
 - Password: *(the password you set)*
-- Instructions: "Tap the profile button → Sign in → 'Phone or email + password' → Sign in. Report/Block buttons are on every listing card (🚩/🚫), on shop pages and on chat messages (tap a message). Delete account: Profile → bottom → 'Delete account and all data'."
+- Instructions: "Tap the profile button → Sign in → 'Phone or email + password' → Sign in. Report/Block buttons are on every listing card (🚩/🚫), on shop pages and on chat messages (tap a message). AI answers: AI assistant → 'Report' under the answer; 'Fill in with AI' → 'Report' under the result; Support chat → tap the AI message → 'Report'. Delete account: Profile → bottom → 'Delete account and all data'."
 
 ## Graphics checklist
 

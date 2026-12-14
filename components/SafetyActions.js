@@ -5,10 +5,12 @@ import { useStore } from '@/lib/store'
 import Icon from './Icon'
 
 const REASONS = ['spam', 'fraud', 'offensive', 'prohibited', 'wrong', 'other']
+const AI_REASONS = ['wrong', 'offensive', 'prohibited', 'other']
 
 // Шикоят ёки блоклаш ойнаси (мобилда пастдан чиқадиган «sheet»).
-//   mode: 'report' | 'block';  type: 'listing' | 'shop' | 'message' | 'user'
-export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBlocked }) {
+//   mode: 'report' | 'block';  type: 'listing' | 'shop' | 'message' | 'user' | 'ai'
+//   type 'ai' бўлса, context: { place: 'chat' | 'fill' | 'support', question, answer } — жавоб матни шикоятга қўшилади.
+export function SafetySheet({ mode, type, id, context, ownerUid, ownerName, onClose, onBlocked, onReported }) {
   const { t, report, reportListing, blockPerson, myUid, showNotice } = useStore()
   const [reason, setReason] = useState('')
   const [details, setDetails] = useState('')
@@ -16,7 +18,8 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
   const [msg, setMsg] = useState('')
-  const canBlock = !!ownerUid && ownerUid !== myUid
+  const isAi = type === 'ai'
+  const canBlock = !isAi && !!ownerUid && ownerUid !== myUid
 
   const block = () => {
     blockPerson(ownerUid, ownerName)
@@ -28,14 +31,16 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
     if (!reason || busy) return
     setBusy(true)
     setMsg('')
-    const r = type === 'listing' ? await reportListing(id, reason, details) : await report(type, id, reason, details)
+    const r = type === 'listing' ? await reportListing(id, reason, details) : await report(type, id, reason, details, context)
     setBusy(false)
     // Сервер ҳали созланмаган ёки тармоқ бўлмаса ҳам — шу қурилмада яшириш ишлайди.
-    if (!r?.ok && !['not_configured', 'network', 'self'].includes(r?.error)) {
+    // AI жавобида бундай локал таъсир йўқ, шунинг учун хато очиқ айтилади.
+    if (!r?.ok && (isAi || !['not_configured', 'network', 'self'].includes(r?.error))) {
       setMsg(r?.error === 'too_many' ? 'errTooMany' : r?.error === 'auth' ? 'errRelogin' : 'reportFailed')
       return
     }
     setDone('report')
+    onReported?.()
   }
 
   // Карточка ичидаги transform/overflow ойнани кесмаслиги учун body'га чиқарилади.
@@ -52,7 +57,7 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
             <div className="sticker-done">
               <span className="done-badge"><Icon name="shield" size={46} strokeWidth={1.6} /></span>
               <p><strong>{t('reportThanks')}</strong></p>
-              <p className="modal-sub">{t('reportThanksSub')}</p>
+              <p className="modal-sub">{t(isAi ? 'aiReportThanksSub' : 'reportThanksSub')}</p>
               <button type="button" className="btn btn-primary" onClick={() => { onClose(); if (alsoBlock && canBlock) block() }}>{t('close')}</button>
             </div>
           ) : mode === 'block' ? (
@@ -70,11 +75,11 @@ export function SafetySheet({ mode, type, id, ownerUid, ownerName, onClose, onBl
             </>
           ) : (
             <>
-              <p className="modal-sub">{t('reportSub')}</p>
+              <p className="modal-sub">{t(isAi ? 'aiReportSub' : 'reportSub')}</p>
               <div className="reason-list" role="radiogroup">
-                {REASONS.map((r) => (
+                {(isAi ? AI_REASONS : REASONS).map((r) => (
                   <button key={r} type="button" role="radio" aria-checked={reason === r} className={'reason' + (reason === r ? ' on' : '')} onClick={() => setReason(r)}>
-                    {t('reason_' + r)}
+                    {t(isAi && r === 'wrong' ? 'aiReasonWrong' : isAi && r === 'prohibited' ? 'aiReasonHarm' : 'reason_' + r)}
                   </button>
                 ))}
               </div>

@@ -5,15 +5,16 @@ import { getIdentity, fail, secureServer, rateLimit, isId, clip, clientIp } from
 export const dynamic = 'force-dynamic'
 
 const REASONS = ['spam', 'fraud', 'offensive', 'prohibited', 'wrong', 'other']
-const TYPES = ['listing', 'shop', 'message', 'user']
+const TYPES = ['listing', 'shop', 'message', 'user', 'ai']
+const AI_PLACES = ['chat', 'fill', 'support']
 
 const one = async (path) => {
   const r = await supaFetch(path)
   return r?.ok ? (await r.json())[0] || null : null
 }
 
-// 🚩 Шикоят: эълон, дўкон, чат хабари ёки фойдаланувчи. Админ панелида кўриб чиқилади.
-// { type, id, reason, details }
+// 🚩 Шикоят: эълон, дўкон, чат хабари, фойдаланувчи ёки AI жавоби. Админ панелида кўриб чиқилади.
+// { type, id, reason, details };  AI учун id ўрнига context: { place, question, answer }
 export async function POST(req) {
   if (!secureServer()) return fail('not_configured', 503)
   const me = await getIdentity(req)
@@ -21,7 +22,10 @@ export async function POST(req) {
   if (!(await rateLimit('report:' + who, 20, 3600000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
   const type = String(b.type || '')
-  const target = String(b.id || '')
+  const ai = type === 'ai' ? { place: AI_PLACES.includes(b.context?.place) ? b.context.place : 'chat', question: clip(b.context?.question, 500), answer: clip(b.context?.answer, 3000) } : null
+  if (ai && !ai.answer) return fail('bad_input')
+  // AI жавоби базада сақланмайди: нишон — жавоб матнининг изи (бир хил жавобга шикоятлар битта гуруҳ бўлади).
+  const target = ai ? 'ai-' + crypto.createHash('sha256').update(ai.question + '\n' + ai.answer).digest('hex').slice(0, 24) : String(b.id || '')
   const reason = REASONS.includes(b.reason) ? b.reason : 'other'
   if (!TYPES.includes(type) || !isId(target.replace(/[.:]/g, '_'))) return fail('bad_input')
   if (!(await rateLimit(`report:${who}:${type}:${target}`, 1, 86400000))) return Response.json({ ok: true, duplicate: true })
@@ -46,7 +50,7 @@ export async function POST(req) {
       if (!m) return fail('not_found', 404)
       targetUid = m.sender_uid
       b.details = clip(m.body, 300) + (b.details ? ' | ' + b.details : '')
-    } else {
+    } else if (type === 'user') {
       targetUid = target
     }
     if (me && targetUid === me.uid) return fail('self')
@@ -55,12 +59,15 @@ export async function POST(req) {
       method: 'POST',
       body: JSON.stringify({
         listing_id: listingId,
-        target_type: type,
+        // Жадвал 'ai' турини билмайди: 'message' деб ёзилади, «ai-» нишони билан ажратилади (хабарларники — uuid).
+        target_type: ai ? 'message' : type,
         target_id: target,
         target_uid: targetUid || null,
         reporter_uid: me?.uid || null,
         reason,
-        details: clip(b.details, 500) || null,
+        details: (ai
+          ? [clip(b.details, 500), `[${ai.place}]`, ai.question && '❓ ' + ai.question, '🤖 ' + ai.answer].filter(Boolean).join('\n')
+          : clip(b.details, 500)) || null,
       }),
     })
     if (!r?.ok) return fail('db_error', 502)

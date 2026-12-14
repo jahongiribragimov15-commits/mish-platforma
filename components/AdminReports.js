@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
 
-const TYPE_ICON = { listing: '📄', shop: '🏪', message: '💬', user: '👤' }
+const TYPE_ICON = { listing: '📄', shop: '🏪', message: '💬', user: '👤', ai: '🤖' }
 
-// Админ: фойдаланувчилар юборган шикоятлар навбати (эълон, дўкон, хабар, фойдаланувчи).
+// Админ: фойдаланувчилар юборган шикоятлар навбати (эълон, дўкон, хабар, фойдаланувчи, AI жавоби).
 export default function AdminReports() {
   const { t, account } = useStore()
   const [list, setList] = useState(null)
@@ -37,7 +37,7 @@ export default function AdminReports() {
         <div className="admin-row" key={r.id}>
           <div className="admin-row-main">
             <div className="admin-row-title">
-              {TYPE_ICON[r.type]} {r.listing?.title || r.target}
+              {TYPE_ICON[r.type]} {r.type === 'ai' ? t('aiReportItem') : r.listing?.title || r.target}
               <span className="admin-badge yellow">{t('reason_' + r.reason)}</span>
               {r.listing?.hidden && <span className="admin-badge red">{t('adminHidden')}</span>}
             </div>
