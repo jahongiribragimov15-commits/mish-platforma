@@ -4,6 +4,7 @@ import { useStore } from '@/lib/store'
 import { createMap } from '@/lib/leaflet'
 import { formatPrice } from '@/lib/format'
 import { useListings } from '@/lib/useListings'
+import MapCredit from './MapCredit'
 
 const hasPoint = (l) => Number.isFinite(l.latitude) && Number.isFinite(l.longitude)
 
@@ -63,6 +64,7 @@ export default function HousesMap({ params, onClose }) {
       </div>
       {err && <p className="map-note">{t('mapError')}</p>}
       <div className="map-box map-box-full" ref={boxRef} />
+      <MapCredit className="map-credit-bar" />
     </div>
   )
 }

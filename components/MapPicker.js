@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useStore } from '@/lib/store'
 import LocationPicker from './LocationPicker'
 import StaticMap from './StaticMap'
+import MapCredit from './MapCredit'
 
 // Формадаги жойлашув майдони: тугма босилса тўлиқ экранли харита очилади.
 export default function MapPicker({ value, onChange, label }) {
@@ -17,6 +18,7 @@ export default function MapPicker({ value, onChange, label }) {
           <StaticMap lat={value.lat} lng={value.lng} />
         </button>
       )}
+      {value && <MapCredit />}
       {value?.landmark && <p className="field-note">🧭 {value.landmark}</p>}
       <p className="field-note">{t('lpPublicNote')}</p>
       <div className="map-tools">

@@ -7,6 +7,7 @@ import { useStore } from '@/lib/store'
 import { createMap, UZ_CENTER } from '@/lib/leaflet'
 import { locate, searchPlaces, round6 } from '@/lib/geo'
 import Icon from './Icon'
+import MapCredit from './MapCredit'
 
 export default function LocationPicker({ initial, landmark = '', withLandmark = false, title, doneLabel, onDone, onClose }) {
   const { t } = useStore()
@@ -116,7 +117,7 @@ export default function LocationPicker({ initial, landmark = '', withLandmark = 
       </div>
 
       <div className="lp-foot">
-        <strong className="lp-title">{title}</strong>
+        <div className="lp-top"><strong className="lp-title">{title}</strong><MapCredit /></div>
         {withLandmark && (
           <input className="lp-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('lpLandmarkPh')} aria-label={t('lpLandmark')} maxLength={120} />
         )}

@@ -5,6 +5,7 @@ import { useStore } from '@/lib/store'
 import { formatPrice } from '@/lib/format'
 import { yandexUrl, googleUrl } from '@/lib/geo'
 import StaticMap from './StaticMap'
+import MapCredit from './MapCredit'
 import Icon from './Icon'
 
 // Пуфак босилганда очиладиган амаллар менюси карточка тугмаларидан очилиб кетмасин.
@@ -17,7 +18,7 @@ export function LocationCard({ card }) {
       <a className="loc-map" href={yandexUrl(card)} target="_blank" rel="noopener noreferrer" aria-label={t('locLabel')}>
         <StaticMap lat={card.lat} lng={card.lng} />
       </a>
-      <strong className="loc-title">📍 {t('locLabel')}</strong>
+      <span className="loc-top"><strong className="loc-title">📍 {t('locLabel')}</strong><MapCredit /></span>
       {card.label && <span className="loc-note">🧭 {card.label}</span>}
       <span className="loc-links">
         <a href={yandexUrl(card)} target="_blank" rel="noopener noreferrer">Yandex Maps</a>
