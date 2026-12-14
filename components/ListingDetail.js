@@ -15,7 +15,7 @@ import SafetyActions from './SafetyActions'
 import LikeButton from './LikeButton'
 import ListingMediaPh from './ListingMediaPh'
 import Icon, { BrandIcon } from './Icon'
-import ShopMap from './ShopMap'
+import MapCard from './MapCard'
 import Distance from './Distance'
 
 // Тўлиқ эълон: расмлар галереяси, тавсиф, харита, шарҳлар ва пастда доим кўринадиган «Qo'ng'iroq» / «Chat».
@@ -47,10 +47,9 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
 
   const mapQuery = [listing.district, listing.region, 'Uzbekistan'].filter(Boolean).join(', ')
   const hasPoint = Number.isFinite(listing.latitude) && Number.isFinite(listing.longitude)
-  const mapYandex = hasPoint
-    ? `https://yandex.com/maps/?pt=${listing.longitude},${listing.latitude}&z=16&l=map`
-    : `https://yandex.com/maps/?text=${encodeURIComponent(mapQuery)}`
-  const mapGoogle = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hasPoint ? `${listing.latitude},${listing.longitude}` : mapQuery)}`
+  // Нуқта бўлмаса — туман номи бўйича қидирув (нуқта бўлса ҳаволаларни MapCard беради).
+  const mapYandex = `https://yandex.com/maps/?text=${encodeURIComponent(mapQuery)}`
+  const mapGoogle = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`
 
   // Хусусиятлар (эмодзисиз).
   const specs = [...attrPills(listing.type, listing.attrs, lang)]
@@ -169,7 +168,7 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
         </div>
 
         {place && <p className="ld-place"><Icon name="pin" size={16} strokeWidth={2} /> {place}</p>}
-        <Distance item={listing} ask />
+        <Distance item={listing} />
 
         {specs.length > 0 && <div className="ld-specs">{specs.map((s) => <span key={s}>{s}</span>)}</div>}
 
@@ -204,12 +203,12 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
         {(hasPoint || (!goods && !isService)) && (
           <section className="ld-sec">
             <h2>{t('ldMap')}</h2>
-            {hasPoint && <ShopMap lat={listing.latitude} lng={listing.longitude} radius={500} />}
-            {listing.landmark && <p className="ld-place">🧭 {t('lpLandmark')}: {listing.landmark}</p>}
-            <div className="ld-maps">
-              <a className="ld-map" href={mapYandex} target="_blank" rel="noreferrer"><Icon name="pin" size={16} strokeWidth={2} /> Yandex Maps</a>
-              <a className="ld-map" href={mapGoogle} target="_blank" rel="noreferrer"><Icon name="pin" size={16} strokeWidth={2} /> Google Maps</a>
-            </div>
+            {hasPoint ? <MapCard item={listing} radius={500} /> : (
+              <div className="ld-maps">
+                <a className="ld-map" href={mapYandex} target="_blank" rel="noreferrer"><Icon name="pin" size={16} strokeWidth={2} /> Yandex Maps</a>
+                <a className="ld-map" href={mapGoogle} target="_blank" rel="noreferrer"><Icon name="pin" size={16} strokeWidth={2} /> Google Maps</a>
+              </div>
+            )}
           </section>
         )}
 

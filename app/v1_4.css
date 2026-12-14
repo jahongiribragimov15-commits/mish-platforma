@@ -1,7 +1,36 @@
 /* MIŞ v1.4: тўлиқ экранли нуқта танлаш, мини-харита, масофа, чат локацияси ва нарх таклифи. */
 
-/* CARTO калити йўқ бўлса: OSM плиткалари тунги режимда қорамтир кўринади (Pin ва ёзувларга тегмайди). */
-[data-theme="dark"] .tiles-osm { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.92) saturate(.65); }
+/* CARTO калити йўқ бўлса OSM плиткалари бўялади: кундузи Voyager каби майин, тунда тўқ кўк-қора (Pin ва ёзувларга тегмайди). */
+.tiles-osm { filter: saturate(.62) brightness(1.04) contrast(.94); }
+[data-theme="dark"] .tiles-osm { filter: invert(1) hue-rotate(180deg) grayscale(.8) sepia(.35) hue-rotate(185deg) saturate(1.5) brightness(.82) contrast(1.02); }
+
+/* ---------- Харита устида фақат юмалоқ + ва − ---------- */
+.leaflet-container { background: #eef1f5; font-family: inherit; }
+[data-theme="dark"] .leaflet-container { background: #111a2b; }
+/* Плиткалар орасида ингичка чизиқ кўринмасин. */
+.leaflet-container img.leaflet-tile { width: 257px !important; height: 257px !important; mix-blend-mode: normal; }
+.leaflet-control-attribution { display: none !important; }
+.leaflet-container .leaflet-control-zoom.leaflet-bar { display: flex; flex-direction: column; gap: 8px; margin: 0 12px 12px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.map-box-full.leaflet-container .leaflet-control-zoom.leaflet-bar { margin-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.leaflet-container .leaflet-control-zoom.leaflet-bar a { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid rgba(15, 30, 61, .08); border-radius: 50%; color: #0f1e3d; background: rgba(255, 255, 255, .94); box-shadow: 0 4px 14px rgba(15, 30, 61, .2); transition: transform .12s ease; }
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:active { transform: scale(.92); }
+.leaflet-container .leaflet-control-zoom.leaflet-bar a.leaflet-disabled { opacity: .45; }
+[data-theme="dark"] .leaflet-container .leaflet-control-zoom.leaflet-bar a { color: #e8edf7; border-color: rgba(255, 255, 255, .12); background: rgba(23, 33, 54, .94); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+
+/* ---------- «Xaritada» карточкаси ---------- */
+.mcard { width: 100%; overflow: hidden; border-radius: 22px; background: var(--s-surface); border: 1px solid var(--s-hair); box-shadow: var(--s-elev); }
+.mcard .map-box-picker { height: 230px; border: 0; border-radius: 0; }
+.mcard-body { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.dist.mcard-dist { padding: 8px 14px; font-size: 14px; color: #4338ca; background: rgba(79, 70, 229, .1); border-color: transparent; }
+[data-theme="dark"] .dist.mcard-dist { color: #c7d2fe; background: rgba(129, 140, 248, .18); }
+.mcard-mark { display: flex; gap: 7px; margin: 0; font-size: 14px; line-height: 1.4; color: var(--s-ink-2); overflow-wrap: anywhere; }
+.mcard-mark b { color: var(--s-ink); }
+.mcard-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mcard-links a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 46px; border-radius: 15px; font-size: 13.5px; font-weight: 800; text-decoration: none; color: var(--s-ink); background: var(--s-surface-2); border: 1px solid var(--s-hair); transition: transform .12s ease; }
+.mcard-links a:active { transform: scale(.97); }
+.mcard-links a:first-child .ic { color: #ef4444; }
+.mcard-links a:last-child .ic { color: #2563eb; }
+[data-theme="dark"] .mcard-links a:last-child .ic { color: #7aa7ff; }
 
 /* ---------- Нуқта танлаш ---------- */
 .lp { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background: var(--s-surface-2); color: var(--s-ink); }
@@ -30,9 +59,8 @@
 
 /* ---------- Енгил мини-харита ---------- */
 .smap { position: relative; display: block; width: 100%; height: 140px; overflow: hidden; border-radius: 14px; background: var(--s-surface-2); }
-.smap img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; }
+.smap img { position: absolute; width: 257px; height: 257px; max-width: none; user-select: none; }
 .smap-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -92%); font-size: 30px; line-height: 1; }
-.smap-credit { position: absolute; right: 4px; bottom: 2px; padding: 0 4px; border-radius: 4px; font-size: 9px; color: #334155; background: rgba(255, 255, 255, .8); }
 .map-preview { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: none; }
 
 /* ---------- Масофа ---------- */

@@ -9,7 +9,7 @@ export default function ShopMap({ lat, lng, radius = 0 }) {
     let dead = false
     let map = null
     let timer = null
-    createMap(box.current, [lat, lng], 15).then((api) => {
+    createMap(box.current, [lat, lng], radius ? 14 : 15).then((api) => {
       if (!api) return
       if (dead) { api.map.remove(); return }
       map = api.map

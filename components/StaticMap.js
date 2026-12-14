@@ -1,7 +1,7 @@
 'use client'
 // Енгил мини-харита: Leaflet'сиз, бир нечта плитка расми. Чат хабарлари ва формадаги кўриниш учун.
 import { useStore } from '@/lib/store'
-import { tileUrl, TILE_CLASS, HAS_CARTO } from '@/lib/tiles'
+import { tileUrl, TILE_CLASS } from '@/lib/tiles'
 
 const ZOOM = 15
 
@@ -26,7 +26,6 @@ export default function StaticMap({ lat, lng }) {
     <span className="smap">
       {tiles}
       <span className="smap-pin" aria-hidden="true">📍</span>
-      <small className="smap-credit">© OSM{HAS_CARTO ? ' © CARTO' : ''}</small>
     </span>
   )
 }
