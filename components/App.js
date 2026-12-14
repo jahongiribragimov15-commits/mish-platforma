@@ -166,7 +166,7 @@ function Shell() {
 
       <main className="app-main">
         {tab === 'home' ? (
-          <WelcomeHub onOpenAI={() => setAiOpen(true)} onNeedLogin={() => setAccountModal(true)} />
+          <WelcomeHub onOpenAI={setAiOpen} onNeedLogin={() => setAccountModal(true)} />
         ) : (
           <>
             <div className="section-bar slim">
@@ -206,6 +206,7 @@ function Shell() {
       <ProfileModal
         open={!!account && !accountModal && !addModal.open && (profileOpen || promptProfile)}
         welcome={promptProfile && !profileOpen}
+        onOpenArchive={() => setMyListings('archive')}
         onClose={(saved) => { setProfileOpen(false); closeProfilePrompt(); if (saved) flash(t('profileSaved')) }}
       />
       <MyListingsModal open={myListings} onClose={() => setMyListings(false)} />

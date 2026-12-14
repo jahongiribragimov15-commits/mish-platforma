@@ -11,6 +11,7 @@ import TypeIcon from './TypeIcon'
 import { fromRow } from '@/lib/fromRow'
 import { listingQuery } from '@/lib/useListings'
 import { api } from '@/lib/api'
+import { useVoiceInput } from '@/lib/useVoiceInput'
 import Icon from './Icon'
 import VerifiedBadge, { ShopName } from './VerifiedBadge'
 
@@ -20,7 +21,7 @@ const ERRORS = { ai_key: 'aiKeyError', ai_not_configured: 'aiNoKey', ai_busy: 'a
 async function localSearch(q, professions) {
   const p = parseQuery(q, professions)
   if (!hasCriteria(p)) return []
-  const strict = { type: p.type, region: p.region, district: p.district, profession: p.profession, rent: p.rentType, roomsMin: p.rooms, priceMax: p.budget, urgent: p.urgent }
+  const strict = { type: p.type, region: p.region, district: p.district, profession: p.profession, rent: p.rentType, roomsMin: p.rooms, priceMax: p.budget, priceMin: p.budgetMin, cur: p.currency, urgent: p.urgent }
   for (const params of [strict, { type: p.type, region: p.region }]) {
     const r = await api('/api/listings?' + listingQuery(params))
     if (r.ok && r.listings.length) return r.listings.slice(0, 6)
@@ -29,10 +30,11 @@ async function localSearch(q, professions) {
 }
 
 // AI Ёрдамчи — Groq ёки Gemini (/api/ai/chat).
+// open: true, { text } — дарҳол шу савол юборилади, { listen: true } — дарҳол микрофон ёқилади.
 export default function AIHelper({ open, onClose }) {
   const { t, lang, professions, decorate, incCall, openChat, myUid } = useStore()
   const [input, setInput] = useState('')
-  const [listening, setListening] = useState(false)
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState([])
   const [photo, setPhoto] = useState('')
@@ -46,12 +48,11 @@ export default function AIHelper({ open, onClose }) {
     if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [messages, busy, open])
 
-  if (!open) return null
-
   const send = async (text) => {
     const typed = (text !== undefined ? text : input).trim()
     const q = typed || (photo ? t('aiImagePrompt') : '')
     if (!q || busy) return
+    setNote('')
     const history = [...messages, { id: 'u' + Date.now(), role: 'user', text: q, image: photo }]
     setMessages(history)
     setInput('')
@@ -86,21 +87,21 @@ export default function AIHelper({ open, onClose }) {
     try { setPhoto(await compressImage(file, { maxSide: 1024 })) } catch { alert(t('photoError')) }
   }
 
-  const startVoice = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SR) { alert(t('aiVoiceUnsupported')); return }
-    const rec = new SR()
-    rec.lang = lang === 'ru' ? 'ru-RU' : lang === 'en' ? 'en-US' : 'uz-UZ'
-    rec.interimResults = false
-    rec.onstart = () => setListening(true)
-    rec.onend = () => setListening(false)
-    rec.onerror = () => setListening(false)
-    rec.onresult = (e) => send(e.results[0][0].transcript)
-    rec.start()
-  }
+  const voice = useVoiceInput({ lang, onText: (text) => send(text), onError: setNote })
+  const listening = voice.state === 'listening'
+  const startVoice = () => { setNote(''); voice.toggle() }
+
+  // Бош саҳифадаги қидирувдан очилганда: тайёр савол ёки микрофон билан.
+  useEffect(() => {
+    if (!open) { voice.cancel(); setNote(''); return }
+    if (open.text) send(open.text)
+    else if (open.listen) startVoice()
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!open) return null
 
   const title = (l) => (l.type === 'auto' ? carTitle(l) : isGoods(l.type) || l.type === 'service' ? l.profession : l.type === 'house' ? `${l.rooms} ${t('roomsWord')} ${t('houseWord')}` : localize(l.profession || l.name, lang))
-  const quick = [t('quick1'), t('quick2'), t('aiQuickCar'), t('aiQuickBiz')]
+  const quick = [t('aiBudgetQuick'), t('quick1'), t('quick2'), t('aiQuickCar'), t('aiQuickBiz')]
 
   return (
     <div className="ai-panel" ref={panelRef} role="dialog" aria-modal="true">
@@ -125,7 +126,7 @@ export default function AIHelper({ open, onClose }) {
                 <div className="ai-results">
                   {found.map((l) => (
                     <div className="ai-result-card" key={l.id}>
-                      <div className="ai-result-head"><TypeIcon type={l.type} size={24} /><strong>{title(l)}</strong></div>
+                      <div className="ai-result-head"><TypeIcon type={l.type} size={24} /><a href={'/listing/' + l.id}><strong>{title(l)}</strong></a></div>
                       <div className="ai-result-meta">{localize(l.district, lang)}, {localize(l.region, lang)}</div>
                       {l.verified && <VerifiedBadge />}
                       {l.shop && <a className="card-shop" href={'/shop/' + l.shop.slug}><ShopName shop={l.shop} as="span" prefix="🏪 " /></a>}
@@ -157,6 +158,7 @@ export default function AIHelper({ open, onClose }) {
         </div>
       )}
 
+      {note && <p className="ai-note" role="status">{t(note)}</p>}
       <div className="ai-input">
         <button type="button" className="mic-btn" onClick={() => fileRef.current?.click()} aria-label={t('aiPhoto')} title={t('aiPhoto')}><Icon name="camera" size={21} /></button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
@@ -164,10 +166,10 @@ export default function AIHelper({ open, onClose }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') send() }}
-          placeholder={listening ? t('aiListening') : t('aiAsk')}
+          placeholder={listening ? t('aiListening') : voice.state === 'working' ? t('aiVoiceWorking') : t('aiAsk')}
           maxLength={2000}
         />
-        <button type="button" className={'mic-btn' + (listening ? ' on' : '')} onClick={startVoice} aria-label="voice"><Icon name="mic" size={21} /></button>
+        <button type="button" className={'mic-btn' + (listening ? ' on' : '')} onClick={startVoice} disabled={busy || voice.state === 'working'} aria-label={listening ? t('aiVoiceStop') : t('aiVoice')}>{voice.state === 'working' ? <span className="spin" /> : <Icon name={listening ? 'stop' : 'mic'} size={21} />}</button>
         <button type="button" className="send-btn" onClick={() => send()} disabled={busy} aria-label={t('aiSend')}><Icon name="send" size={20} strokeWidth={2.4} /></button>
       </div>
     </div>

@@ -15,6 +15,7 @@ import SafetyActions from './SafetyActions'
 import LikeButton from './LikeButton'
 import ListingMediaPh from './ListingMediaPh'
 import Icon, { BrandIcon } from './Icon'
+import { expiryOf } from '@/lib/fromRow'
 import MapCard from './MapCard'
 import Distance from './Distance'
 
@@ -36,7 +37,7 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
   const stats = getStats(listing.id)
   const fav = (favorites || []).includes(listing.id)
   const mine = !!myUid && listing.ownerKey === myUid
-  const daysLeft = Math.max(0, Math.ceil(((listing.expiresAt || 0) - Date.now()) / 86400000))
+  const { unlimited, daysLeft, expired } = expiryOf(listing)
   const hoursLeft = listing.urgentExpiresAt ? Math.max(1, Math.ceil((listing.urgentExpiresAt - Date.now()) / 3600000)) : 0
 
   const pn = normalizePhone(listing.phone)
@@ -220,7 +221,7 @@ export default function ListingDetail({ listing, overlay = false, onClose, onOpe
 
         <div className="ld-foot">
           <span><Icon name="eye" size={15} /> {stats.views}</span>
-          <span className={daysLeft <= 0 ? 'expired' : ''}><Icon name="clock" size={15} /> {daysLeft > 0 ? t('daysActive', { n: daysLeft }) : t('expired')}</span>
+          <span className={expired ? 'expired' : ''}><Icon name="clock" size={15} /> {unlimited ? t('noExpiry') : expired ? t('expired') : t('daysActive', { n: daysLeft })}</span>
           {!mine && <span className="ld-safety"><SafetyActions type="listing" id={listing.id} ownerUid={listing.ownerKey} ownerName={listing.name} /></span>}
         </div>
       </div>

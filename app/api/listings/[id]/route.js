@@ -1,6 +1,8 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { verifyAdmin } from '@/lib/ownerServer'
-import { getIdentity, fail, isId, secureServer } from '@/lib/server/session'
+import { getIdentity, fail, isId, secureServer, rateLimit } from '@/lib/server/session'
+import { getProfile } from '@/lib/server/profiles'
+import { EXPIRE_DAYS } from '@/lib/fromRow'
 import { removeVoiceFiles } from '@/lib/server/voice'
 import { removeImages } from '@/lib/server/images'
 
@@ -16,7 +18,7 @@ async function authorize(req, id) {
   if (!row) return { error: fail('not_found', 404) }
   const mine = identity && (row.owner_key === identity.uid || (identity.authId && row.owner_auth_id === identity.authId))
   if (!mine && !admin) return { error: fail('forbidden', 403) }
-  return { row, admin }
+  return { row, admin, identity }
 }
 
 export async function DELETE(req, { params }) {
@@ -36,8 +38,14 @@ export async function PATCH(req, { params }) {
   if (a.error) return a.error
   const body = await req.json().catch(() => ({}))
   const patch = {}
-  // Шошилинч эълон узайтирилмайди (максимум 72 соат).
-  if (body.renew && !a.row.urgent) patch.expires_at = new Date(Date.now() + 30 * 86400000).toISOString()
+  // Узайтириш ёки архивдан қайта фаоллаштириш: яна 90 кун. Шошилинч эълон узайтирилмайди (максимум 72 соат).
+  // Дўкон товарининг узоқроқ муддати қисқармайди; archived ва «муддатсиз» қоидасини базадаги триггер қўяди.
+  if (body.renew && !a.row.urgent) {
+    if (!(await rateLimit('renew:' + (a.identity?.uid || 'admin'), 20, 60000))) return fail('too_many', 429)
+    if (!a.admin && (await getProfile(a.identity.uid).catch(() => null))?.blocked) return fail('banned', 403)
+    const until = Math.max(Date.now() + EXPIRE_DAYS * 86400000, Date.parse(a.row.expires_at) || 0)
+    patch.expires_at = new Date(until).toISOString()
+  }
   if (a.admin && typeof body.verified === 'boolean') patch.verified = body.verified
   if (a.admin && typeof body.hidden === 'boolean') patch.hidden = body.hidden
   if (!Object.keys(patch).length) return fail('nothing')

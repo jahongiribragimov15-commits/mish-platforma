@@ -131,8 +131,8 @@ You can delete your account and all your data with one tap in Profile settings.
 | Phone number | Yes | Optional (phone code login via Telegram/WhatsApp/SMS, listing contact, verified WhatsApp link) | App functionality, Account management, Fraud prevention & security |
 | User IDs (Telegram ID) | Yes | Optional (Telegram login) | Account management |
 | Precise location | Yes | Optional (map pin on a listing or shop, location sent in chat; "distance to listing" is computed on the device) | App functionality |
-| Photos | Yes | Optional (listing / shop / profile photos, verification docs) | App functionality |
-| Voice or sound recordings | Yes | Optional (voice notes and voice messages) | App functionality |
+| Photos | Yes | Optional (listing / shop / profile photos, verification docs; a photo sent to the AI assistant or with "Fill in with AI" is processed by Groq/Gemini and not stored) | App functionality |
+| Voice or sound recordings | Yes | Optional (voice notes and voice messages; voice search is turned into text by the browser or by Gemini/Groq and not stored) | App functionality |
 | In-app messages | Yes | Optional (chat, group chats, in-app support chat; support messages may be answered by AI — Groq/Gemini) | App functionality |
 | App activity → Other actions (call metadata: who called whom, when, status) | Yes | Optional (audio/video calls) | App functionality |
 | Other user-generated content (listings, reviews, reports) | Yes | Optional | App functionality, Fraud prevention & security |

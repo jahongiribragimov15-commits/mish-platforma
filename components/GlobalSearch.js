@@ -8,9 +8,11 @@ import ListingResults from './ListingResults'
 import ReviewsModal from './ReviewsModal'
 import SaveSearchButton from './SaveSearchButton'
 import Icon from './Icon'
+import { parseBudget } from '@/lib/budget'
 
 // Бош саҳифадаги умумий қидирув: дўконлар ва барча эълонлар (тасдиқ белгиси билан).
-export default function GlobalSearch() {
+// onAskAI: овоз билан ёки бюджет ёзилганда («3 mln so'mga telefon») AI ёрдамчи очилади.
+export default function GlobalSearch({ onAskAI }) {
   const { t } = useStore()
   const [text, setText] = useState('')
   const [shops, setShops] = useState([])
@@ -32,11 +34,15 @@ export default function GlobalSearch() {
   return (
     <div className="global-search">
       {/* v1.2.1: эмодзи ўрнига вектор иконка (тилларанг «Спорткар» ҳошия ичида). */}
-      <label className="global-search-box">
+      <label className={'global-search-box' + (onAskAI ? ' has-mic' : '')}>
         <Icon name="search" size={20} strokeWidth={2.1} className="global-search-ic" />
         <input type="search" value={text} maxLength={60} placeholder={t('globalSearch')} aria-label={t('globalSearch')} enterKeyHint="search" onChange={(e) => setText(e.target.value)} />
         {text && <button type="button" className="global-search-clear" onClick={() => setText('')} aria-label={t('close')}><Icon name="close" size={15} strokeWidth={2.3} /></button>}
+        {onAskAI && <button type="button" className="global-search-mic" onClick={(e) => { e.preventDefault(); onAskAI({ listen: true }) }} aria-label={t('aiVoice')} title={t('aiVoice')}><Icon name="mic" size={19} /></button>}
       </label>
+      {onAskAI && active && parseBudget(q) && (
+        <button type="button" className="ask-ai" onClick={() => onAskAI({ text: q })}><Icon name="sparkle" size={18} /> {t('aiBudgetAsk')}</button>
+      )}
       {active && (
         <div className="global-results">
           {shops.length > 0 && (

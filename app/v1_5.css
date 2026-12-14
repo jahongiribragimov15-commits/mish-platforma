@@ -1,0 +1,31 @@
+/* MIŞ v1.5: «Faol / Arxiv», расмдан AI билан тўлдириш, овозли бюджет қидируви. */
+
+/* ---------- Менинг эълонларим ---------- */
+.my-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--s-surface-2); border: 1px solid var(--s-hair); }
+.my-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; border: 0; border-radius: 11px; background: none; color: var(--s-ink-2); font: inherit; font-size: 14.5px; font-weight: 800; }
+.my-tabs button.on { background: var(--s-surface); color: var(--s-ink); box-shadow: 0 2px 8px rgba(15, 30, 61, .12); }
+.my-tabs em { min-width: 21px; padding: 2px 6px; border-radius: 999px; font-style: normal; font-size: 12px; line-height: 1.4; text-align: center; background: rgba(184, 146, 74, .18); color: var(--s-ink); }
+.my-archive-title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 16px; }
+.my-archive-note { margin: 0 0 12px; }
+.btn-renew:disabled { opacity: .55; }
+.ios-link-btn { width: 100%; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.ios-link > span.ios-link-ic:not(.cat-tile) { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: #fff; background: linear-gradient(135deg, #B8924A, #8a6a2f); }
+
+/* ---------- Расмдан AI билан тўлдириш ---------- */
+.ai-fill { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 12px; border-radius: 16px; border: 1px solid rgba(139, 92, 246, .35); background: rgba(139, 92, 246, .07); }
+.ai-fill .btn-ai { justify-content: center; width: 100%; min-height: 46px; border-radius: 13px; }
+.ai-fill p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--s-ink-2); }
+.ai-fill-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ai-fill-row p { flex: 1; min-width: 0; font-size: 13.5px; color: var(--s-ink); }
+.ai-fill-row button { flex: none; min-height: 36px; padding: 0 13px; border: 1px solid var(--s-hair); border-radius: 11px; background: var(--s-surface); color: var(--s-ink); font: inherit; font-size: 13px; font-weight: 800; }
+.ai-fill p.bad { color: #dc2626; }
+[data-theme="dark"] .ai-fill p.bad { color: #fca5a5; }
+
+/* ---------- Қидирув: овоз ва AI ---------- */
+.global-search-box.has-mic > input { padding-right: 92px; }
+.global-search-mic { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: #fff; }
+.global-search-box.has-mic .global-search-clear { right: 52px; }
+.ask-ai { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin: 10px 0 4px; padding: 8px 14px; border: 0; border-radius: 14px; background: linear-gradient(120deg, #8b5cf6, #ec4899); color: #fff; font: inherit; font-size: 14.5px; font-weight: 800; }
+.ai-note { padding: 8px 16px; margin: 0; font-size: 13px; color: var(--s-ink-2); }
+.ai-result-head a { color: inherit; text-decoration: none; }
+.ai-input .mic-btn:disabled { opacity: .55; }

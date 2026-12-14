@@ -78,7 +78,7 @@ Follow `app/api/likes/route.js`.
 - Every user-visible string goes through `t()`. Four languages: `lat` (default), `cyr`, `ru`, `en`.
   New strings go in the newest `lib/i18nV*.js` as `[uz-latin, ru, en]`; Cyrillic is transliterated
   automatically (add brand/technical words to `KEEP` there). A new file must be merged in `lib/i18n.js`.
-- CSS: `app/globals.css` plus per-release layers (`v14.css`, `v16.css`, `v161.css`, `v163.css`, `v164.css`, `v165.css`, `v166.css`, `v17.css`, `v18.css`, `v1_2.css`, `v1_2_1.css`), imported in `app/layout.js`.
+- CSS: `app/globals.css` plus per-release layers (`v14.css`, `v16.css`, `v161.css`, `v163.css`, `v164.css`, `v165.css`, `v166.css`, `v17.css`, `v18.css`, `v1_2.css`, `v1_2_1.css`, `v1_4.css`, `v1_5.css`), imported in `app/layout.js`.
 - Check both themes (`data-theme="dark"`). Rerun the dark-css script after editing `globals.css`;
   do not hand-edit `theme-dark.css`.
 - Design for phones first.
@@ -91,7 +91,7 @@ Follow `app/api/likes/route.js`.
 - `MISH_APP_SECRET` (see `lib/server/appSecret.js`) must keep the old cloud service key forever:
   sessions, vault PINs and OTP hashes are signed with it.
 - SQL is run **by hand** (by the user, or on the server when asked). Order: `supabase_schema`, `_update`,
-  `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`, `_v17`, `_v18`, `_v18_2`, `_v19`, `_v19_1`, `_v19_2`, `_v1_2`, `_v1_2_1`.
+  `_shops`, `_v8`, `_v9`, `_v10`, `_v11`, `_v13`, `_v14`, `_v15`, `_v16`, `_v16_1`, `_v16_3`, `_v16_8`, `_v17`, `_v18`, `_v18_2`, `_v19`, `_v19_1`, `_v19_2`, `_v1_2`, `_v1_2_1`, `_v1_3_1`, `_v1_3_2`, `_v1_4`, `_v1_4_1`, `_v1_5`.
 - For a schema change, add a new `supabase_vN.sql`: re-runnable, wrapped in `begin; … commit;`,
   with RLS considered. Never edit a migration that was already run. Tell the user to run it.
 

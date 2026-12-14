@@ -46,7 +46,7 @@ export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
         <p className="hub-text">{t('hubText')}</p>
       </div>
 
-      <GlobalSearch />
+      <GlobalSearch onAskAI={onOpenAI} />
 
       <StoriesRow onNeedLogin={onNeedLogin} />
 
@@ -96,7 +96,7 @@ export default function WelcomeHub({ onOpenAI, onNeedLogin }) {
 
       <div className="hub-actions">
         {/* «+ E'lon» пастки менюда бор, шунинг учун бу ерда фақат AI ёрдамчи. */}
-        <button type="button" className="hub-ai hub-ai-wide" onClick={onOpenAI}><Icon name="sparkle" size={19} /> {t('hubAI')}</button>
+        <button type="button" className="hub-ai hub-ai-wide" onClick={() => onOpenAI(true)}><Icon name="sparkle" size={19} /> {t('hubAI')}</button>
       </div>
 
       <div className="hub-about">

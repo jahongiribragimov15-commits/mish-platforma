@@ -135,7 +135,7 @@ function Storefront({ slug, summary, openAccount }) {
   const [cartOpen, setCartOpen] = useState(false)
   const cart = useCart(shop?.id)
   const owner = !!shop && !!myUid && shop.ownerKey === myUid
-  const goods = useListings(shop ? { shop: shop.id, mine: owner } : null)
+  const goods = useListings(shop ? { shop: shop.id, mine: owner, state: owner && 'active' } : null)
 
   if (error) return <div className="empty"><div className="empty-emoji"><CategoryTile name="shops" size={72} glyph={42} /></div><h3>{t(error)}</h3><Link className="btn btn-primary" href="/shops">{t('shopsTitle')}</Link></div>
   if (!shop) return summary ? <SeoSummary summary={summary} /> : <StorefrontSkeleton />

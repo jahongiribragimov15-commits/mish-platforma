@@ -13,8 +13,8 @@ import AttrFields, { ProfessionOptions } from './AttrFields'
 import { CAR_BRANDS } from '@/lib/cars'
 import { SERVICE_KINDS } from '@/lib/services'
 import { ServiceIcon } from './ServiceGlyph'
-import { uploadVoice, VOICE_ERRORS } from '@/lib/api'
-import { fileToDataUrl } from '@/lib/image'
+import { api, uploadVoice, VOICE_ERRORS } from '@/lib/api'
+import { fileToDataUrl, compressImage } from '@/lib/image'
 import { isValidPhone, normalizePhone, nameProblem, hasProfanity } from '@/lib/validation'
 
 // Ҳар бир тур — MIŞ вектор иконкаси (glyph) ва ранг (tone).
@@ -31,6 +31,10 @@ const TYPES = [
 const NO_CAR = { carBrand: '', carModel: '', carYear: '', carMileage: '', carFuel: 'petrol', carTransmission: 'manual' }
 
 const SAVE_ERRORS = { v8_not_ready: 'v8NotReady', shops_not_ready: 'shopsNotReady', voice_not_ready: 'voiceNotReady', services_not_ready: 'servicesNotReady', not_configured: 'errConfig', too_many: 'errTooMany', too_big: 'errImagesBig', network: 'errNetwork', bad_input: 'errRequired', bad_name: 'errName', profanity: 'errProfanity' }
+
+// Расмдан AI билан тўлдириш шу бўлимларда маъноли (иш эълонида расм — одамнинг ўзи).
+const AI_TYPES = ['market', 'auto', 'build', 'house', 'service']
+const AI_ERRORS = { ai_busy: 'aiFillLimit', ai_nothing: 'aiFillNothing', auth: 'aiFillLogin', ai_not_configured: 'aiNoKey' }
 
 export default function AddListingModal({ open, initialType = '', initialRent = '', shop = null, onClose }) {
   const { t, lang, account, profile, addListing, professions, askRelogin } = useStore()
@@ -60,6 +64,9 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
   const [urgent, setUrgent] = useState(false)
   const [images, setImages] = useState([])
   const [aiLoading, setAiLoading] = useState(false)
+  // Расмдан тўлдириш: { busy, error, result, before (аввалги қийматлар) }.
+  const [fill, setFill] = useState({})
+  const fillId = useRef(0)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -107,6 +114,8 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
     setDesc('')
     setUrgent(false)
     setImages([])
+    setFill({})
+    fillId.current++
     setError('')
     setBusy(false)
     // account/profile ўзгариши (масалан, токен янгиланиши) ёзилаётган формани тозаламаслиги керак.
@@ -139,6 +148,38 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
       setDesc(beautifyDescription(desc, { type, title: isAuto ? carTitle(car) : itemTitle.trim(), profession: effProfession, rooms: Number(rooms), region, district, rentType }))
       setAiLoading(false)
     }, 500)
+  }
+
+  // Фойдаланувчи ёзган сарлавҳа ва машина номи алмаштирилмайди; тавсифи AI матнига қўшиб ёзилади («Bekor qilish» — қайтаради).
+  const applyFill = (r, toType, sentDesc) => {
+    setType(toType)
+    if (toType === 'auto') setCar((c) => ({ ...c, carBrand: c.carBrand.trim() ? c.carBrand : r.brand, carModel: c.carModel.trim() ? c.carModel : r.model }))
+    else setItemTitle((v) => (v.trim() ? v : r.title))
+    setDesc((v) => (v.trim() && v !== sentDesc ? v : r.description))
+    setAttrs((v) => ({ ...(toType === r.type ? r.attrs : {}), ...(toType === type ? v : {}) }))
+  }
+
+  const aiFill = async () => {
+    const id = ++fillId.current
+    const before = { type, itemTitle, car, attrs, desc }
+    setFill({ busy: true })
+    try {
+      // Кичик нусха юборилади — жавоб тезроқ келади.
+      const small = await compressImage(await (await fetch(images[0])).blob(), { maxSide: 768, maxBytes: 110 * 1024 })
+      const r = await api('/api/ai/listing', { account, method: 'POST', body: { image: small, type, note: desc, lang } })
+      if (id !== fillId.current) return
+      if (!r.ok) { setFill({ error: AI_ERRORS[r.error] || 'aiFillFailed' }); return }
+      applyFill(r, type || r.type, desc)
+      setFill({ result: r, before })
+    } catch {
+      if (id === fillId.current) setFill({ error: 'aiFillFailed' })
+    }
+  }
+
+  const undoFill = () => {
+    const b = fill.before
+    setType(b.type); setItemTitle(b.itemTitle); setCar(b.car); setAttrs(b.attrs); setDesc(b.desc)
+    setFill({})
   }
 
   const submit = async (e) => {
@@ -294,6 +335,68 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
               </button>
             ))}
           </div>}
+
+          <div className="field">
+              <span className="field-label">{isHouse ? t('photosRequired') : t('photosOptional')}</span>
+              <div
+                className={'dropzone' + (dragOver ? ' over' : '')}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}
+                onClick={() => fileRef.current?.click()}
+              >
+                <div className="dropzone-inner">
+                  <span className="dropzone-icon"><Icon name="image" size={24} strokeWidth={1.9} /></span>
+                  <span>{t('dropHint')}</span>
+                  <span className="btn btn-ghost"><Icon name="plus" size={16} strokeWidth={2.4} /> {t('choosePhotos')}</span>
+                </div>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
+                />
+              </div>
+              {images.length > 0 && (
+                <div className="thumbs">
+                  {images.map((src, i) => (
+                    <div className="thumb" key={i}>
+                      <img loading="lazy" decoding="async" src={src} alt="" />
+                      <button type="button" className="thumb-del" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} aria-label="delete"><Icon name="close" size={13} strokeWidth={2.6} /></button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {images.length > 0 && (!type || AI_TYPES.includes(type)) && (
+                <div className="ai-fill">
+                  <button type="button" className="btn btn-ai" onClick={aiFill} disabled={fill.busy}>
+                    {fill.busy ? <><span className="spin light sm" /> {t('aiFillBusy')}</> : <><Icon name="sparkle" size={17} /> {t('aiFill')}</>}
+                  </button>
+                  {fill.error && <p className="bad" role="alert">{t(fill.error)}</p>}
+                  {fill.result && (
+                    <div className="ai-fill-row" role="status">
+                      <p>{t('aiFillDone')}</p>
+                      <button type="button" onClick={undoFill}>{t('aiFillUndo')}</button>
+                    </div>
+                  )}
+                  {fill.result && !shop && fill.result.type !== type && (
+                    <div className="ai-fill-row">
+                      <p>{t('aiFillOther', { type: t(TYPES.find((x) => x.key === fill.result.type).label) })}</p>
+                      <button type="button" onClick={() => applyFill(fill.result, fill.result.type, fill.result.description)}>{t('aiFillSwitch')}</button>
+                    </div>
+                  )}
+                  {!fill.result && !fill.error && <p>{t('aiFillHint')}</p>}
+                </div>
+              )}
+              {needsProfession && (
+                <label className={'profile-photo-check' + (useProfilePhoto ? ' on' : '')}>
+                  <input type="checkbox" checked={useProfilePhoto} onChange={(e) => setUseProfilePhoto(e.target.checked)} />
+                  <span><Icon name="user" size={17} /> {t('profilePhotoAuto')}</span>
+                </label>
+              )}
+          </div>
 
           {!type && <p className="add-note muted"><Icon name="arrowUp" size={16} strokeWidth={2.2} /> {t('errType')}</p>}
           {type && account && <p className="add-note"><Icon name="sparkle" size={16} /> {t('autoFillNote')}</p>}
@@ -485,54 +588,13 @@ export default function AddListingModal({ open, initialType = '', initialRent = 
 
           {current && <MapPicker value={point} onChange={setPoint} label={isHouse ? undefined : t('lpListingLabel')} />}
 
-          <div className="field">
-              <span className="field-label">{isHouse ? t('photosRequired') : t('photosOptional')}</span>
-              <div
-                className={'dropzone' + (dragOver ? ' over' : '')}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}
-                onClick={() => fileRef.current?.click()}
-              >
-                <div className="dropzone-inner">
-                  <span className="dropzone-icon"><Icon name="image" size={24} strokeWidth={1.9} /></span>
-                  <span>{t('dropHint')}</span>
-                  <span className="btn btn-ghost"><Icon name="plus" size={16} strokeWidth={2.4} /> {t('choosePhotos')}</span>
-                </div>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  hidden
-                  onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
-                />
-              </div>
-              {images.length > 0 && (
-                <div className="thumbs">
-                  {images.map((src, i) => (
-                    <div className="thumb" key={i}>
-                      <img loading="lazy" decoding="async" src={src} alt="" />
-                      <button type="button" className="thumb-del" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} aria-label="delete"><Icon name="close" size={13} strokeWidth={2.6} /></button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {needsProfession && (
-                <label className={'profile-photo-check' + (useProfilePhoto ? ' on' : '')}>
-                  <input type="checkbox" checked={useProfilePhoto} onChange={(e) => setUseProfilePhoto(e.target.checked)} />
-                  <span><Icon name="user" size={17} /> {t('profilePhotoAuto')}</span>
-                </label>
-              )}
-          </div>
-
           <label className={'urgent-toggle' + (urgent ? ' on' : '')}>
             <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
             <span className="urgent-label"><span className="urgent-ic"><Icon name="flame" size={16} /></span> {t('urgentToggle')}</span>
           </label>
           {urgent && (
             <div className="urgent-box">
-              <p><Icon name="info" size={16} strokeWidth={2} /> {t('urgentInfo')}</p>
+              <p><Icon name="info" size={16} strokeWidth={2} /> {t(shop?.verified ? 'urgentShopInfo' : 'urgentInfo')}</p>
               <div className="urgent-days">
                 {[1, 2, 3].map((d) => (
                   <button key={d} type="button" className={'chip' + (urgentDays === d ? ' on' : '')} onClick={() => setUrgentDays(d)}>

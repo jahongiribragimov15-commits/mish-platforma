@@ -64,8 +64,8 @@ export async function POST(req) {
     if (!r.shop) return fail('forbidden', 403)
     shop = r.shop
     row.shop_id = shopId
-    // Дўкон товарлари бир йил фаол туради.
-    if (!row.urgent) row.expires_at = new Date(Date.now() + 365 * 86400000).toISOString()
+    // Тасдиқланган дўкон товари муддатсиз, бошқа дўконники бир йил фаол туради.
+    if (!row.urgent) row.expires_at = shop.verified ? null : new Date(Date.now() + 365 * 86400000).toISOString()
   }
 
   row.images = await storeImages('images', identity.uid, row.images)

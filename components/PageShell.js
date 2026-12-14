@@ -68,7 +68,7 @@ function Inner({ children, nav }) {
       <Notice />
       <ChatModal />
       <AccountModal open={accountOpen} onClose={() => setAccountOpen(false)} />
-      <ProfileModal open={!!account && profileOpen} onClose={() => setProfileOpen(false)} />
+      <ProfileModal open={!!account && profileOpen} onClose={() => setProfileOpen(false)} onOpenArchive={() => setMyListings('archive')} />
       <MyListingsModal open={myListings} onClose={() => setMyListings(false)} />
     </div>
   )

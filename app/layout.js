@@ -13,6 +13,7 @@ import './v18.css'
 import './v1_2.css'
 import './v1_2_1.css'
 import './v1_4.css'
+import './v1_5.css'
 import { StoreProvider } from '@/lib/store'
 import { SITE_URL, SITE_NAME } from '@/lib/siteUrl'
 

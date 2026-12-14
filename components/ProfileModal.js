@@ -35,7 +35,7 @@ const SOCIAL_FIELDS = [
 ]
 
 // Профил созламалари — iOS услубидаги гуруҳли рўйхат.
-export default function ProfileModal({ open, welcome, onClose }) {
+export default function ProfileModal({ open, welcome, onClose, onOpenArchive }) {
   const { t, account, profile, saveProfile, showNotice } = useStore()
   const [verify, setVerify] = useState(null) // v18.2: { kind: 'tg', link } | { kind: 'ig', handle }
   const [vBusy, setVBusy] = useState(false)
@@ -243,6 +243,14 @@ export default function ProfileModal({ open, welcome, onClose }) {
 
           <ReferralBox />
           <SavedSearches />
+
+          {onOpenArchive && !welcome && (
+            <button type="button" className="ios-link ios-link-btn" onClick={() => { onClose(false); onOpenArchive() }}>
+              <span className="ios-link-ic"><Icon name="file" size={20} /></span>
+              <span>{t('archiveTitle')}</span>
+              <Icon name="chevron" size={18} />
+            </button>
+          )}
 
           <Link className="ios-link" href="/shops?manage=1" onClick={() => onClose(false)}>
             <CategoryTile name="shops" size={36} glyph={21} />
