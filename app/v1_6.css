@@ -1,0 +1,25 @@
+/* MIŞ v1.6: дарҳол юбориладиган хабарлар (🕒 → ✓) ва push баннери */
+
+/* ---------- Навбатдаги хабар ---------- */
+.msg-mark { font-size: 11px; line-height: 1; }
+.bubble.failed { box-shadow: 0 0 0 2px #dc2626; }
+.bubble-load { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(#fff var(--p), rgba(255, 255, 255, .28) 0); pointer-events: none; }
+.bubble-load b { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, .62); color: #fff; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bubble.sending .bubble-media video { pointer-events: none; }
+.msg-failed { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 5px; font-size: 12.5px; }
+.msg-failed span { padding: 5px 10px; border-radius: 999px; background: var(--s-surface); color: #dc2626; font-weight: 700; }
+.msg-failed button { min-height: 36px; padding: 0 13px; border: 1px solid var(--s-hair); border-radius: 999px; background: var(--s-surface); color: var(--s-ink); font: inherit; font-weight: 800; cursor: pointer; }
+[data-theme="dark"] .msg-failed span { color: #fca5a5; }
+
+/* ---------- Билдиришномага рухсат ---------- */
+.push-bar { padding: 8px; gap: 10px; }
+.push-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #4f46e5, #7c3aed); }
+.push-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
+.push-text strong { font-size: 14px; line-height: 1.25; }
+.push-text small { font-size: 12px; line-height: 1.3; opacity: .8; }
+.push-bar .push-text { color: #fff; }
+.push-on { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: #B8924A; color: #0F1E3D; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.push-on:disabled { opacity: .6; }
+.push-card { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 10px; border: 1px solid var(--s-hair); border-radius: 16px; background: var(--s-surface); color: var(--s-ink); }
+.push-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--s-ink-2); }
+body.has-install:has(.push-bar) { padding-bottom: 92px; }

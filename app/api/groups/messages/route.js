@@ -1,9 +1,11 @@
-import { supaFetch, tg } from '@/lib/telegramServer'
+import { after } from 'next/server'
+import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
 import { readContent } from '@/lib/server/chat'
 import { q, failWith, membership, groupRow, membersInfo, pubGroupMessage, groupQuotes, fullName, UUID_RE } from '@/lib/server/groups'
 import { activeGroupCall } from '@/lib/server/calls'
+import { notifyGroup, kindOfRow } from '@/lib/server/notify'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,9 +57,8 @@ export async function POST(req) {
   const content = readContent(b, me.uid)
   if (content.bad) return fail('bad_input')
   try {
-    const mine = await membership(id, me.uid)
+    const [mine, profile] = await Promise.all([membership(id, me.uid), getProfile(me.uid)])
     if (!mine) return fail('not_found', 404)
-    const profile = await getProfile(me.uid)
     if (profile?.blocked) return fail('banned', 403)
     let replyId = null
     if (b.replyTo) {
@@ -66,33 +67,41 @@ export async function POST(req) {
       if (!src || src.group_id !== id) return fail('bad_input')
       replyId = rid
     }
+    // v1.6: хабар id'сини қурилма беради — қайта юборилса иккита бўлиб қолмайди.
+    const cid = UUID_RE.test(String(b.clientId || '')) ? String(b.clientId).toLowerCase() : ''
     const row = {
+      ...(cid ? { id: cid } : {}),
       group_id: id,
       sender_uid: me.uid,
       sender_name: clip(fullName(profile) || b.senderName, 80) || 'MIŞ',
       ...content.columns,
       ...(replyId ? { reply_to_id: replyId } : {}),
     }
-    const [saved] = await q('/group_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) })
-    await supaFetch(`/group_members?group_id=eq.${enc(id)}&uid=eq.${enc(me.uid)}`, { method: 'PATCH', body: JSON.stringify({ last_read_at: new Date().toISOString() }) }).catch(() => null)
-    await notifyMembers(id, me.uid, row.sender_name, saved?.created_at || new Date().toISOString()).catch(() => null)
+    let saved
+    try {
+      ;[saved] = await q('/group_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) })
+    } catch (e) {
+      const old = cid ? (await q(`/group_messages?id=eq.${cid}&group_id=eq.${enc(id)}&sender_uid=eq.${enc(me.uid)}&select=*&limit=1`).catch(() => []))[0] : null
+      if (!old) throw e
+      return Response.json({ ok: true, message: pubGroupMessage(old, me.uid) })
+    }
+    after(async () => {
+      await supaFetch(`/group_members?group_id=eq.${enc(id)}&uid=eq.${enc(me.uid)}`, { method: 'PATCH', body: JSON.stringify({ last_read_at: new Date().toISOString() }) }).catch(() => null)
+      if (saved) await notifyMembers(id, me.uid, saved).catch(() => null)
+    })
     return Response.json({ ok: true, message: saved ? pubGroupMessage(saved, me.uid) : null })
   } catch (e) {
     return failWith(e)
   }
 }
 
-// Telegram'да ботга уланган аъзоларга билдиришнома — фақат шу хабаргача ҳаммасини ўқиб бўлганларга
+// Аъзоларга билдиришнома (push, бўлмаса Telegram) — фақат шу хабаргача ҳаммасини ўқиб бўлганларга
 // (кетма-кет хабарлар учун битта билдиришнома). 15 тагача, параллел.
-async function notifyMembers(groupId, me, senderName, at) {
+async function notifyMembers(groupId, me, row) {
   const g = await groupRow(groupId).catch(() => null)
   if (!g) return
-  const prev = (await q(`/group_messages?group_id=eq.${enc(groupId)}&created_at=lt.${enc(at)}&kind=eq.text&select=created_at&order=created_at.desc&limit=1`).catch(() => []))[0]
+  const prev = (await q(`/group_messages?group_id=eq.${enc(groupId)}&created_at=lt.${enc(row.created_at)}&kind=eq.text&select=created_at&order=created_at.desc&limit=1`).catch(() => []))[0]
   const caughtUp = prev ? `&last_read_at=gte.${enc(prev.created_at)}` : ''
   const list = await q(`/group_members?group_id=eq.${enc(groupId)}&uid=neq.${enc(me)}${caughtUp}&select=uid&limit=15`).catch(() => [])
-  const text = `👥 «${g.name}» гуруҳида янги хабар (${senderName}). Жавоб бериш учун: https://mish.uz`
-  await Promise.all(list.map(async (m) => {
-    const p = await getProfile(m.uid).catch(() => null)
-    if (p?.telegram_id) await tg('sendMessage', { chat_id: p.telegram_id, text }).catch(() => null)
-  }))
+  await notifyGroup(g, list.map((m) => m.uid), row.sender_name || 'MIŞ', kindOfRow(row))
 }

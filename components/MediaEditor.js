@@ -129,7 +129,7 @@ async function bake(src, nat, strokes, texts, { crop, rotate } = {}) {
   return out
 }
 
-export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, extra, sendLabel, captionPlaceholder, busy, progress, error, onCancel, onDone }) {
+export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, extra, sendLabel, captionPlaceholder, busy, progress, error, instant, onCancel, onDone }) {
   const { t } = useStore()
   const isVideo = kind === 'video'
   const [src, setSrc] = useState('')
@@ -156,11 +156,13 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
   const drawRef = useRef(null)
   const dragRef = useRef(null)
   const originalUrl = useRef('')
+  const baseRef = useRef(file) // ҳозирги асос: асл файл ёки қирқилган нусха
 
   // Асл файл.
   useEffect(() => {
     const url = URL.createObjectURL(file)
     originalUrl.current = url
+    baseRef.current = file
     setSrc(url)
     if (!isVideo) {
       loadImg(url).then((img) => setNat({ w: img.naturalWidth, h: img.naturalHeight })).catch(() => setFailed('mediaBadFormat'))
@@ -314,6 +316,7 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
       setStrokes([])
       setTexts([])
       setNat({ w: canvas.width, h: canvas.height })
+      baseRef.current = blob
       setSrc(URL.createObjectURL(blob))
     } catch {
       setFailed('mediaBadFormat')
@@ -353,21 +356,13 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
   }
 
   // ---------- Юбориш ----------
-  const finish = async () => {
-    if (working || busy || !nat) return
-    if (isVideo && maxSeconds && trim[1] - trim[0] > maxSeconds + 0.5) { setFailed('storyVideoLong'); return }
-    setWorking(true)
-    setFailed('')
-    // Овозни ушлаб олиш учун AudioContext тугма босилган заҳоти очилиши шарт.
-    const audio = isVideo ? createAudioContext() : null
+  // Якуний файлни тайёрлаш. from — расм манзили (муҳаррир ёпилса ҳам амал қиладигани бўлиши мумкин).
+  const build = async (from, audio, onProgress) => {
     try {
       const out = { kind, caption: caption.trim(), price: price.trim(), w: nat.w, h: nat.h }
       if (isVideo) {
-        const from = trim[0] || 0
-        const to = trim[1] || duration
         // Катта видео 720p'га кичрайтирилади (фақат танланган қисми). Имкон бўлмаса — асл файл.
-        const small = await optimizeVideo(file, { start: from, end: to, audio, onProgress: setEncoding })
-        setEncoding(0)
+        const small = await optimizeVideo(file, { start: trim[0] || 0, end: trim[1] || duration, audio, onProgress })
         out.blob = small || file
         out.name = small ? 'video.mp4' : file.name || 'video.mp4'
         if (strokes.length || texts.length) {
@@ -385,20 +380,41 @@ export default function MediaEditor({ file, kind, maxSeconds = 0, withPrice, ext
         if (changed) out.trim = [Math.round(trim[0] * 10) / 10, Math.round(trim[1] * 10) / 10]
         out.duration = Math.round(((trim[1] || duration) - trim[0]) * 10) / 10
       } else {
-        const canvas = await bake(src, nat, strokes, texts)
+        const canvas = await bake(from, nat, strokes, texts)
         out.blob = await compressCanvas(canvas)
         out.name = out.blob.type === 'image/webp' ? 'photo.webp' : 'photo.jpg'
         out.w = canvas.width
         out.h = canvas.height
       }
+      return out
+    } finally {
+      audio?.close().catch(() => {})
+    }
+  }
+
+  const finish = async () => {
+    if (working || busy || !nat) return
+    if (isVideo && maxSeconds && trim[1] - trim[0] > maxSeconds + 0.5) { setFailed('storyVideoLong'); return }
+    // Овозни ушлаб олиш учун AudioContext тугма босилган заҳоти очилиши шарт.
+    const audio = isVideo ? createAudioContext() : null
+    if (instant) {
+      // v1.6 (чат): ойна дарҳол ёпилади, файл эса орқа фонда тайёрланади.
+      const preview = URL.createObjectURL(baseRef.current)
+      const size = baseRef.current.size
+      onDone({ kind, caption: caption.trim(), w: nat.w, h: nat.h, name: file.name || '', size, preview, ...(isVideo && duration ? { trim } : {}), work: (onProgress) => build(preview, audio, onProgress) })
+      return
+    }
+    setWorking(true)
+    setFailed('')
+    try {
+      const out = await build(src, audio, setEncoding)
+      setEncoding(0)
       setWorking(false)
       await onDone(out)
     } catch {
       setWorking(false)
       setEncoding(0)
       setFailed('mediaBadFormat')
-    } finally {
-      audio?.close().catch(() => {})
     }
   }
 

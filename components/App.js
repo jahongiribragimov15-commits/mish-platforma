@@ -134,6 +134,19 @@ function Shell() {
       openChat({ listingId: 'support', peer: sup, title: "🆘 Qo'llab-quvvatlash", peerName: (q.get('name') || '').slice(0, 60), fromList: false })
       return
     }
+    // v1.6: push билдиришномаси босилганда: /?thread=<чат>&peer=<суҳбатдош> ёки /?chats=1.
+    const thread = q.get('thread') || ''
+    const peer = q.get('peer') || ''
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(thread) && /^[A-Za-z0-9_-]{1,64}$/.test(peer)) {
+      window.history.replaceState(window.history.state, '', '/')
+      openChat({ listingId: thread, peer, title: '', peerName: '', fromList: true })
+      return
+    }
+    if (q.has('chats')) {
+      window.history.replaceState(window.history.state, '', '/')
+      openChat({})
+      return
+    }
     const who = (q.get('chat') || '').trim().slice(0, 40)
     if (!who) return
     window.history.replaceState(window.history.state, '', '/')

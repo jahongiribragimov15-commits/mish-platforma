@@ -1,4 +1,4 @@
-// MIŞ PWA Service Worker — v16.3
+// MIŞ PWA Service Worker — v1.6
 // HTML, CSS ва JS кешланмайди: ҳаммаси фақат тармоқдан олинади, шунда эски саҳифа
 // билан янги файллар (Safari'да CSS'сиз саҳифа) аралашиб кетмайди.
 // `_next/static` файллари номида хеш бор — уларни браузернинг ўз HTTP кеши сақлайди.
@@ -59,4 +59,53 @@ self.addEventListener('fetch', (event) => {
       () => new Response(OFFLINE_HTML, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
     )
   )
+})
+
+// ---------- v1.6: Web Push ----------
+// Сервер юборади: { title, body, type: 'msg' | 'call' | 'missed', tag, open: { listingId, peer } }
+const IOS = /iPhone|iPad|iPod|Macintosh.*Version\//.test(self.navigator.userAgent)
+
+self.addEventListener('push', (event) => {
+  let d = {}
+  try { d = event.data ? event.data.json() : {} } catch {}
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const visible = list.filter((c) => c.visibilityState === 'visible')
+    // Илова очиқ: чат дарҳол янгиланади, ортиқча билдиришнома чиқмайди.
+    // iPhone'да эса ҳар push кўринадиган бўлиши шарт, акс ҳолда обуна бекор қилинади.
+    visible.forEach((c) => c.postMessage({ type: 'mish-push', kind: d.type || 'msg' }))
+    const call = d.type === 'call'
+    // Қўнғироқ ойнаси фақат бош саҳифада бор: бошқа саҳифа очиқ бўлса, билдиришнома барибир чиқади.
+    const inApp = call ? visible.filter((c) => new URL(c.url).pathname === '/') : visible
+    if (inApp.length && !IOS) return
+    await self.registration.showNotification(d.title || 'MIŞ', {
+      body: d.body || '',
+      tag: d.tag || 'mish',
+      renotify: true,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      silent: false,
+      vibrate: call ? [600, 300, 600, 300, 600, 300, 600, 300, 600] : [200, 100, 200],
+      requireInteraction: call,
+      timestamp: Date.now(),
+      data: { type: d.type || 'msg', open: d.open || null },
+    })
+  })())
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const { type, open } = event.notification.data || {}
+  const url = open ? '/?thread=' + encodeURIComponent(open.listingId) + '&peer=' + encodeURIComponent(open.peer) : type === 'call' ? '/' : '/?chats=1'
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    // Қўнғироқ ойнаси фақат бош саҳифада ишлайди, шунинг учун айнан ўша саҳифа олдинга чиқарилади.
+    const home = list.find((c) => new URL(c.url).pathname === '/')
+    if (home) {
+      const win = (await home.focus().catch(() => null)) || home
+      win.postMessage({ type: 'mish-open', call: type === 'call', open: open || null })
+      return
+    }
+    await self.clients.openWindow(url)
+  })())
 })

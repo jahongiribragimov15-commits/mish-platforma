@@ -1,3 +1,4 @@
+import { after } from 'next/server'
 import { tg } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
@@ -6,6 +7,7 @@ import { membership, groupRow, memberUids, fullName, systemMessage, UUID_RE } fr
 import {
   q, channelFor, iceServers, broadcast, pushSignal, pubSignal, callRow, liveParticipants, activeGroupCall, RING_SECONDS, STALE_SECONDS,
 } from '@/lib/server/calls'
+import { pushCall, pushGroupCall } from '@/lib/server/notify'
 
 export const dynamic = 'force-dynamic'
 
@@ -146,7 +148,7 @@ export async function POST(req) {
         }
         await q(`/call_participants?call_id=eq.${enc(callId)}&uid=eq.${enc(me.uid)}`, { method: 'PATCH', body: JSON.stringify({ left_at: now() }) }).catch(() => null)
         await pushSignal(callId, me.uid, other, 'hangup', { missed })
-        if (missed) await missedNote(other, call).catch(() => null)
+        if (missed) after(() => Promise.all([missedNote(other, call).catch(() => null), pushCall(other, call, true).catch(() => null)]))
         return Response.json({ ok: true })
       }
       await q(`/call_participants?call_id=eq.${enc(callId)}&uid=eq.${enc(me.uid)}`, { method: 'PATCH', body: JSON.stringify({ left_at: now() }) })
@@ -189,6 +191,7 @@ async function start(me, b) {
     await systemMessage(groupId, me.uid, myName, 'voice:' + kind)
     const members = (await memberUids(groupId)).filter((u) => u !== me.uid)
     await Promise.all(members.map((u) => pushSignal(call.id, me.uid, u, 'ring', { kind, scope: 'group', groupId, groupName: g.name, name: myName }).catch(() => null)))
+    after(() => pushGroupCall(members, g, call).catch(() => null))
     return Response.json({ ok: true, callId: call.id, scope: 'group', kind, participants: [] })
   }
 
@@ -213,6 +216,8 @@ async function start(me, b) {
     upsertParticipant(call.id, me.uid, myName),
     pushSignal(call.id, me.uid, peer, 'ring', { kind, scope: 'direct', name: myName, photo: smallPhoto(profile?.photo_url) }),
   ])
+  // v1.6: илова ёпиқ бўлса ҳам телефон сигнал беради.
+  after(() => pushCall(peer, call).catch(() => null))
   return Response.json({ ok: true, callId: call.id, scope: 'direct', kind, peer: { uid: peer, name: clip(fullName(target), 80) || 'MIŞ', photo: smallPhoto(target.photo_url) } })
 }
 

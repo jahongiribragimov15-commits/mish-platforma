@@ -1,10 +1,12 @@
+import { after } from 'next/server'
 import { supaFetch } from '@/lib/telegramServer'
 import { verifiedFlags } from '@/lib/server/socialVerify'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
 import { formatPrice } from '@/lib/format'
-import { rows, notifyTelegram, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
+import { rows, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
+import { notifyMessage } from '@/lib/server/notify'
 import { vaultState } from '@/lib/server/vault'
 import { groupThreads, GROUP_ID } from '@/lib/server/groups'
 import { verifyAdmin } from '@/lib/ownerServer'
@@ -13,6 +15,20 @@ import { SUPPORT_ID, SUPPORT_UID, SUPPORT_TITLE, SUPPORT_NAME, notifyAdmins } fr
 export const dynamic = 'force-dynamic'
 // v1.2: қўллаб-қувватлаш хабарида админга Telegram билдиришномаси вақт олиши мумкин.
 export const maxDuration = 30
+
+// v1.6: хабар id'сини қурилма беради. Жавоб йўлда йўқолиб, ўша хабар қайта юборилса — янгиси яратилмайди.
+const clientId = (b) => (UUID_RE.test(String(b.clientId || '')) ? String(b.clientId).toLowerCase() : '')
+async function insertMessage(row) {
+  const r = await supaFetch('/messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) })
+  if (r?.ok) return { saved: (await r.json())[0] || row }
+  const text = r ? await r.text().catch(() => '') : ''
+  if (row.id && /23505|duplicate key/.test(text)) {
+    const old = (await rows(`/messages?id=eq.${row.id}&select=*&limit=1`))[0]
+    // Бегона хабар id'си бўлса — рад этилади.
+    if (old && old.sender_uid === row.sender_uid && old.receiver_uid === row.receiver_uid && old.listing_id === row.listing_id) return { saved: old, repeat: true }
+  }
+  return { text }
+}
 
 const missingColumn = (text) => /PGRST204|Could not find the|column .* does not exist/i.test(text || '')
 const fullName = (p) => [p.first_name, p.last_name].filter(Boolean).join(' ') || p.name || ''
@@ -285,20 +301,20 @@ export async function POST(req) {
       }
     }
 
-    const profile = await getProfile(me.uid)
+    // v1.6: текширувлар параллел — хабар тезроқ ёзилади.
+    const replyId = b.replyTo ? String(b.replyTo) : ''
+    const [profile, block, quoted] = await Promise.all([
+      getProfile(me.uid),
+      isBlockedBetween(me.uid, receiver),
+      UUID_RE.test(replyId) ? rows(`/messages?id=eq.${replyId}&select=listing_id,sender_uid,receiver_uid&limit=1`).catch(() => []) : [],
+    ])
     if (profile?.blocked) return fail('banned', 403)
-    const block = await isBlockedBetween(me.uid, receiver)
     if (block.mine) return fail('you_blocked', 403)
     if (block.theirs) return fail('blocked', 403)
-    // Қисқа вақтдаги кетма-кет хабарлар учун битта Telegram билдиришнома етарли.
-    const since = encodeURIComponent(new Date(Date.now() - 60000).toISOString())
-    const recent = await rows(`/messages?listing_id=eq.${listingId}&sender_uid=eq.${me.uid}&receiver_uid=eq.${receiver}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`)
 
     // v19.2: жавоб — иқтибос қилинган хабар айнан шу суҳбатдан бўлиши шарт.
-    let replyId = ''
-    if (b.replyTo) {
-      replyId = String(b.replyTo)
-      const src = UUID_RE.test(replyId) ? (await rows(`/messages?id=eq.${replyId}&select=listing_id,sender_uid,receiver_uid&limit=1`).catch(() => []))[0] : null
+    if (replyId) {
+      const src = quoted[0]
       const pair = src && ((src.sender_uid === me.uid && src.receiver_uid === receiver) || (src.sender_uid === receiver && src.receiver_uid === me.uid))
       if (!pair || src.listing_id !== listingId) return fail('bad_input')
     }
@@ -309,7 +325,9 @@ export async function POST(req) {
       content.columns = deal.columns
     }
 
+    const id = clientId(b)
     const row = {
+      ...(id ? { id } : {}),
       listing_id: listingId,
       listing_title: clip(title, 120),
       sender_uid: me.uid,
@@ -320,24 +338,41 @@ export async function POST(req) {
       ...(fwdName ? { fwd_name: fwdName } : {}),
       ...(replyId ? { reply_to_id: replyId } : {}),
     }
-    const insert = (data) => supaFetch('/messages', { method: 'POST', body: JSON.stringify(data) })
-    let r = await insert(row)
-    if (!r?.ok) {
-      const errText = r ? await r.text().catch(() => '') : ''
+    let r = await insertMessage(row)
+    if (!r.saved) {
+      const errText = r.text
       // supabase_v14.sql ҳали ишга туширилмаган: овоз тўлқинсиз кетади, файл эса аниқ хато қайтаради.
       // supabase_v19_1.sql ҳали ишга туширилмаган: белгисиз узатмаймиз.
       if (fwdName && missingColumn(errText)) return fail('forward_not_ready', 503)
       // supabase_v19_2.sql ҳали ишга туширилмаган: иқтибоссиз жавоб юборилмайди.
       if (replyId && missingColumn(errText)) return fail('reply_not_ready', 503)
       if (media && (missingColumn(errText) || /messages_body_check/.test(errText))) return fail('media_not_ready', 503)
-      if (peaks && missingColumn(errText)) { delete row.voice_peaks; r = await insert(row) }
+      if (peaks && missingColumn(errText)) { delete row.voice_peaks; r = await insertMessage(row) }
     }
-    if (!r?.ok) return fail(media ? 'media_not_ready' : voice ? 'voice_not_ready' : 'db_error', 502)
-    const notified = recent.length ? false : await notifyTelegram(receiver).catch(() => false)
-    return Response.json({ ok: true, peer: receiver, notified })
+    if (!r.saved) return fail('db_error', 502)
+    // Билдиришнома жавобдан кейин юборилади — юборувчи уни кутмайди.
+    if (!r.repeat) after(() => notifyOnce(r.saved, !!(b.offer || b.accept)).catch(() => null))
+    return Response.json({ ok: true, peer: receiver, message: pubMessage(r.saved, me.uid) })
   } catch {
     return fail('db_error', 502)
   }
+}
+
+// Қисқа вақтдаги (1 дақиқа) кетма-кет ўқилмаган хабарлар учун битта билдиришнома етарли.
+// Нарх таклифи ва розилик эса ҳар доим билдирилади.
+async function notifyOnce(m, always) {
+  if (!always) {
+    const since = encodeURIComponent(new Date(Date.parse(m.created_at) - 60000).toISOString())
+    const recent = await rows(`/messages?listing_id=eq.${m.listing_id}&sender_uid=eq.${m.sender_uid}&receiver_uid=eq.${m.receiver_uid}&id=neq.${m.id}&read_at=is.null&created_at=gt.${since}&created_at=lte.${encodeURIComponent(m.created_at)}&select=id&limit=1`)
+    if (recent.length) return
+  }
+  // Дўкон эгаси ёзса — дўкон номи билан.
+  await notifyMessage(m, await senderName(m))
+}
+async function senderName(m) {
+  if (!m.listing_id.startsWith('shop-')) return m.sender_name
+  const shop = (await rows(`/shops?id=eq.${encodeURIComponent(m.listing_id.slice(5))}&select=name,owner_key&limit=1`).catch(() => []))[0]
+  return shop?.owner_key === m.sender_uid ? shop.name : m.sender_name
 }
 
 // v1.2: админ учун — фойдаланувчилардан келган қўллаб-қувватлаш ёзишмалари (ҳар фойдаланувчи — битта қатор).
@@ -377,7 +412,9 @@ async function supportPost(req, me, b, content) {
       userName = last.sender_name || ''
     }
     const senderName = isAdminReply ? SUPPORT_NAME : clip((profile && fullName(profile)) || b.senderName, 80) || 'MIŞ'
+    const id = clientId(b)
     const row = {
+      ...(id ? { id } : {}),
       listing_id: SUPPORT_ID,
       listing_title: SUPPORT_TITLE,
       sender_uid: isAdminReply ? SUPPORT_UID : me.uid,
@@ -387,20 +424,19 @@ async function supportPost(req, me, b, content) {
       ...content.columns,
       ...(isAdminReply ? { via: 'admin' } : {}),
     }
-    // Кетма-кет хабарлар учун битта билдиришнома (2 дақиқа ичида ўқилмагани бўлса — юбормаймиз).
-    const since = encodeURIComponent(new Date(Date.now() - 120000).toISOString())
-    const recent = isAdminReply ? [] : await rows(`/messages?listing_id=eq.${SUPPORT_ID}&sender_uid=eq.${encodeURIComponent(me.uid)}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`)
-    const insert = (data) => supaFetch('/messages', { method: 'POST', body: JSON.stringify(data) })
-    let r = await insert(row)
-    if (!r?.ok && row.via) {
-      const errText = await r?.text().catch(() => '')
-      if (missingColumn(errText)) { delete row.via; r = await insert(row) }
+    let r = await insertMessage(row)
+    if (!r.saved && row.via && missingColumn(r.text)) { delete row.via; r = await insertMessage(row) }
+    if (!r.saved) return fail('db_error', 502)
+    if (!r.repeat) {
+      after(async () => {
+        if (isAdminReply) return notifyMessage(r.saved, SUPPORT_NAME).catch(() => null)
+        // Кетма-кет хабарлар учун битта билдиришнома (2 дақиқа ичида ўқилмагани бўлса — юбормаймиз).
+        const since = encodeURIComponent(new Date(Date.now() - 120000).toISOString())
+        const recent = await rows(`/messages?listing_id=eq.${SUPPORT_ID}&sender_uid=eq.${encodeURIComponent(me.uid)}&id=neq.${r.saved.id}&read_at=is.null&created_at=gt.${since}&select=id&limit=1`).catch(() => [])
+        if (!recent.length) await notifyAdmins(senderName, content.text || (content.voice ? '🎤' : '📎')).catch(() => null)
+      })
     }
-    if (!r?.ok) return fail(content.media ? 'media_not_ready' : 'db_error', 502)
-    const notified = isAdminReply
-      ? await notifyTelegram(peer).catch(() => false)
-      : recent.length ? false : await notifyAdmins(senderName, content.text || (content.voice ? '🎤' : '📎')).catch(() => false)
-    return Response.json({ ok: true, peer: isAdminReply ? peer : SUPPORT_UID, notified, ai: !isAdminReply })
+    return Response.json({ ok: true, peer: isAdminReply ? peer : SUPPORT_UID, message: pubMessage(r.saved, row.sender_uid), ai: !isAdminReply && !r.repeat })
   } catch {
     return fail('db_error', 502)
   }

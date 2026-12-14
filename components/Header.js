@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
+import { usePWA } from './PWA'
 import Icon from './Icon'
 import SupportModal from './SupportCenter'
 
@@ -16,11 +17,12 @@ const LANGS = [
 ]
 
 export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyListings, onInstall }) {
-  const { t, lang, setLang, account, profile, notify, setNotify, isOwner, inbox, openChat } = useStore()
+  const { t, lang, setLang, account, profile, isOwner, inbox, openChat } = useStore()
   const fullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account?.name || account?.phone || ''
   const photo = profile?.photo || account?.photo || ''
   const phone = profile?.phone || account?.phone || ''
   const [menuOpen, setMenuOpen] = useState(false)
+  const { push } = usePWA()
   const [support, setSupport] = useState(false)
 
   return (
@@ -72,8 +74,8 @@ export default function Header({ onHome, onOpenAccount, onOpenProfile, onOpenMyL
                         💬 {t('myMessages')} {inbox.unread > 0 && <b className="count-badge">{inbox.unread}</b>}
                       </button>
                       <button onClick={() => { setMenuOpen(false); onOpenMyListings() }}>{t('myListings')}</button>
-                      <button className={'account-toggle' + (notify ? ' on' : '')} onClick={() => setNotify(!notify)}>
-                        {notify ? t('notifyOnShort') : t('notifyOn')}
+                      <button className={'account-toggle' + (push.state === 'on' ? ' on' : '')} disabled={push.busy} onClick={() => { setMenuOpen(false); if (push.state === 'on') push.off(); else push.on() }}>
+                        {push.state === 'on' ? t('pushMenuOn') : t('pushMenuOff')}
                       </button>
                       <button className="menu-support" onClick={() => { setMenuOpen(false); setSupport(true) }}>
                         <span className="menu-support-ic"><Icon name="headset" size={17} strokeWidth={2} /></span> {t('supportMenu')}

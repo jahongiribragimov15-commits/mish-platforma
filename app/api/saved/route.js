@@ -65,6 +65,8 @@ export async function POST(req) {
   if (error) return error
   if (!(await rateLimit('saved:' + me.uid, 40, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
+  // v1.6: хабар id'сини қурилма беради — қайта юборилса иккита бўлиб қолмайди.
+  const cid = UUID_RE.test(String(b.clientId || '')) ? String(b.clientId).toLowerCase() : ''
   let row
 
   try {
@@ -107,8 +109,12 @@ export async function POST(req) {
   const res = await supaFetch('/saved_messages', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ ...row, owner_uid: me.uid }),
+    body: JSON.stringify({ ...row, ...(cid ? { id: cid } : {}), owner_uid: me.uid }),
   }).catch(() => null)
+  if (res?.status === 409 && cid) {
+    const old = (await rows(`/saved_messages?id=eq.${cid}&owner_uid=eq.${enc(me.uid)}&select=*&limit=1`).catch(() => []))[0]
+    return old ? Response.json({ ok: true, message: pub(old) }) : fail('bad_input', 409)
+  }
   if (!res?.ok) return dbFail(res)
   return Response.json({ ok: true, message: pub((await res.json())[0]) })
 }

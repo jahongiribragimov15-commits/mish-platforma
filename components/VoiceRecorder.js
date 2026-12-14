@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '@/lib/store'
 import AudioPlayer, { clock, Waveform } from './AudioPlayer'
-import { pcmToMp3, setAudioSession } from '@/lib/audio'
+import { pcmToMp3, isSilent, setAudioSession } from '@/lib/audio'
 import { startRecorder, peaksOf, toWav } from '@/lib/recorder'
 import Icon from './Icon'
 
@@ -10,15 +10,15 @@ export const MAX_SECONDS = 60
 const LIVE_BARS = 34
 
 // Овоз ёзиш: ● ёзиш → ⏸ пауза (тинглаб кўриш) → ▶ давом эттириш → ↑ юбориш ёки 🗑 ўчириш.
-//   compact (чат): onSend(voice) — юборилади;  оддий (эълон): value/onChange — сақланади.
-//   voice: { blob, preview, seconds, peaks }
-export default function VoiceRecorder({ value, onChange, onRecording, compact, onSend, busy }) {
+//   compact (чат): onSend({ samples, rate, seconds, peaks }) — хом ёзув дарҳол навбатга берилади (MP3 орқа фонда),
+//   микрофон эса шу заҳоти янги ёзувга тайёр;
+//   оддий (эълон): value/onChange — сақланади: { blob, preview, seconds, peaks }.
+export default function VoiceRecorder({ value, onChange, onRecording, compact, onSend }) {
   const { t } = useStore()
-  const [stage, setStage] = useState('idle') // idle | rec | paused | working | ready
+  const [stage, setStage] = useState('idle') // idle | rec | paused | working
   const [seconds, setSeconds] = useState(0)
   const [levels, setLevels] = useState(() => Array(LIVE_BARS).fill(8))
   const [preview, setPreview] = useState(null) // { url, peaks, seconds }
-  const [final, setFinal] = useState(null)
   const [error, setError] = useState('')
   const ref = useRef({ levels: [] })
 
@@ -35,12 +35,11 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact, o
     setAudioSession('auto')
   }
 
-  useEffect(() => () => { ref.current.dead = true; release() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { ref.current.dead = false; return () => { ref.current.dead = true; release() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = () => {
     release()
     clearPreview()
-    setFinal(null)
     setSeconds(0)
     setLevels(Array(LIVE_BARS).fill(8))
     setStage('idle')
@@ -105,38 +104,30 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact, o
     }
   }
 
-  // Ёзувни якунлаб MP3 тайёрлайди.
-  const finish = async () => {
-    if (final) return final
+  // Ёзувни якунлаш. Чатда — кутишсиз, эълон формасида — MP3 тайёр бўлгач.
+  const send = async () => {
     const rec = ref.current.rec
-    if (!rec) return null
+    if (!rec || stage === 'working') return
     rec.pause()
     clearInterval(ref.current.timer)
+    const { rate } = rec
     const samples = rec.samples()
-    const length = Math.min(MAX_SECONDS, Math.max(1, Math.round(samples.length / rec.rate)))
+    const voice = { seconds: Math.min(MAX_SECONDS, Math.max(1, Math.round(samples.length / rate))), peaks: peaksOf(samples).join(',') }
+    if (isSilent(samples)) { reset(); setError('voiceSilent'); return }
+    setError('')
+    if (compact) {
+      reset()
+      onSend?.({ ...voice, samples, rate })
+      return
+    }
     setStage('working')
     try {
-      const blob = await pcmToMp3(samples, rec.rate)
-      const voice = { blob, preview: URL.createObjectURL(blob), seconds: length, peaks: peaksOf(samples).join(',') }
-      release()
-      clearPreview()
-      setFinal(voice)
-      return voice
-    } catch (e) {
-      setError(e?.message === 'silent' ? 'voiceSilent' : 'voiceFailed')
-      reset()
-      return null
+      const blob = await pcmToMp3(samples, rate)
+      onChange?.({ ...voice, blob, preview: URL.createObjectURL(blob) })
+    } catch {
+      setError('voiceFailed')
     }
-  }
-
-  const send = async () => {
-    const voice = await finish()
-    if (!voice) return
-    if (!compact) { onChange?.(voice); reset(); return }
-    setStage('working')
-    const ok = await onSend?.(voice)
-    if (ok === false) setStage('ready')
-    else reset()
+    reset()
   }
 
   // Эълон формаси: сақланган овоз.
@@ -162,15 +153,13 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact, o
     )
   }
 
-  const working = stage === 'working' || busy
-  const listening = stage === 'paused' || stage === 'ready'
-  const shown = stage === 'ready' ? final : preview
+  const working = stage === 'working'
 
   return (
     <div className={'voice-bar' + (stage === 'rec' ? ' is-rec' : '') + (compact ? '' : ' form')}>
       <button type="button" className="round-btn ghost danger" onClick={reset} disabled={working} aria-label={t('voiceDelete')}><Icon name="trash" size={19} /></button>
-      {listening && shown ? (
-        <AudioPlayer key={shown.url || shown.preview} src={shown.url || shown.preview} seconds={shown.seconds} peaks={shown.peaks} />
+      {stage === 'paused' && preview ? (
+        <AudioPlayer key={preview.url} src={preview.url} seconds={preview.seconds} peaks={preview.peaks} />
       ) : (
         <span className="voice-live">
           <span className={'rec-dot' + (stage === 'rec' ? '' : ' still')} />

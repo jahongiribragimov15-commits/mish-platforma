@@ -1,6 +1,6 @@
 {
   "name": "mish",
-  "version": "1.5.4",
+  "version": "1.6.0",
   "private": true,
   "description": "MIŞ — ish va uy bozori uchun yagona platforma (PWA)",
   "scripts": {
@@ -17,6 +17,7 @@
     "qrcode-generator": "^2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "web-push": "^3.6.7"
   }
 }

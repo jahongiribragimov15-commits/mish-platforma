@@ -1,9 +1,10 @@
 'use client'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
-import { api, uploadVoice, VOICE_ERRORS } from '@/lib/api'
-import { uploadFile, UPLOAD_ERRORS, fileSize, limitFor } from '@/lib/upload'
+import { api, VOICE_ERRORS } from '@/lib/api'
+import { UPLOAD_ERRORS, fileSize, limitFor } from '@/lib/upload'
+import { useOutbox, enqueue, retry, cancel, settle, previewOf, threadOf, uuid } from '@/lib/outbox'
 import { compressImage } from '@/lib/image'
 import AudioPlayer from './AudioPlayer'
 import VoiceRecorder from './VoiceRecorder'
@@ -17,6 +18,8 @@ import { UsernameChip } from './UsernameField'
 import VaultLogo from './VaultLogo'
 import PinFlow from './PinPad'
 import ChatStoriesBar from './ChatStoriesBar'
+import { usePWA } from './PWA'
+import { clearNotes } from '@/lib/push'
 import { useLongPress } from '@/lib/useLongPress'
 import { lockVault, useVaultOpen, vaultToken } from '@/lib/vault'
 import { REACTIONS, EMOJI_SET, firstEmoji } from '@/lib/reactions'
@@ -41,6 +44,7 @@ const ERRORS = {
   // v1.4: нарх таклифи
   offer_closed: 'offerClosed', offer_unavailable: 'offerUnavailable',
   ...UPLOAD_ERRORS,
+  ...VOICE_ERRORS,
 }
 
 // v17: «Shaxsiy seyf» (аввалги номи «Saqlangan xabarlar») ва шахсий ёзишма (эълонсиз) — серверда ҳам шу номлар.
@@ -176,7 +180,7 @@ function ChatVideo({ media, ratio }) {
   )
 }
 
-function MessageMedia({ media, onOpen, t }) {
+function MessageMedia({ media, local, onOpen, t }) {
   const m = media.meta || {}
   const ratio = m.w && m.h ? Math.max(0.5, Math.min(2, m.w / m.h)) : 0
   if (media.kind === 'image') {
@@ -188,6 +192,16 @@ function MessageMedia({ media, onOpen, t }) {
   }
   if (media.kind === 'video') return <ChatVideo media={media} ratio={ratio} />
   const ext = (/\.([a-z0-9]{1,5})$/i.exec(media.name || '')?.[1] || 'file').toUpperCase()
+  // v1.6: ҳали юборилмаган файл — ҳавола эмас, юкланиш фоизи билан.
+  if (local) {
+    const p = Math.round(local.progress * 100) + '%'
+    return (
+      <span className="bubble-file">
+        <span className="file-ic progress" style={{ '--p': p }}><b>{p}</b></span>
+        <span className="file-text"><strong>{media.name || t('kindFile')}</strong><em>{fileSize(media.size)}</em></span>
+      </span>
+    )
+  }
   return (
     <a className="bubble-file" href={media.url + '?download=' + encodeURIComponent(media.name || 'file')} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
       <span className="file-ic"><Icon name="file" size={24} /><b>{ext}</b></span>
@@ -212,6 +226,7 @@ function lastLine(t, th) {
 // Ички чат: суҳбатлар рўйхати ва харидор ↔ сотувчи ёзишмаси.
 export default function ChatModal() {
   const { t, lang, myUid, account, profile, chat, openChat, closeChat, inbox, refreshInbox, blockedSet, unblockPerson, showNotice } = useStore()
+  const { push: pushCtl } = usePWA()
   const panelRef = useRef(null)
   const bodyRef = useRef(null)
   const inputRef = useRef(null)
@@ -232,9 +247,6 @@ export default function ChatModal() {
   const [safety, setSafety] = useState(null)
   const [bg, setBg] = useState({ preset: 'default' })
   const [draft, setDraft] = useState(null)
-  const [draftError, setDraftError] = useState('')
-  const [progress, setProgress] = useState(0)
-  const [pending, setPending] = useState(null)
   const [lightbox, setLightbox] = useState('')
   // v1.2: композердаги ягона «+» тугмаси менюси (Mediateka / Kamera / Fayl).
   const [attachOpen, setAttachOpen] = useState(false)
@@ -271,6 +283,25 @@ export default function ChatModal() {
   const open = !!chat && !!account
   const listingId = chat?.listingId || ''
   const peer = chat?.peer || ''
+  // v1.6: хабар навбати — юборилаётган хабарлар сервер рўйхатига қўшиб кўрсатилади.
+  const thread = listingId ? threadOf(listingId, peer) : ''
+  const threadRef = useRef('')
+  threadRef.current = open ? thread : ''
+  const loadSeq = useRef({ last: 0, shown: 0 })
+  const loadedAt = useRef(0)
+  const aiTimer = useRef(0)
+  const dealRef = useRef({ key: '', id: '' })
+  const outbox = useOutbox()
+  const shown = useMemo(() => {
+    const mine = outbox.filter((x) => x.thread === thread)
+    // Seyf қулфланган (рўйхат йўқ) — навбатдаги ёзувлар ҳам кўринмайди.
+    if (!mine.length || (listingId === SAVED_ID && !messages)) return messages
+    const have = new Set((messages || []).map((m) => m.id))
+    const fresh = mine.filter((x) => !have.has(x.id))
+    const sent = fresh.filter((x) => x.status === 'sent').map((x) => x.message)
+    const list = sent.length ? [...(messages || []), ...sent].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) : messages || []
+    return [...list, ...fresh.filter((x) => x.status !== 'sent').map((x) => ({ ...x.message, local: { status: x.status, progress: x.progress, error: x.error, posting: !!x.posting } }))]
+  }, [messages, outbox, thread])
   const inThread = !!listingId
   const isSaved = listingId === SAVED_ID
   const isGroup = listingId === GROUP_ID
@@ -288,19 +319,31 @@ export default function ChatModal() {
 
   const load = useCallback(async (withInfo) => {
     if (!listingId || !peer) return
+    // Кеч келган жавоб (бошқа чатники ёки эскироғи) экрандагини бузмасин.
+    const seq = ++loadSeq.current.last
+    const startedAt = Date.now()
+    const away = () => threadRef.current !== threadOf(listingId, peer)
+    const show = (list) => {
+      if (seq < loadSeq.current.shown) return
+      loadSeq.current.shown = seq
+      loadedAt.current = startedAt
+      setMessages(list)
+    }
     if (listingId === SAVED_ID) {
       const r = await api('/api/saved', { account })
-      if (r.ok) { setMessages(r.messages); setError('') }
+      if (away()) return
+      if (r.ok) { show(r.messages); setError('') }
       // v18: PIN қўйилган, seyf ёпиқ — PIN ойнаси.
-      else if (r.error === 'vault_locked') askPin({ mode: 'unlock', purpose: 'saved', then: 'reload' })
+      else if (r.error === 'vault_locked') { setMessages(null); askPin({ mode: 'unlock', purpose: 'saved', then: 'reload' }) }
       else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
       return
     }
     if (listingId === GROUP_ID) {
       // v1.2: гуруҳ хабарлари; ovozli suhbat ҳолати ҳар сўровда янгиланади.
       const r = await api(`/api/groups/messages?id=${encodeURIComponent(peer)}${withInfo ? '&info=1' : '&call=1'}`, { account })
+      if (away()) return
       if (r.ok) {
-        setMessages(r.messages)
+        show(r.messages)
         if (withInfo) setPeerData(r.group || null)
         else if (r.group) setPeerData((d) => (d ? { ...d, call: r.group.call || null } : d))
         setError('')
@@ -308,8 +351,9 @@ export default function ChatModal() {
       return
     }
     const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}${withInfo ? '&info=1' : ''}`, { account })
+    if (away()) return
     if (r.ok) {
-      setMessages(r.messages)
+      show(r.messages)
       if (withInfo) { setPeerData(r.peer || null); setDeal(r.deal || null) }
       setError('')
     } else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
@@ -326,7 +370,6 @@ export default function ChatModal() {
     setSheet('')
     setSafety(null)
     setDraft(null)
-    setPending(null)
     setError(inThread && !peer ? 'chatNoOwner' : '')
     setQuery(inThread ? '' : chat?.search || '')
     setEditing(null)
@@ -339,6 +382,7 @@ export default function ChatModal() {
     setLocPick(null)
     setOffer(null)
     countRef.current = 0
+    loadedAt.current = 0
     if (!inThread) {
       // Яширин чатдан орқага қайтилса — яна «Yashirin chatlar» рўйхати.
       const back = chat?.view === 'hidden'
@@ -355,10 +399,41 @@ export default function ChatModal() {
   }, [open, listingId, peer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const n = (messages?.length || 0) + (pending ? 1 : 0)
+    // Юборилмай қолган хабар остида тугмалар чиқади — улар ҳам кўриниши керак.
+    const n = (shown?.length || 0) + (shown || []).filter((m) => m.local?.status === 'failed').length
     if (n !== countRef.current && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
     countRef.current = n
-  }, [messages, pending])
+  }, [shown])
+
+  // Сервер рўйхатида пайдо бўлган хабар навбатдан олинади.
+  useEffect(() => {
+    if (messages && thread) settle(thread, new Set(messages.map((m) => m.id)), loadedAt.current)
+  }, [messages, thread])
+
+  // Навбатдаги хабар кетди (✓) — рўйхат ва инбокс янгиланади (кетма-кет хабарлар учун бир марта).
+  const sentKey = outbox.filter((x) => x.thread === thread && x.status === 'sent').map((x) => x.id).join()
+  useEffect(() => {
+    if (!open || !sentKey) return undefined
+    const id = setTimeout(() => { load(); refreshInbox() }, 350)
+    return () => clearTimeout(id)
+  }, [sentKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Чат очилди — унинг билдиришномаси экрандан олинади.
+  useEffect(() => {
+    if (!open || !thread) return undefined
+    const clear = () => { if (document.visibilityState === 'visible') clearNotes((tag) => tag === 'chat|' + thread) }
+    clear()
+    document.addEventListener('visibilitychange', clear)
+    return () => document.removeEventListener('visibilitychange', clear)
+  }, [open, thread])
+
+  // v1.6: push келди — очиқ чат 4 сония кутмасдан янгиланади.
+  useEffect(() => {
+    if (!open || !thread || listingId === SAVED_ID) return undefined
+    const onPush = () => load()
+    window.addEventListener('mish-push', onPush)
+    return () => window.removeEventListener('mish-push', onPush)
+  }, [open, load]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Матн майдони ўзи кенгаяди (5 қаторгача).
   useLayoutEffect(() => {
@@ -585,6 +660,7 @@ export default function ChatModal() {
   const bubbleTap = (m) => {
     const now = Date.now()
     if (now - swipeRef.current.swipedAt < 450) return // сурилгандан кейинги тасодифий «click»
+    if (m.local) { setActiveMsg((v) => (v === m.id ? '' : m.id)); return }
     // Тез иккинчи босиш — ❤️ (меню очилмайди). Гуруҳ ва қўллаб-қувватлашда реакция йўқ.
     if (!isSaved && !isGroup && !isSupport && !m.system && tapRef.current.id === m.id && now - tapRef.current.at < 320) {
       tapRef.current = { id: '', at: 0 }
@@ -662,73 +738,69 @@ export default function ChatModal() {
     </SavedRow>
   )
 
-  const post = async (payload) => {
-    if (isSaved) {
-      const r = await api('/api/saved', { account, method: 'POST', body: payload })
-      if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
-      setError('')
-      await load()
-      refreshInbox()
-      return true
-    }
-    const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
-    if (isGroup) {
-      const r = await api('/api/groups/messages', { account, method: 'POST', body: { id: peer, senderName, body: '', ...(replyTo ? { replyTo: replyTo.id } : {}), ...payload } })
-      if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
-      setError('')
-      setReplyTo(null)
-      await load()
-      refreshInbox()
-      return true
-    }
-    const r = await api('/api/chat', { account, method: 'POST', body: { listingId, peer, senderName, body: '', ...(replyTo && !isSupport ? { replyTo: replyTo.id } : {}), ...payload } })
-    if (!r.ok) { setError(ERRORS[r.error] || VOICE_ERRORS[r.error] || 'chatError'); return false }
+  const senderName = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || account.name
+  // Нарх таклифи ва розилик: қоидани сервер текширади, шунинг учун жавоби кутилади.
+  const postDeal = async (payload) => {
+    // Жавоб йўлда йўқолиб, шу таклиф қайта босилса — id ўша-ўша, такрорланмайди.
+    const key = thread + JSON.stringify(payload)
+    if (dealRef.current.key !== key) dealRef.current = { key, id: uuid() }
+    const r = await api('/api/chat', { account, method: 'POST', body: { clientId: dealRef.current.id, listingId, peer, senderName, body: '', ...payload } })
+    if (r.error !== 'network') dealRef.current = { key: '', id: '' }
+    if (!r.ok) { setError(ERRORS[r.error] || 'chatError'); return false }
     setError('')
-    setReplyTo(null)
     await load()
     refreshInbox()
-    // v1.2: оператор жавоб бергунча MIŞ AI хушмуомала жавоб беради (оддий саволларга — дарҳол йўриқнома).
-    if (r.ai) {
-      setAiTyping(true)
-      api('/api/support', { account, method: 'POST', body: { action: 'ai', lang } }).then(async (x) => {
-        if (x.ok && x.replied) await load()
-        setAiTyping(false)
-      })
-    }
     return true
   }
 
-  const sendText = async (e) => {
+  // v1.2: оператор жавоб бергунча MIŞ AI хушмуомала жавоб беради (оддий саволларга — дарҳол йўриқнома).
+  // Кетма-кет ёзилган хабарларга битта жавоб — охиргисидан кейин.
+  const askSupportAi = () => {
+    clearTimeout(aiTimer.current)
+    const here = () => threadRef.current === threadOf(SUPPORT_ID, SUPPORT_UID)
+    aiTimer.current = setTimeout(async () => {
+      if (here()) setAiTyping(true)
+      const x = await api('/api/support', { account, method: 'POST', body: { action: 'ai', lang } })
+      if (!here()) return
+      if (x.ok && x.replied) await load()
+      setAiTyping(false)
+    }, 900)
+  }
+
+  // v1.6: хабар дарҳол экранда (🕒), юклаш ва ёзиш — lib/outbox.js'да, орқа фонда (✓).
+  const push = (message, rest) => {
+    const quote = replyTo && !isSaved && !isSupport ? replyTo : null
+    enqueue({
+      listingId, peer, senderName,
+      replyTo: quote?.id,
+      message: {
+        ...message,
+        ...(quote ? { reply: { id: quote.id, mine: quote.mine, name: quote.senderName || '', body: String(quote.body || '').slice(0, 140), kind: quote.media?.kind || (quote.voiceUrl ? 'voice' : '') } } : {}),
+      },
+      onSent: isSupport ? (r) => { if (r.ai) askSupportAi() } : undefined,
+      ...rest,
+    })
+    setReplyTo(null)
+    setError('')
+    setAttachOpen(false)
+  }
+
+  const sendText = (e) => {
     e?.preventDefault()
     if (editing) { saveEdit(); return }
     const body = text.trim()
-    if (!body || busy || !peer) return
-    setBusy(true)
-    const ok = await post({ body })
-    setBusy(false)
-    if (ok) { setText(''); setAttachOpen(false) }
+    if (!body || !peer) return
+    push({ body }, { payload: { body } })
+    setText('')
   }
 
-  const sendVoice = async (voice) => {
-    setBusy(true)
-    setError('')
-    const up = await uploadVoice(account, voice)
-    if (!up.ok) {
-      setBusy(false)
-      setError(VOICE_ERRORS[up.error] || ERRORS[up.error] || 'voiceFailed')
-      return false
-    }
-    const ok = await post({ voiceUrl: up.voiceUrl, voiceSeconds: up.voiceSeconds, voicePeaks: voice.peaks })
-    setBusy(false)
-    return ok
-  }
+  const sendVoice = (voice) => push({}, { voice })
 
   // v1.4: локация юбориш.
-  const sendLocation = async (point) => {
+  const sendLocation = (point) => {
     setLocPick(null)
-    setBusy(true)
-    await post({ location: { lat: point.lat, lng: point.lng, label: point.landmark || '' } })
-    setBusy(false)
+    const label = String(point.landmark || '').trim().slice(0, 120)
+    push({ card: { type: 'location', lat: point.lat, lng: point.lng, label } }, { payload: { location: { lat: point.lat, lng: point.lng, label } } })
   }
   const openLocation = (initial = null) => { setAttachOpen(false); setActiveMsg(''); setLocPick({ initial }) }
   // v1.4: нарх таклифи, қарши нарх ва розилик.
@@ -736,7 +808,7 @@ export default function ChatModal() {
   const sendOffer = async (amount) => {
     if (busy) return
     setBusy(true)
-    const ok = await post({ offer: { amount, ...(offer.replyTo ? { replyTo: offer.replyTo } : {}) } })
+    const ok = await postDeal({ offer: { amount, ...(offer.replyTo ? { replyTo: offer.replyTo } : {}) } })
     setBusy(false)
     if (ok) setOffer(null)
     else { setOffer(null); load() }
@@ -744,7 +816,7 @@ export default function ChatModal() {
   const acceptOffer = async (m) => {
     if (busy) return
     setBusy(true)
-    const ok = await post({ accept: m.id })
+    const ok = await postDeal({ accept: m.id })
     setBusy(false)
     if (!ok) load()
   }
@@ -757,40 +829,26 @@ export default function ChatModal() {
     const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : ''
     if (!kind) { sendFile(file); return }
     if (file.type === 'image/gif') { sendFile(file, 'image'); return }
-    setDraftError('')
     setDraft({ file, kind })
   }
 
-  const sendEdited = async (out) => {
-    setBusy(true)
-    setDraftError('')
-    setProgress(0)
-    const up = await uploadFile(account, out.blob, { purpose: 'chat', name: out.name, onProgress: setProgress })
-    if (!up.ok) { setBusy(false); setDraftError(ERRORS[up.error] || 'uploadFailed'); return }
-    let overlay = ''
-    if (out.overlay) {
-      const ov = await uploadFile(account, out.overlay, { purpose: 'chat', name: 'overlay.png' })
-      if (ov.ok) overlay = ov.url
-    }
-    const ok = await post({
-      body: out.caption,
-      media: { url: up.url, kind: out.kind, name: out.name, size: out.blob.size, mime: out.blob.type, overlay, trim: out.trim, w: out.w, h: out.h },
-    })
-    setBusy(false)
-    if (ok) setDraft(null)
-    else setDraftError('uploadFailed')
+  const sendEdited = (out) => {
+    setDraft(null)
+    push(
+      { body: out.caption, media: { url: out.preview, kind: out.kind, name: out.name, size: out.size, meta: { w: out.w, h: out.h, ...(out.trim ? { trim: out.trim } : {}) } } },
+      { media: { kind: out.kind, preview: out.preview, work: out.work } },
+    )
   }
 
   // 📎: исталган файл (25 МБ, видео 50 МБ гача) — ҳужжат сифатида, асл ҳолида.
-  const sendFile = async (file, kind = 'file') => {
+  const sendFile = (file, kind = 'file') => {
     if (!file) return
     if (file.size > limitFor(file.type)) { setError('fileTooBig'); return }
-    setError('')
-    setPending({ name: file.name, size: file.size, progress: 0 })
-    const up = await uploadFile(account, file, { purpose: 'chat', name: file.name, onProgress: (p) => setPending((v) => v && { ...v, progress: p }) })
-    if (!up.ok) { setPending(null); setError(ERRORS[up.error] || 'uploadFailed'); return }
-    await post({ media: { url: up.url, kind, name: file.name, size: file.size, mime: file.type } })
-    setPending(null)
+    const preview = kind === 'image' ? URL.createObjectURL(file) : ''
+    push(
+      { media: { url: preview, kind, name: file.name, size: file.size, meta: {} } },
+      { media: { kind, preview, blob: file, name: file.name } },
+    )
   }
 
   const chooseBg = async (preset, file) => {
@@ -955,6 +1013,15 @@ export default function ChatModal() {
         {error && <p className="chat-note">{t(error)}</p>}
         {/* v18: обуна бўлган дўконларнинг фаол историялари (фақат шулар). */}
         {!inThread && !inHidden && !searching && <ChatStoriesBar />}
+        {/* v1.6: билдиришномаларни ёқиш таклифи */}
+        {!inThread && !inHidden && !searching && pushCtl.bar && (
+          <div className="push-card">
+            <span className="push-ic"><Icon name="bell" size={21} /></span>
+            <span className="push-text"><strong>{t('pushTitle')}</strong><small>{t('pushSub')}</small></span>
+            <button type="button" className="push-on" onClick={pushCtl.on} disabled={pushCtl.busy}>{t('pushOn')}</button>
+            <button type="button" className="push-x" onClick={pushCtl.hide} aria-label={t('close')}><Icon name="close" size={16} /></button>
+          </div>
+        )}
         {/* v1.2: «Shaxsiy seyf» энди бошқа чатлар каби тартибланади (1-ўринга мажбуран қўйилмайди). */}
         {!inThread && !inHidden && !searching && listItems.map((x) => (x.saved ? savedRow : renderThread(x)))}
         {!inThread && !inHidden && !searching && !error && !inboxLoaded && inbox.threads.length === 0 && <ChatSkeleton />}
@@ -1013,8 +1080,8 @@ export default function ChatModal() {
             <button type="button" className="btn btn-ghost sm" onClick={() => unblockPerson(peer)}>{t('unblock')}</button>
           </div>
         )}
-        {canWrite && messages === null && !error && <ChatSkeleton bubbles />}
-        {canWrite && messages && messages.length === 0 && (isSaved ? (
+        {canWrite && shown === null && !error && <ChatSkeleton bubbles />}
+        {canWrite && shown && shown.length === 0 && (isSaved ? (
           <div className="chat-empty saved-empty"><SavedAvatar size={72} /><strong>{t('savedMessages')}</strong><p>{t('savedEmpty')}</p></div>
         ) : (
           <div className="chat-empty">
@@ -1022,7 +1089,11 @@ export default function ChatModal() {
             <p>{t(isGroup ? 'groupStart' : isSupport ? 'supportStart' : 'chatStart')}</p>
           </div>
         ))}
-        {inThread && !blockedPeer && (messages || []).map((m) => {
+        {inThread && !blockedPeer && (shown || []).map((raw) => {
+          // Расм ва овоз ўзимники бўлса, қурилмадаги нусхаси кўрсатилади (серверники қайта юкланмайди).
+          const near = raw.mine && !raw.local ? previewOf(raw.id) : ''
+          const m = !near ? raw : raw.voiceUrl ? { ...raw, voiceUrl: near } : raw.media?.kind === 'image' ? { ...raw, media: { ...raw.media, url: near } } : raw
+          const local = m.local
           const day = dayLabel(t, m.at)
           const showDay = day !== lastDay
           lastDay = day
@@ -1041,9 +1112,9 @@ export default function ChatModal() {
             <div key={m.id} id={'msg-' + m.id} className={'msg-row' + (m.mine ? ' mine' : '')}>
               {showDay && <div className="day-chip"><span>{day}</span></div>}
               <div
-                className={'bubble ' + (m.mine ? 'out' : 'in') + (visual ? ' has-media' : '') + (visual && !m.body && !m.fwd ? ' bare' : '') + (active ? ' active' : '')}
-                onClick={() => bubbleTap(m)}
-                {...(isSaved || isSupport ? {} : swipeHandlers(swipeRef.current, () => startReply(m)))}
+                className={'bubble ' + (m.mine ? 'out' : 'in') + (visual ? ' has-media' : '') + (visual && !m.body && !m.fwd ? ' bare' : '') + (active ? ' active' : '') + (local ? ' ' + local.status : '')}
+                onClick={() => bubbleTap(raw)}
+                {...(isSaved || isSupport || local ? {} : swipeHandlers(swipeRef.current, () => startReply(m)))}
               >
                 {isGroup && !m.mine && <span className="bubble-sender" style={{ color: senderColor(m.sender) }}>{m.senderName || 'MIŞ'}</span>}
                 {m.via && <span className={'bubble-via ' + m.via}>{m.via === 'ai' ? '🤖 ' + t('supportAiTag') : '👤 ' + t('supportOperatorTag')}</span>}
@@ -1060,7 +1131,8 @@ export default function ChatModal() {
                     <span className="bubble-listing-text"><em>{t('fwdListing')}</em><strong>{m.listing.title}</strong></span>
                   </Link>
                 )}
-                {m.media && <MessageMedia media={m.media} onOpen={setLightbox} t={t} />}
+                {m.media && <MessageMedia media={m.media} local={local} onOpen={setLightbox} t={t} />}
+                {visual && local?.status === 'sending' && <span className="bubble-load" style={{ '--p': Math.round(local.progress * 100) + '%' }}><b>{local.progress > 0 ? Math.round(local.progress * 100) + '%' : <span className="spin light" />}</b></span>}
                 {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} />}
                 {m.card?.type === 'location' && <LocationCard card={m.card} />}
                 {(m.card?.type === 'offer' || m.card?.type === 'offer_ok') && (
@@ -1076,8 +1148,22 @@ export default function ChatModal() {
                   />
                 )}
                 {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : !m.card && m.body && <span className="bubble-text">{m.body}</span>}
-                <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}{m.mine && !isSaved && !isGroup && <Icon name={m.read ? 'checks' : 'check'} size={15} className={m.read ? 'read' : ''} />}</small>
+                <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}
+                  {local ? (local.status === 'failed' ? <span className="msg-mark bad" role="img" aria-label={t('msgFailed')}>⚠️</span> : <span className="msg-mark" role="img" aria-label={t('msgSending')}>🕒</span>)
+                    : m.mine && !isSaved && <Icon name={!isGroup && m.read ? 'checks' : 'check'} size={15} className={!isGroup && m.read ? 'read' : ''} />}</small>
               </div>
+              {local?.status === 'failed' && (
+                <div className="msg-failed">
+                  <span>{t(ERRORS[local.error] || 'msgFailed')}</span>
+                  <button type="button" onClick={() => { setActiveMsg(''); retry(m.id) }}>{t('msgRetry')}</button>
+                  <button type="button" onClick={() => { setActiveMsg(''); cancel(m.id) }}>{t('delete')}</button>
+                </div>
+              )}
+              {local?.status === 'sending' && !local.posting && active && (
+                <div className="msg-actions">
+                  <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); cancel(m.id) }}><Icon name="close" size={15} /> {t('cancel')}</button>
+                </div>
+              )}
               {!isSaved && !isGroup && m.reactions?.length > 0 && (
                 <div className="react-pills">
                   {m.reactions.map((r) => (
@@ -1087,13 +1173,13 @@ export default function ChatModal() {
                   ))}
                 </div>
               )}
-              {active && (
+              {active && !local && (
                 <div className="msg-actions">
                   {isGroup || isSupport ? (
                     <>
                       {isGroup && <button type="button" className="msg-act reply" onClick={() => startReply(m)}><Icon name="undo" size={15} strokeWidth={2.2} /> {t('replyBtn')}</button>}
                       {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
-                      {m.via === 'ai' && !supportAdmin && m.body && <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); setSafety({ mode: 'report', type: 'ai', id: m.id, context: { place: 'support', question: messages.slice(0, messages.indexOf(m)).filter((x) => x.mine).pop()?.body || '', answer: m.body } }) }}><Icon name="flag" size={15} /> {t('reportBtn')}</button>}
+                      {m.via === 'ai' && !supportAdmin && m.body && <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); setSafety({ mode: 'report', type: 'ai', id: m.id, context: { place: 'support', question: (shown || []).slice(0, shown.indexOf(raw)).filter((x) => x.mine).pop()?.body || '', answer: m.body } }) }}><Icon name="flag" size={15} /> {t('reportBtn')}</button>}
                     </>
                   ) : isSaved ? (
                     <>
@@ -1133,21 +1219,11 @@ export default function ChatModal() {
             <div className="bubble in ai-typing"><span className="bubble-via ai">🤖 {t('supportAiTag')}</span><span className="typing-dots"><i /><i /><i /></span></div>
           </div>
         )}
-        {pending && (
-          <div className="msg-row">
-            <div className="bubble out uploading">
-              <span className="bubble-file">
-                <span className="file-ic progress" style={{ '--p': Math.round(pending.progress * 100) + '%' }}><b>{Math.round(pending.progress * 100)}%</b></span>
-                <span className="file-text"><strong>{pending.name}</strong><em>{t('uploading')} · {fileSize(pending.size)}</em></span>
-              </span>
-            </div>
-          </div>
-        )}
       </div>
 
       {canWrite && (
         <>
-          {messages && messages.length === 0 && !recording && !isSaved && !isGroup && !isSupport && (
+          {shown && shown.length === 0 && !recording && !isSaved && !isGroup && !isSupport && (
             <div className="ai-quick chat-quick">
               {[t('chatQuick1'), t('chatQuick2'), t('chatQuick3')].map((q) => (
                 <button key={q} type="button" className="quick-btn" onClick={() => setText(q)}>{q}</button>
@@ -1214,11 +1290,11 @@ export default function ChatModal() {
               </>
             )}
             {(text.trim() || editing) && !recording ? (
-              <button type="submit" className="chat-send" disabled={busy || (editing && !text.trim() && !editing.media && !editing.listing)} aria-label={t(editing ? 'editSave' : 'aiSend')}>
-                {busy ? <span className="spin light" /> : <Icon name={editing ? 'check' : 'send'} size={21} strokeWidth={2.4} />}
+              <button type="submit" className="chat-send" disabled={!!editing && (busy || (!text.trim() && !editing.media && !editing.listing))} aria-label={t(editing ? 'editSave' : 'aiSend')}>
+                {editing && busy ? <span className="spin light" /> : <Icon name={editing ? 'check' : 'send'} size={21} strokeWidth={2.4} />}
               </button>
             ) : (
-              <VoiceRecorder key={listingId + peer} compact onRecording={setRecording} onSend={sendVoice} busy={busy} />
+              <VoiceRecorder key={listingId + peer} compact onRecording={setRecording} onSend={sendVoice} />
             )}
           </form>
           <input ref={cameraRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { pickMedia(e.target.files?.[0]); e.target.value = '' }} />
@@ -1410,10 +1486,8 @@ export default function ChatModal() {
         <MediaEditor
           file={draft.file}
           kind={draft.kind}
-          busy={busy}
-          progress={progress}
-          error={draftError}
-          onCancel={() => { if (!busy) setDraft(null) }}
+          instant
+          onCancel={() => setDraft(null)}
           onDone={sendEdited}
         />
       )}
@@ -1422,7 +1496,7 @@ export default function ChatModal() {
         <div className="lightbox" onClick={() => setLightbox('')} role="dialog" aria-modal="true">
           <img loading="lazy" decoding="async" src={lightbox} alt="" />
           <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
-            <a className="story-icon" href={lightbox + '?download=photo.jpg'} target="_blank" rel="noopener noreferrer" aria-label="download"><Icon name="download" size={21} /></a>
+            <a className="story-icon" href={lightbox.startsWith('blob:') ? lightbox : lightbox + '?download=photo.jpg'} download="photo.jpg" target="_blank" rel="noopener noreferrer" aria-label="download"><Icon name="download" size={21} /></a>
             <button type="button" className="story-icon" onClick={() => setLightbox('')} aria-label={t('close')}><Icon name="close" size={22} /></button>
           </div>
         </div>

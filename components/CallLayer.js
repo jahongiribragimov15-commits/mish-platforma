@@ -6,6 +6,7 @@ import {
 } from '@/lib/calls'
 import { Avatar } from './ChatModal'
 import Icon from './Icon'
+import { clearNotes } from '@/lib/push'
 
 const clock = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -37,6 +38,8 @@ export default function CallLayer() {
   const [, tick] = useState(0)
 
   useEffect(() => { attachCalls(account, myUid) }, [account, myUid])
+  // Қўнғироқ ойнаси очилди — экрандаги билдиришномаси кераксиз.
+  useEffect(() => { if (s.phase !== 'idle' && s.phase !== 'ended') clearNotes((tag) => tag.startsWith('call|')) }, [s.phase])
 
   useEffect(() => {
     if (s.phase !== 'active') return undefined
