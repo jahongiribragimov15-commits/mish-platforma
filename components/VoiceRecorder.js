@@ -7,6 +7,8 @@ import { startRecorder, peaksOf, toWav } from '@/lib/recorder'
 import Icon from './Icon'
 
 export const MAX_SECONDS = 60
+// Бундан қисқа ёзув — тасодифий босиш, юборилмайди.
+export const MIN_SECONDS = 1
 const LIVE_BARS = 34
 
 // Овоз ёзиш: ● ёзиш → ⏸ пауза (тинглаб кўриш) → ▶ давом эттириш → ↑ юбориш ёки 🗑 ўчириш.
@@ -112,6 +114,7 @@ export default function VoiceRecorder({ value, onChange, onRecording, compact, o
     clearInterval(ref.current.timer)
     const { rate } = rec
     const samples = rec.samples()
+    if (samples.length / rate < MIN_SECONDS) { reset(); setError('voiceShort'); return }
     const voice = { seconds: Math.min(MAX_SECONDS, Math.max(1, Math.round(samples.length / rate))), peaks: peaksOf(samples).join(',') }
     if (isSilent(samples)) { reset(); setError('voiceSilent'); return }
     setError('')

@@ -29,7 +29,9 @@ import StoryViewer from './StoryViewer'
 import { useStoryComposer } from './StoryComposer'
 import { rememberSeen, readSeen } from './StoriesRow'
 import { StorefrontSkeleton } from './Skeleton'
-import { cached, remember } from '@/lib/swr'
+import { cached, remember, forget, localOwner } from '@/lib/swr'
+import { keepPage } from '@/lib/localdb'
+import { useOnline } from '@/lib/net'
 
 const ERRORS = { shops_not_ready: 'shopsNotReady', not_found: 'shopNotFound', not_configured: 'errConfig', network: 'errNetwork' }
 
@@ -86,21 +88,27 @@ function Storefront({ slug, summary, openAccount }) {
   const [viewer, setViewer] = useState(false)
   const [seenAll, setSeenAll] = useState(false)
 
+  const [again, setAgain] = useState(0)
+  useOnline(() => setAgain((n) => n + 1))
+  useEffect(() => { keepPage('/shop/' + slug) }, [slug])
+
   useEffect(() => {
     if (!hydrated) return
     let alive = true
     const key = `shop:${slug}:${myUid || ''}`
     const hit = cached(key)
     if (hit) { setShop(hit); setError('') }
+    const by = localOwner()
     api('/api/shops/' + encodeURIComponent(slug), { account }).then((r) => {
-      if (r.ok) remember(key, r.shop)
+      if (r.ok) remember(key, r.shop, by)
+      else if (r.error === 'not_found') forget(key)
       if (!alive) return
       if (r.ok) { setShop(r.shop); setError('') }
       // Тармоқ узилса кешдаги саҳифа қолади; дўкон ўчирилган бўлса — хато кўрсатилади.
       else if (!hit || r.error === 'not_found') { setShop(null); setError(ERRORS[r.error] || 'shopLoadError') }
     })
     return () => { alive = false }
-  }, [slug, hydrated, myUid]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, hydrated, myUid, again]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Дўкон историялари: логотип атрофида ҳалқа; Telegram'дан ?story=1 билан келса — дарҳол очилади.
   const loadStories = async (id, auto) => {

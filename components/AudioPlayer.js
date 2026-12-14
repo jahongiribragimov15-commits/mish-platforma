@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { setAudioSession } from '@/lib/audio'
+import { wavesOf } from '@/lib/recorder'
 import Icon from './Icon'
 
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -39,13 +40,23 @@ export function Waveform({ peaks, progress = 0, onSeek, live }) {
 }
 
 // Овозли хабар плеери: ▶ ‖‖‖‖‖‖ 0:24
-export default function AudioPlayer({ src, seconds, peaks, mine }) {
+// decode — тўлқини сақланмаган бўлса, файлдан ҳисоблансин (чатда). Бошқа жойда фақат эшитилганда.
+export default function AudioPlayer({ src, seconds, peaks, mine, decode }) {
   const audio = useRef(null)
   const [playing, setPlaying] = useState(false)
   const [at, setAt] = useState(0)
   const [broken, setBroken] = useState(false)
   const [total, setTotal] = useState(seconds || 0)
-  const bars = useMemo(() => parsePeaks(peaks, src || ''), [peaks, src])
+  const [real, setReal] = useState(null)
+  const bars = useMemo(() => parsePeaks(real || peaks, src || ''), [real, peaks, src])
+  const needWave = !String(peaks || '').includes(',')
+  const wantWave = needWave && !!src && (!!decode || playing)
+  useEffect(() => {
+    if (!wantWave) return undefined
+    let alive = true
+    wavesOf(src).then((w) => { if (alive && w) setReal(w) })
+    return () => { alive = false }
+  }, [wantWave, src])
 
   useEffect(() => () => { audio.current?.pause() }, [src])
   useEffect(() => { setTotal(seconds || 0) }, [seconds])

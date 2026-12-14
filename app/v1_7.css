@@ -1,0 +1,88 @@
+/* MIŞ v1.7: чат тузатишлари, суҳбатдош профили ва оффлайн бейджи */
+
+/* ---------- Жавоб (иқтибос) блоки ---------- */
+/* iPhone'да тугма матни ўзи кўк бўлади, шунинг учун ранг аниқ берилади. */
+.bubble-reply { color: var(--s-ink); -webkit-appearance: none; appearance: none; }
+.bubble.out .bubble-reply, [data-theme="dark"] .bubble .bubble-reply { color: #fff; background: rgba(0, 0, 0, .28); border-left-color: #fff; }
+.bubble.out .bubble-reply strong, .bubble.out .bubble-reply span,
+[data-theme="dark"] .bubble .bubble-reply strong, [data-theme="dark"] .bubble .bubble-reply span { color: #fff; opacity: 1; }
+
+/* ---------- Хабар менюси: 2 устун ---------- */
+.msg-actions.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; width: min(296px, 86vw); padding: 0; overflow: hidden; border: 1px solid var(--s-hair); border-radius: 16px; background: var(--s-hair); box-shadow: 0 12px 30px -12px rgba(15, 23, 42, .35); }
+.msg-actions.grid .react-bar { grid-column: 1 / -1; width: auto; justify-content: space-between; border-radius: 0; box-shadow: none; background: var(--s-surface); padding: 5px 8px; }
+.msg-actions.grid .msg-act { min-width: 0; min-height: 44px; padding: 0 12px; gap: 9px; border: 0; border-radius: 0; box-shadow: none; background: var(--s-surface); color: var(--s-ink); font-size: 13.5px; text-align: left; white-space: nowrap; }
+.msg-actions.grid .msg-act .ic { flex: none; color: var(--s-accent); }
+.msg-actions.grid .msg-act:active { background: rgba(99, 102, 241, .12); }
+.msg-actions.grid .msg-act.danger, .msg-actions.grid .msg-act.danger .ic { color: #dc2626; }
+/* Тоқ сондаги охирги тугма бутун қаторни эгаллайди (реакциялар қатори бор-йўқлигига қараб). */
+.msg-actions.grid .react-bar ~ .msg-act:last-child:nth-child(even),
+.msg-actions.grid .msg-act:first-child:last-child,
+.msg-actions.grid .msg-act:first-child ~ .msg-act:last-child:nth-child(odd) { grid-column: 1 / -1; }
+[data-theme="dark"] .msg-actions.grid .msg-act { color: var(--s-ink); }
+[data-theme="dark"] .msg-actions.grid .msg-act .ic { color: #a5b4fc; }
+[data-theme="dark"] .msg-actions.grid .msg-act.danger, [data-theme="dark"] .msg-actions.grid .msg-act.danger .ic { color: #f87171; }
+
+/* ---------- Суҳбатдош профили ---------- */
+.pp { position: relative; }
+.pp-x { position: absolute; top: 12px; right: 12px; z-index: 3; }
+.pp-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 18px; }
+.pp-head { display: grid; justify-items: center; gap: 5px; text-align: center; }
+.pp-ava { padding: 4px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); line-height: 0; }
+.pp-ava .avatar { border: 3px solid var(--s-surface); box-sizing: border-box; object-fit: cover; }
+.pp-head h2 { display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; margin: 6px 0 0; font-size: 22px; color: var(--s-ink); }
+.pp-head h2 span { overflow-wrap: anywhere; }
+.pp-seen, .pp-real, .pp-about { margin: 0; font-size: 13.5px; color: var(--s-ink-2); }
+.pp-seen.on { color: #047857; font-weight: 800; }
+.pp-seen.on::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+[data-theme="dark"] .pp-seen.on { color: #34d399; }
+.pp-head .uname-chip { margin: 2px auto; }
+.pp-contact { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin-top: 5px; padding: 0 16px; border: 1.5px solid #c9a45c; border-radius: 999px; background: var(--sc-navy); color: var(--sc-gold-ink); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.pp-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pp-acts button { display: grid; justify-items: center; align-content: center; gap: 5px; min-width: 0; min-height: 70px; padding: 8px 4px; border: 1px solid var(--s-hair); border-radius: 16px; background: rgba(99, 102, 241, .08); color: var(--s-accent); font: inherit; font-size: 12.5px; font-weight: 800; line-height: 1.2; cursor: pointer; }
+.pp-acts button.danger { background: rgba(220, 38, 38, .08); color: #dc2626; }
+.pp-acts button:disabled { opacity: .45; }
+.pp-acts button:active, .pp-contact:active, .pp-shop:active { transform: scale(.97); }
+[data-theme="dark"] .pp-acts button { background: rgba(165, 180, 252, .12); color: #c7d2fe; }
+[data-theme="dark"] .pp-acts button.danger { background: rgba(248, 113, 113, .13); color: #fca5a5; }
+.pp-risk { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: -8px; }
+.pp-risk button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border: 1px solid rgba(220, 38, 38, .35); border-radius: 14px; background: none; color: #dc2626; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+[data-theme="dark"] .pp-risk button { color: #fca5a5; }
+.pp-shop { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--s-hair); border-radius: 16px; color: var(--s-ink); text-decoration: none; background: linear-gradient(90deg, rgba(201, 164, 92, .16), transparent); }
+.pp-shop img, .pp-shop-ph { flex: none; width: 46px; height: 46px; border-radius: 13px; object-fit: cover; }
+.pp-shop-ph, .pp-card-ph { display: grid; place-items: center; background: rgba(99, 102, 241, .12); color: var(--s-accent); }
+.pp-shop-text { flex: 1; min-width: 0; display: grid; }
+.pp-shop em { font-style: normal; font-size: 12px; color: var(--s-ink-2); }
+.pp-shop strong { display: flex; align-items: center; gap: 4px; font-size: 15.5px; overflow-wrap: anywhere; }
+.pp-sec { min-width: 0; }
+.pp-sec h3 { margin: 0 0 9px; font-size: 15.5px; color: var(--s-ink); }
+.pp-sec b { color: var(--s-ink-2); font-weight: 700; }
+.pp-cards { display: flex; gap: 10px; padding-bottom: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.pp-cards::-webkit-scrollbar, .pp-tabs::-webkit-scrollbar { display: none; }
+.pp-card { flex: 0 0 132px; display: grid; align-content: start; gap: 3px; color: var(--s-ink); text-decoration: none; scroll-snap-align: start; }
+.pp-card img, .pp-card-ph { width: 132px; height: 99px; border-radius: 14px; object-fit: cover; }
+.pp-card strong { font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pp-card em { font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--s-accent); }
+[data-theme="dark"] .pp-card em { color: #a5b4fc; }
+.pp-tabs { display: flex; gap: 6px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+.pp-tabs button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--s-hair); border-radius: 999px; background: none; color: var(--s-ink-2); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.pp-tabs button[aria-selected="true"] { border-color: transparent; background: #4f46e5; color: #fff; }
+.pp-tabs button[aria-selected="true"] b { color: #fff; }
+.pp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; border-radius: 14px; overflow: hidden; }
+.pp-grid button { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: rgba(99, 102, 241, .1); cursor: pointer; }
+.pp-grid img, .pp-grid video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pp-grid video { pointer-events: none; }
+.pp-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .3); }
+.pp-list { display: grid; gap: 6px; }
+.pp-voice { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border: 1px solid var(--s-hair); border-radius: 14px; }
+.pp-voice .audio-player.v14 { flex: 1; max-width: none; min-width: 0; }
+.pp-list small { flex: none; font-size: 12px; color: var(--s-ink-2); }
+.pp-row { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 1px solid var(--s-hair); border-radius: 14px; background: none; color: var(--s-ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.pp-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-row .ic { flex: none; color: var(--s-accent); }
+.pp-none, .pp-wait { margin: 0; font-size: 13.5px; color: var(--s-ink-2); text-align: center; }
+
+/* ---------- Оффлайн режим ---------- */
+/* Экран тепасига ёпишган кичик белги: сарлавҳа ва тугмаларни тўсмайди. */
+.off-badge { position: fixed; top: env(safe-area-inset-top); left: 50%; z-index: 220; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px; height: 15px; padding: 0 10px 1px; border-radius: 0 0 9px 9px; background: #0F1E3D; color: #fde68a; font-size: 10.5px; font-weight: 800; line-height: 1; white-space: nowrap; pointer-events: none; }
+[data-theme="dark"] .off-badge { background: #fde68a; color: #0F1E3D; }
+.off-badge i { width: 6px; height: 6px; border-radius: 50%; background: #f59e0b; }

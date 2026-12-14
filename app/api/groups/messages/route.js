@@ -5,6 +5,7 @@ import { getProfile } from '@/lib/server/profiles'
 import { readContent } from '@/lib/server/chat'
 import { q, failWith, membership, groupRow, membersInfo, pubGroupMessage, groupQuotes, fullName, UUID_RE } from '@/lib/server/groups'
 import { activeGroupCall } from '@/lib/server/calls'
+import { dropMessageFiles } from '@/lib/server/messageDelete'
 import { notifyGroup, kindOfRow } from '@/lib/server/notify'
 
 export const dynamic = 'force-dynamic'
@@ -104,4 +105,23 @@ async function notifyMembers(groupId, me, row) {
   const caughtUp = prev ? `&last_read_at=gte.${enc(prev.created_at)}` : ''
   const list = await q(`/group_members?group_id=eq.${enc(groupId)}&uid=neq.${enc(me)}${caughtUp}&select=uid&limit=15`).catch(() => [])
   await notifyGroup(g, list.map((m) => m.uid), row.sender_name || 'MIŞ', kindOfRow(row))
+}
+
+// v1.7: гуруҳдаги ўз хабарини ўчириш (?id=<хабар>). Тизим хабарлари ўчирилмайди.
+export async function DELETE(req) {
+  const { me, error } = await guard(req)
+  if (error) return error
+  if (!(await rateLimit('grp-del:' + me.uid, 60, 60000))) return fail('too_many', 429)
+  const id = new URL(req.url).searchParams.get('id') || ''
+  if (!UUID_RE.test(id)) return fail('bad_input')
+  try {
+    const mine = `/group_messages?id=eq.${id}&sender_uid=eq.${enc(me.uid)}&kind=eq.text`
+    const m = (await q(mine + '&select=*&limit=1'))[0]
+    if (!m) return Response.json({ ok: true })
+    await q(mine, { method: 'DELETE' })
+    after(() => dropMessageFiles(m).catch(() => null))
+    return Response.json({ ok: true })
+  } catch (e) {
+    return failWith(e)
+  }
 }

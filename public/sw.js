@@ -1,7 +1,19 @@
-// MIŞ PWA Service Worker — v1.6
-// HTML, CSS ва JS кешланмайди: ҳаммаси фақат тармоқдан олинади, шунда эски саҳифа
-// билан янги файллар (Safari'да CSS'сиз саҳифа) аралашиб кетмайди.
-// `_next/static` файллари номида хеш бор — уларни браузернинг ўз HTTP кеши сақлайди.
+// MIŞ PWA Service Worker — v1.7
+// Илова қобиғи (HTML ва унинг JS/CSS файллари) ҳамда очиқ расмлар телефонда сақланади:
+// илова дарҳол очилади ва интернетсиз ҳам ишлайди.
+// ҚОИДА: HTML фақат унинг ҲАММА JS/CSS файли сақлангандан кейин алмаштирилади — эски ва янги файллар аралашмайди.
+// API жавоблари бу ерга ҲЕЧ ҚАЧОН тушмайди (уларни илова ўзи IndexedDB'га ёзади, lib/localdb.js).
+
+const STATIC = 'mish-static-v1' // /_next/static/* — номида хеш бор, ўзгармайди
+const PAGES = 'mish-pages-v1' // саҳифа HTML'и ва файллари рўйхати
+const IMAGES = 'mish-img-v1' // очиқ расмлар (эълон, дўкон)
+const CHAT_MEDIA = 'mish-chat-' // чат расмлари: илова айтганлари, чиқишда ўчади (lib/localdb.js)
+const DEV = self.location.search === '?dev' // ишлаб чиқиш серверида кэш йўқ
+
+const SHELLS = ['/', '/shops'] // ҳаммага бир хил статик саҳифалар: аввал кэш, янгиси орқада
+const SHELL_AGE = 7 * 86400000 // бундан эски қобиқ аввал тармоқдан сўралади
+const PAGE_RE = /^\/(shop|listing)\/[A-Za-z0-9_-]+$/
+const MEDIA_RE = /\/storage\/v1\/(object|render\/image)\/public\/([a-z0-9_-]+)\//i
 
 // Интернет йўқ бўлганда кўрсатиладиган саҳифа: стиллари ичида, ҳеч қандай файлга боғлиқ эмас.
 const OFFLINE_HTML = `<!doctype html>
@@ -39,26 +51,166 @@ self.addEventListener('install', () => {
   self.skipWaiting()
 })
 
-// Аввалги версиялар сақлаган ҳамма кеш ўчирилади.
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  )
+  event.waitUntil((async () => {
+    const keep = DEV ? [] : [STATIC, PAGES, IMAGES]
+    await Promise.all((await caches.keys()).filter((k) => !keep.includes(k) && (DEV || !k.startsWith(CHAT_MEDIA))).map((k) => caches.delete(k)))
+    await self.clients.claim()
+  })())
 })
 
-// Фақат саҳифа очиш (navigation) ушланади: тармоқдан, интернет йўқ бўлса офлайн саҳифа.
-// CSS, JS, расм ва API сўровларига service worker аралашмайди.
+const offlinePage = () => new Response(OFFLINE_HTML, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
+const ageOf = (res) => Date.now() - Number(res.headers.get('x-mish-at') || 0)
+
+// HTML ичидаги ҳамма JS/CSS манзили (тег ва Next.js маълумотлари ичидан).
+function assetsOf(html) {
+  const list = html.match(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[^"'\\\s)<>]+/g) || []
+  return [...new Set(list.map((u) => new URL(u.startsWith('/') ? u : '/_next/' + u, self.location.origin).href))].filter((u) => /\.(js|css|woff2?)(\?|$)/.test(u))
+}
+
+// Саҳифани сақлаш: аввал ҳамма файли, охирида HTML. Битта файл юкланмаса — эскиси қолади.
+async function savePage(path, res) {
+  if (!res.ok || res.redirected || !/text\/html/.test(res.headers.get('content-type') || '')) return
+  const html = await res.text()
+  const assets = assetsOf(html)
+  if (!assets.length) return
+  const files = await caches.open(STATIC)
+  await Promise.all(assets.map(async (u) => {
+    if (await files.match(u, { ignoreVary: true })) return
+    const r = await fetch(u)
+    if (!r.ok) throw new Error('asset ' + r.status)
+    await files.put(u, r)
+  }))
+  const pages = await caches.open(PAGES)
+  await pages.delete(path)
+  await pages.put(path, new Response(html, { headers: {
+    'Content-Type': 'text/html; charset=utf-8', 'x-mish-at': String(Date.now()), 'x-mish-assets': JSON.stringify(assets.map((u) => u.slice(self.location.origin.length))),
+    'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin',
+  } }))
+  await trim(files, pages)
+}
+
+// Кўпи билан 30 та эълон/дўкон саҳифаси; ҳеч бир саҳифага керак бўлмаган эски JS/CSS ўчади.
+async function trim(files, pages) {
+  const extra = (await pages.keys()).filter((r) => PAGE_RE.test(new URL(r.url).pathname))
+  await Promise.all(extra.slice(0, -30).map((r) => pages.delete(r)))
+  const all = await files.keys()
+  if (all.length < 160) return
+  const used = new Set()
+  for (const p of await pages.matchAll()) { try { JSON.parse(p.headers.get('x-mish-assets') || '[]').forEach((u) => used.add(u)) } catch {} }
+  // Янги қўшилганлари (очиқ турган саҳифаники бўлиши мумкин) қолади.
+  await Promise.all(all.slice(0, -60).filter((r) => { const u = new URL(r.url); return !used.has(u.pathname + u.search) }).map((r) => files.delete(r)))
+}
+
+const refreshing = new Map()
+function refresh(path) {
+  if (!refreshing.has(path)) {
+    refreshing.set(path, fetch(path, { cache: 'no-store', credentials: 'same-origin' })
+      .then((r) => savePage(path, r)).catch(() => {}).finally(() => refreshing.delete(path)))
+  }
+  return refreshing.get(path)
+}
+
+async function navigate(event, path) {
+  const known = !DEV && (SHELLS.includes(path) || PAGE_RE.test(path))
+  const old = known ? await caches.match(path, { cacheName: PAGES, ignoreVary: true }) : null
+  if (old && SHELLS.includes(path) && ageOf(old) < SHELL_AGE) {
+    event.waitUntil(refresh(path))
+    return old
+  }
+  const fresh = fetch(event.request, { cache: 'no-store' })
+  const save = fresh.then((r) => (known ? savePage(path, r.clone()) : null))
+  event.waitUntil(save.catch(() => {}))
+  try {
+    if (!old) return await fresh
+    // Сақлангани бор: тармоқ 3 сонияда жавоб бермаса, ўша очилади.
+    return await Promise.race([fresh, new Promise((_, no) => { setTimeout(no, 3000) })])
+  } catch {
+    return old || offlinePage()
+  }
+}
+
+async function staticFile(req) {
+  const files = await caches.open(STATIC)
+  const hit = await files.match(req, { ignoreVary: true })
+  if (hit) return hit
+  const res = await fetch(req)
+  if (res.ok) files.put(req, res.clone()).catch(() => {})
+  // Сервер бу файлни билмайди: қобиқ эскирган — кейинги очилишда тармоқдан олинади.
+  else if (res.status === 404) caches.delete(PAGES)
+  return res
+}
+
+// Браузер кэшидаги нусха CORS'сиз сақланган бўлса, биринчи уриниш ўтмайди — сервердан янгиси олинади.
+const corsImage = (u) => fetch(u, { mode: 'cors', credentials: 'omit' }).catch(() => fetch(u, { mode: 'cors', credentials: 'omit', cache: 'reload' }))
+
+async function image(req, bucket) {
+  const hit = await caches.match(req.url, { ignoreVary: true })
+  if (hit) return hit
+  // Чат ва seyf расмлари бу ерда сақланмайди (чатникини илова 'mish-media' билан алоҳида сўрайди).
+  if (bucket === 'chat-media') return fetch(req)
+  let res
+  try { res = await corsImage(req.url) } catch { return fetch(req) }
+  if (res.ok && Number(res.headers.get('content-length') || 0) < 1500000) {
+    const copy = res.clone()
+    caches.open(IMAGES).then(async (c) => {
+      await c.put(req.url, copy)
+      const keys = await c.keys()
+      if (keys.length > 220) await Promise.all(keys.slice(0, 40).map((k) => c.delete(k)))
+    }).catch(() => {})
+  }
+  return res
+}
+
+// Иловадаги логотип ва белгилар: тармоқдан, интернет йўқ бўлса — сақлангани.
+async function ownImage(req) {
+  const cache = await caches.open(IMAGES)
+  try {
+    const res = await fetch(req)
+    if (res.ok) cache.put(req, res.clone()).catch(() => {})
+    return res
+  } catch (e) {
+    const hit = await cache.match(req, { ignoreVary: true })
+    if (hit) return hit
+    throw e
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request
-  if (req.mode !== 'navigate' || req.method !== 'GET') return
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  const local = url.origin === self.location.origin
+  if (req.mode === 'navigate') { if (local) event.respondWith(navigate(event, url.pathname)); return }
+  if (DEV) return
+  if (local && url.pathname.startsWith('/_next/static/')) { event.respondWith(staticFile(req)); return }
+  if (local && req.destination === 'image' && /^\/(icons\/)?[\w-]+\.(svg|png)$/.test(url.pathname)) { event.respondWith(ownImage(req)); return }
+  const media = req.destination === 'image' && !local && MEDIA_RE.exec(url.pathname)
+  if (media) event.respondWith(image(req, media[2]))
+})
 
-  event.respondWith(
-    fetch(req, { cache: 'no-store' }).catch(
-      () => new Response(OFFLINE_HTML, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
-    )
-  )
+// Илова сўрови: саҳифани ёки чатнинг охирги расмларини сақлаш.
+async function keepMedia(name, urls) {
+  const cache = await caches.open(name)
+  for (const u of urls) {
+    if (!MEDIA_RE.test(u) || (await cache.match(u, { ignoreVary: true }))) continue
+    const r = await corsImage(u).catch(() => null)
+    if (r?.ok && Number(r.headers.get('content-length') || 0) < 1500000) await cache.put(u, r)
+  }
+  const keys = await cache.keys()
+  if (keys.length > 160) await Promise.all(keys.slice(0, 40).map((k) => cache.delete(k)))
+}
+self.addEventListener('message', (event) => {
+  const d = event.data || {}
+  if (DEV) return
+  if (d.type === 'mish-page' && (SHELLS.includes(d.path) || PAGE_RE.test(d.path))) {
+    event.waitUntil((async () => {
+      const old = await caches.match(d.path, { cacheName: PAGES, ignoreVary: true })
+      if (!old || ageOf(old) > 86400000) await refresh(d.path)
+    })())
+  } else if (d.type === 'mish-media' && String(d.cache).startsWith(CHAT_MEDIA) && Array.isArray(d.urls)) {
+    event.waitUntil(keepMedia(d.cache, d.urls.slice(0, 12).map(String)).catch(() => {}))
+  }
 })
 
 // ---------- v1.6: Web Push ----------

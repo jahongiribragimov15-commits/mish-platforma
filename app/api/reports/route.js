@@ -46,10 +46,11 @@ export async function POST(req) {
       // Фақат ўзига келган хабар устидан шикоят қилиш мумкин.
       if (!me) return fail('auth', 401)
       if (!/^[0-9a-f-]{36}$/i.test(target)) return fail('bad_input')
-      const m = await one(`/messages?id=eq.${target}&receiver_uid=eq.${encodeURIComponent(me.uid)}&select=sender_uid,body&limit=1`)
+      const m = await one(`/messages?id=eq.${target}&receiver_uid=eq.${encodeURIComponent(me.uid)}&select=*&limit=1`)
       if (!m) return fail('not_found', 404)
       targetUid = m.sender_uid
-      b.details = clip(m.body, 300) + (b.details ? ' | ' + b.details : '')
+      // Хабар кейин ўчирилса ҳам, файли ва манзили далил сифатида қолади (lib/server/messageDelete.js).
+      b.details = [m.media_url || m.voice_url, clip(m.body, 300), b.details].filter(Boolean).join(' | ')
     } else if (type === 'user') {
       targetUid = target
     }

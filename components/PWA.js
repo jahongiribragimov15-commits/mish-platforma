@@ -2,6 +2,8 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { useStore } from '@/lib/store'
 import { pushState, pushKey, enablePush, disablePush } from '@/lib/push'
+import { useOffline } from '@/lib/net'
+import { keepPage } from '@/lib/localdb'
 import Icon from './Icon'
 
 const PWAContext = createContext(null)
@@ -22,6 +24,7 @@ if (typeof window !== 'undefined') {
 
 export function PWAProvider({ children }) {
   const { t, lang, account, myUid, showNotice } = useStore()
+  const offline = useOffline()
   const [push, setPush] = useState('none')
   const [pushBar, setPushBar] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
@@ -33,10 +36,13 @@ export function PWAProvider({ children }) {
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+      // Ишлаб чиқиш серверида (npm run dev) файллар номи ўзгармайди — у ерда кэш ўчирилган.
+      navigator.serviceWorker.register(process.env.NODE_ENV === 'production' ? '/sw.js' : '/sw.js?dev', { updateViaCache: 'none' }).then((reg) => {
         // Илова фонга ўтиб қайтганда ҳам янги версия текширилади.
         document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}) })
       }).catch(() => {})
+      // Бош саҳифа қобиғи: кейинги сафар телефон хотирасидан очилади.
+      keepPage('/')
     }
     const ua = window.navigator.userAgent || ''
     // iPad (iPadOS 13+) ўзини Mac деб танитади.
@@ -125,6 +131,8 @@ export function PWAProvider({ children }) {
   return (
     <PWAContext.Provider value={{ installed, showInstall, isIOS, push: { state: push, bar: pushBar, busy: pushBusy, on: turnPushOn, off: turnPushOff, hide: hidePush } }}>
       {children}
+
+      {offline && <div className="off-badge" role="status"><i aria-hidden="true" />{t('offlineBadge')}</div>}
 
       {pushBar && (
         <div className="install-bar push-bar" role="region" aria-label={t('pushTitle')}>

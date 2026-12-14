@@ -8,7 +8,9 @@ import ShopCard from './ShopCard'
 import ShopGlyph from './ShopGlyph'
 import Icon from './Icon'
 import { CategoryTile } from './CategoryIcons'
-import { cached, remember } from '@/lib/swr'
+import { cached, remember, localOwner } from '@/lib/swr'
+import { useOnline } from '@/lib/net'
+import { keepPage } from '@/lib/localdb'
 import PageShell from './PageShell'
 import ShopEditor from './ShopEditor'
 import { Pager } from './Pagination'
@@ -43,7 +45,11 @@ function Shops({ openAccount }) {
     if (new URLSearchParams(window.location.search).get('manage')) setWantManage(true)
   }, [])
 
+  useEffect(() => { keepPage('/shops') }, [])
+  useOnline(() => setVersion((v) => v + 1))
+
   useEffect(() => {
+    if (!hydrated) return undefined // аввал телефонда сақлангани хотирага олинади
     let alive = true
     const params = new URLSearchParams({ page: String(page), category, q: q.trim(), region, district, ...(verified ? { verified: '1' } : {}) })
     const url = '/api/shops?' + params.toString()
@@ -51,14 +57,15 @@ function Shops({ openAccount }) {
     const hit = cached(url)
     if (hit) apply(hit)
     const timer = setTimeout(async () => {
+      const by = localOwner()
       const r = await api(url)
-      if (r.ok) remember(url, { shops: r.shops, hasMore: r.hasMore })
+      if (r.ok) remember(url, { shops: r.shops, hasMore: r.hasMore }, by)
       if (!alive) return
       if (r.ok) apply(r)
       else if (!hit) { setList([]); setHasMore(false); setError(ERRORS[r.error] || 'shopLoadError') }
     }, q ? 350 : 0)
     return () => { alive = false; clearTimeout(timer) }
-  }, [page, category, q, region, district, verified, version])
+  }, [page, category, q, region, district, verified, version, hydrated])
 
   // Ўз дўконим. Юклашда хато бўлса undefined қолади — бўш форма мавжуд дўкон устига ёзилмайди.
   const loadMine = useCallback(async () => {

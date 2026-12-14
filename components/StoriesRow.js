@@ -7,7 +7,7 @@ import Icon, { VerifiedTick } from './Icon'
 import StoryViewer, { ShopAvatar } from './StoryViewer'
 import { useStoryComposer } from './StoryComposer'
 import { useFollows } from '@/lib/follows'
-import { cached, remember } from '@/lib/swr'
+import { cached, remember, localOwner } from '@/lib/swr'
 import { officialGroup } from '@/lib/officialStory'
 
 const SEEN_KEY = 'mish_seen_stories'
@@ -41,9 +41,10 @@ export default function StoriesRow({ onNeedLogin }) {
     const apply = (r) => { setGroups(r.shops || []); setMine(r.mine || null); setOfficial(r.official || []) }
     const hit = cached(key)
     if (hit) apply(hit)
+    const by = localOwner()
     const r = await api('/api/stories', { account })
     if (r.ok) {
-      remember(key, { shops: r.shops, mine: r.mine, official: r.official })
+      remember(key, { shops: r.shops, mine: r.mine, official: r.official }, by)
       apply(r)
       // v18: бошқа қурилмада кўрилган историялар ҳам кулранг ҳалқада чиқади.
       if (r.seen?.length) { r.seen.forEach(rememberSeen); setSeen(readSeen()) }

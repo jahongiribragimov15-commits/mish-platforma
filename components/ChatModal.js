@@ -9,12 +9,13 @@ import { compressImage } from '@/lib/image'
 import AudioPlayer from './AudioPlayer'
 import VoiceRecorder from './VoiceRecorder'
 import MediaEditor from './MediaEditor'
-import SocialLinks from './SocialLinks'
+import PeerProfile from './PeerProfile'
+import { readChat, keepChat, dropChat } from '@/lib/localdb'
+import { useOffline, useOnline } from '@/lib/net'
 import { SafetySheet } from './SafetyActions'
 import Icon, { VerifiedTick } from './Icon'
 import { useFullScreen } from '@/lib/useFullScreen'
 import { ChatSkeleton } from './Skeleton'
-import { UsernameChip } from './UsernameField'
 import VaultLogo from './VaultLogo'
 import PinFlow from './PinPad'
 import ChatStoriesBar from './ChatStoriesBar'
@@ -289,6 +290,9 @@ export default function ChatModal() {
   threadRef.current = open ? thread : ''
   const loadSeq = useRef({ last: 0, shown: 0 })
   const loadedAt = useRef(0)
+  const infoRef = useRef(null) // { thread, peer, deal } — телефонда сақлаш учун
+  const offline = useOffline()
+  const goneRef = useRef(new Set()) // ўчирилган хабарлар: кеч келган эски рўйхат уларни қайтармасин
   const aiTimer = useRef(0)
   const dealRef = useRef({ key: '', id: '' })
   const outbox = useOutbox()
@@ -327,7 +331,16 @@ export default function ChatModal() {
       if (seq < loadSeq.current.shown) return
       loadSeq.current.shown = seq
       loadedAt.current = startedAt
-      setMessages(list)
+      const next = goneRef.current.size ? list.filter((m) => !goneRef.current.has(m.id)) : list
+      setMessages(next)
+      return next
+    }
+    // v1.7: телефон хотирасига (seyf, яширин чат ва админ ёзишмаси сақланмайди).
+    const keep = (list, info) => {
+      const key = threadOf(listingId, peer)
+      if (info) infoRef.current = { thread: key, ...info }
+      if (!list || chat?.fromHidden || infoRef.current?.thread !== key || (listingId === SUPPORT_ID && peer !== SUPPORT_UID)) return
+      keepChat(myUid, key, { messages: list, peer: infoRef.current.peer, deal: infoRef.current.deal })
     }
     if (listingId === SAVED_ID) {
       const r = await api('/api/saved', { account })
@@ -343,7 +356,7 @@ export default function ChatModal() {
       const r = await api(`/api/groups/messages?id=${encodeURIComponent(peer)}${withInfo ? '&info=1' : '&call=1'}`, { account })
       if (away()) return
       if (r.ok) {
-        show(r.messages)
+        keep(show(r.messages), withInfo && { peer: r.group ? { ...r.group, call: null } : null, deal: null })
         if (withInfo) setPeerData(r.group || null)
         else if (r.group) setPeerData((d) => (d ? { ...d, call: r.group.call || null } : d))
         setError('')
@@ -353,11 +366,12 @@ export default function ChatModal() {
     const r = await api(`/api/chat?listing=${encodeURIComponent(listingId)}&peer=${encodeURIComponent(peer)}${withInfo ? '&info=1' : ''}`, { account })
     if (away()) return
     if (r.ok) {
-      show(r.messages)
+      if (r.blocked) { show(r.messages); dropChat(myUid, threadOf(listingId, peer)) }
+      else keep(show(r.messages), withInfo && { peer: r.peer || null, deal: r.deal || null })
       if (withInfo) { setPeerData(r.peer || null); setDeal(r.deal || null) }
       setError('')
     } else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
-  }, [listingId, peer, account])
+  }, [listingId, peer, account, chat?.fromHidden])
 
   useEffect(() => {
     if (!open) return
@@ -388,11 +402,23 @@ export default function ChatModal() {
       const back = chat?.view === 'hidden'
       setView(back ? 'hidden' : '')
       if (back) loadHiddenRef.current?.()
-      refreshInbox().then((r) => { setInboxLoaded(true); if (r && !r.ok) setError(ERRORS[r.error] || 'chatError') })
+      // Интернетсиз сақланган рўйхат кўринаверади (тепада «Offlayn rejim» белгиси бор).
+      refreshInbox().then((r) => { setInboxLoaded(true); if (r && !r.ok && !(r.error === 'network' && inbox.threads.length)) setError(ERRORS[r.error] || 'chatError') })
       return
     }
     // «Saqlangan xabarlar»ни фақат шу қурилма ўзгартиради — тез-тез сўраш шарт эмас.
     if (listingId === SAVED_ID) { load(); return }
+    // Аввал телефонда сақлангани, кейин сервердаги янгиси.
+    const key = threadOf(listingId, peer)
+    if (!chat?.fromHidden) {
+      readChat(myUid, key).then((old) => {
+        if (!old?.messages || threadRef.current !== key || loadedAt.current) return
+        infoRef.current = { thread: key, peer: old.peer, deal: old.deal }
+        setMessages((now) => now || old.messages.filter((m) => !goneRef.current.has(m.id)))
+        setPeerData((now) => now || old.peer || null)
+        setDeal((now) => now || old.deal || null)
+      })
+    }
     load(true).then(() => refreshInbox())
     const id = setInterval(() => { if (document.visibilityState === 'visible') load() }, 4000)
     return () => clearInterval(id)
@@ -401,9 +427,14 @@ export default function ChatModal() {
   useEffect(() => {
     // Юборилмай қолган хабар остида тугмалар чиқади — улар ҳам кўриниши керак.
     const n = (shown?.length || 0) + (shown || []).filter((m) => m.local?.status === 'failed').length
-    if (n !== countRef.current && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
+    if (n > countRef.current && bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
     countRef.current = n
   }, [shown])
+
+  // Очилган меню экран остида қолиб кетмасин.
+  useEffect(() => {
+    if (activeMsg) document.getElementById('msg-' + activeMsg)?.querySelector('.msg-actions')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [activeMsg])
 
   // Сервер рўйхатида пайдо бўлган хабар навбатдан олинади.
   useEffect(() => {
@@ -426,6 +457,9 @@ export default function ChatModal() {
     document.addEventListener('visibilitychange', clear)
     return () => document.removeEventListener('visibilitychange', clear)
   }, [open, thread])
+
+  // Интернет қайтди — чат дарҳол янгиланади (суҳбатдош маълумоти билан).
+  useOnline(() => { if (open && inThread && peer && !isSaved) load(true) })
 
   // v1.6: push келди — очиқ чат 4 сония кутмасдан янгиланади.
   useEffect(() => {
@@ -672,6 +706,20 @@ export default function ChatModal() {
     tapRef.current = { id: m.id, at: now }
     setActiveMsg((v) => (v === m.id ? '' : m.id))
   }
+  // v1.7: ўз хабарини 1 босишда икки томондан ўчириш. Экрандан дарҳол олинади, хатода қайтади.
+  const canRemove = (m) => m.mine && !m.system && !isSupport && (!m.card || m.card.type === 'location')
+  const removeMsg = async (m) => {
+    setActiveMsg('')
+    if (replyTo?.id === m.id) setReplyTo(null)
+    if (editing?.id === m.id) cancelEdit()
+    goneRef.current.add(m.id)
+    cancel(m.id)
+    setMessages((list) => (list || []).filter((x) => x.id !== m.id).map((x) => (x.reply?.id === m.id ? { ...x, reply: null } : x)))
+    const r = await api((isGroup ? '/api/groups/messages?id=' : '/api/chat?id=') + encodeURIComponent(m.id), { account, method: 'DELETE', timeout: 25000 })
+    if (!r.ok) { goneRef.current.delete(m.id); showNotice(t(ERRORS[r.error] || 'msgDeleteFailed'), 'error') }
+    load()
+    refreshInbox()
+  }
   const removeSaved = async (m) => {
     setActiveMsg('')
     if (!window.confirm(t('savedDeleteAsk'))) return
@@ -728,7 +776,7 @@ export default function ChatModal() {
         <span className="thread-last">
           {savedLocked || inbox.saved?.locked
             ? <><Icon name="lock" size={13} /> {t('vaultLockedLine')}</>
-            : inbox.saved?.at ? lastLine(t, inbox.saved) : t('savedSub')}
+            : inbox.saved?.at && 'last' in inbox.saved ? lastLine(t, inbox.saved) : t('savedSub')}
         </span>
       </span>
       <span className="thread-side">
@@ -1080,7 +1128,7 @@ export default function ChatModal() {
             <button type="button" className="btn btn-ghost sm" onClick={() => unblockPerson(peer)}>{t('unblock')}</button>
           </div>
         )}
-        {canWrite && shown === null && !error && <ChatSkeleton bubbles />}
+        {canWrite && shown === null && !error && (offline ? <div className="chat-empty"><span className="chat-empty-ic"><Icon name="chat" size={28} /></span><p>{t('offlineNoData')}</p></div> : <ChatSkeleton bubbles />)}
         {canWrite && shown && shown.length === 0 && (isSaved ? (
           <div className="chat-empty saved-empty"><SavedAvatar size={72} /><strong>{t('savedMessages')}</strong><p>{t('savedEmpty')}</p></div>
         ) : (
@@ -1133,7 +1181,7 @@ export default function ChatModal() {
                 )}
                 {m.media && <MessageMedia media={m.media} local={local} onOpen={setLightbox} t={t} />}
                 {visual && local?.status === 'sending' && <span className="bubble-load" style={{ '--p': Math.round(local.progress * 100) + '%' }}><b>{local.progress > 0 ? Math.round(local.progress * 100) + '%' : <span className="spin light" />}</b></span>}
-                {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} />}
+                {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} decode />}
                 {m.card?.type === 'location' && <LocationCard card={m.card} />}
                 {(m.card?.type === 'offer' || m.card?.type === 'offer_ok') && (
                   <OfferCard
@@ -1174,11 +1222,12 @@ export default function ChatModal() {
                 </div>
               )}
               {active && !local && (
-                <div className="msg-actions">
+                <div className="msg-actions grid">
                   {isGroup || isSupport ? (
                     <>
                       {isGroup && <button type="button" className="msg-act reply" onClick={() => startReply(m)}><Icon name="undo" size={15} strokeWidth={2.2} /> {t('replyBtn')}</button>}
                       {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
+                      {canRemove(m) && <button type="button" className="msg-act danger" onClick={() => removeMsg(m)}><Icon name="trash" size={16} /> {t('delete')}</button>}
                       {m.via === 'ai' && !supportAdmin && m.body && <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); setSafety({ mode: 'report', type: 'ai', id: m.id, context: { place: 'support', question: (shown || []).slice(0, shown.indexOf(raw)).filter((x) => x.mine).pop()?.body || '', answer: m.body } }) }}><Icon name="flag" size={15} /> {t('reportBtn')}</button>}
                     </>
                   ) : isSaved ? (
@@ -1206,6 +1255,7 @@ export default function ChatModal() {
                       <button type="button" className="msg-act vault" onClick={() => toSaved(m)}><Icon name="lock" size={15} strokeWidth={2.1} /> {t('savedForward')}</button>
                       {m.body && <button type="button" className="msg-act" onClick={() => copyText(m)}><Icon name="copy" size={15} /> {t('copyText')}</button>}
                       {canEdit(m) && <button type="button" className="msg-act" onClick={() => startEdit(m)}><Icon name="pen" size={15} /> {t('editMsg')}</button>}
+                      {canRemove(m) && <button type="button" className="msg-act danger" onClick={() => removeMsg(m)}><Icon name="trash" size={16} /> {t('delete')}</button>}
                       {!m.mine && <button type="button" className="msg-act danger" onClick={() => setSafety({ mode: 'report', type: 'message', id: m.id })}><Icon name="flag" size={15} /> {t('reportBtn')}</button>}
                     </>
                   )}
@@ -1374,25 +1424,33 @@ export default function ChatModal() {
         </div>
       )}
 
-      {sheet === 'peer' && (
+      {sheet === 'peer' && !isGroup && !isSupport && (
+        <PeerProfile
+          listingId={listingId}
+          peer={peer}
+          name={peerName}
+          data={peerData}
+          title={chat.title}
+          contactable={contactable}
+          messages={messages}
+          blocked={blockedPeer}
+          onCall={(kind) => { setSheet(''); call(kind) }}
+          onSafety={(mode) => { setSheet(''); setSafety({ mode, type: 'user', id: peer }) }}
+          onUnblock={() => unblockPerson(peer)}
+          onOpenImage={setLightbox}
+          onJump={(id) => { setSheet(''); setTimeout(() => jumpTo(id), 80) }}
+          onLeave={closeChat}
+          onClose={() => setSheet('')}
+        />
+      )}
+      {sheet === 'peer' && isSupport && (
         <div className="modal-overlay sheet-overlay" onClick={() => setSheet('')}>
           <div className="modal modal-small sheet chat-sheet peer-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grip" aria-hidden="true" />
             <div className="modal-body">
-              <Avatar photo={peerData?.photo} name={peerName} size={86} />
+              {supportAdmin ? <Avatar photo={peerData?.photo} name={peerName} size={86} /> : <SupportAvatar size={86} />}
               <h2>{peerName}{peerData?.verified && <VerifiedTick size={20} />}</h2>
-              {peerData?.username && <UsernameChip username={peerData.username} />}
-              {chat.title && <p className="modal-sub">{chat.title}</p>}
-              {contact && peerData?.name && contact.name !== peerData.name && <p className="modal-sub peer-real">{peerData.name}</p>}
-              {peerData?.socials && <SocialLinks {...peerData.socials} size={40} labels />}
-              {contactable && (
-                <button type="button" className="btn btn-primary peer-contact" onClick={() => setSheet('contact')}>
-                  <Icon name={contact ? 'pen' : 'user'} size={18} strokeWidth={2} /> {t(contact ? 'contactEdit' : 'contactSave')}
-                </button>
-              )}
-              {peerData?.kind === 'shop' && peerData.slug && (
-                <Link className="btn btn-primary" href={'/shop/' + peerData.slug} onClick={closeChat}><Icon name="store" size={18} /> {t('storyOpenShop')}</Link>
-              )}
+              <p className="modal-sub">{peerSub}</p>
               <button type="button" className="btn btn-ghost" onClick={() => setSheet('')}>{t('close')}</button>
             </div>
           </div>

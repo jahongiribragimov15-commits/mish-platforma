@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import PageShell from './PageShell'
@@ -8,6 +8,7 @@ import ReviewsModal from './ReviewsModal'
 import SeoSummary from './SeoSummary'
 import { useListings } from '@/lib/useListings'
 import { GridSkeleton } from './Skeleton'
+import { keepPage } from '@/lib/localdb'
 
 // Улашилган ҳавола орқали очиладиган битта эълон.
 function Single({ id, summary }) {
@@ -15,6 +16,7 @@ function Single({ id, summary }) {
   const [review, setReview] = useState(null)
   const { items, loading } = useListings({ ids: id })
   const listing = items[0]
+  useEffect(() => { keepPage('/listing/' + id) }, [id])
 
   if (!listing) {
     return loading

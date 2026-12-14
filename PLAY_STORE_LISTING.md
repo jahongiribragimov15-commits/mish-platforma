@@ -135,6 +135,7 @@ You can delete your account and all your data with one tap in Profile settings.
 | Voice or sound recordings | Yes | Optional (voice notes and voice messages; voice search is turned into text by the browser or by Gemini/Groq and not stored) | App functionality |
 | In-app messages | Yes | Optional (chat, group chats, in-app support chat; support messages may be answered by AI — Groq/Gemini) | App functionality |
 | App activity → Other actions (call metadata: who called whom, when, status) | Yes | Optional (audio/video calls) | App functionality |
+| App activity → App interactions (last active time, shown only to people the user has messaged) | Yes | Required for account | App functionality |
 | Device or other IDs (push notification token) | Yes | Optional (only if the user allows notifications) | App functionality |
 | Other user-generated content (listings, reviews, reports) | Yes | Optional | App functionality, Fraud prevention & security |
 

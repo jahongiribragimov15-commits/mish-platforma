@@ -114,7 +114,7 @@ export function ComposeSheet({ onClose, onGroup, onStart }) {
       </div>
       <div className="contact-list">
         {!contacts.loaded && <p className="chat-note"><span className="spin" /></p>}
-        {contacts.loaded && contacts.error && <p className="chat-note">{t(CONTACT_ERRORS[contacts.error] || 'chatError')}</p>}
+        {contacts.loaded && contacts.error && contacts.error !== 'cache' && !(contacts.error === 'network' && contacts.list.length) && <p className="chat-note">{t(CONTACT_ERRORS[contacts.error] || 'chatError')}</p>}
         {shown.map((c) => <ContactRow key={c.uid} c={c} onOpen={open} onEdit={setEdit} />)}
         {contacts.loaded && !contacts.error && mine.length === 0 && (
           <div className="contact-empty">

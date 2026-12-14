@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { api } from '@/lib/api'
-import { cached, remember } from '@/lib/swr'
+import { cached, remember, localOwner } from '@/lib/swr'
 import { useFollows } from '@/lib/follows'
 import StoryViewer, { ShopAvatar } from './StoryViewer'
 import { readSeen, rememberSeen } from './StoriesRow'
@@ -23,9 +23,10 @@ export default function ChatStoriesBar() {
     const key = 'stories:' + (myUid || '')
     const local = readSeen()
     setSeen(local)
+    const by = localOwner()
     api('/api/stories', { account }).then((r) => {
       if (!alive || !r.ok) return
-      remember(key, { shops: r.shops, mine: r.mine, official: r.official })
+      remember(key, { shops: r.shops, mine: r.mine, official: r.official }, by)
       setGroups(r.shops || [])
       // Сервердаги «кўрилган» белгилари (бошқа қурилмада кўрилганлари ҳам).
       if (r.seen?.length) {

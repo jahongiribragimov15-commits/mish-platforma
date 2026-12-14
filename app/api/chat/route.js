@@ -7,6 +7,8 @@ import { formatPrice } from '@/lib/format'
 import { rows, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 import { notifyMessage } from '@/lib/server/notify'
+import { dropMessageFiles } from '@/lib/server/messageDelete'
+import { touchPresence } from '@/lib/server/presence'
 import { vaultState } from '@/lib/server/vault'
 import { groupThreads, GROUP_ID } from '@/lib/server/groups'
 import { verifyAdmin } from '@/lib/ownerServer'
@@ -158,6 +160,7 @@ export async function GET(req) {
 
     // v18: ?hidden=1 — фақат яширин чатлар (PIN бўлса, аввал seyf очилган бўлиши керак).
     const wantHidden = q.get('hidden') === '1'
+    after(() => touchPresence(me.uid))
     const [all, vault, hiddenFlags, pinnedFlags, blocked, groups, admin] = await Promise.all([
       rows(`/messages?or=(sender_uid.eq.${me.uid},receiver_uid.eq.${me.uid})&select=*&order=created_at.desc&limit=500`),
       vaultState(req, me.uid).catch(() => ({ ready: false, pin: false, open: true })),
@@ -477,6 +480,29 @@ export async function PATCH(req) {
     }
     const row = (await r.json())[0]
     return row ? Response.json({ ok: true, message: pubMessage(row, me.uid) }) : fail('not_found', 404)
+  } catch {
+    return fail('db_error', 502)
+  }
+}
+
+// v1.7: ўзи юборган хабарни икки томондан ўчириш. Жавобларда фақат иқтибос йўқолади.
+// Нарх таклифи ва розилик ўчирилмайди (келишув тарихи), қўллаб-қувватлаш ёзишмаси ҳам қолади.
+export async function DELETE(req) {
+  const { me, error } = await guard(req)
+  if (error) return error
+  if (!(await rateLimit('chat-del:' + me.uid, 60, 60000))) return fail('too_many', 429)
+  const id = new URL(req.url).searchParams.get('id') || ''
+  if (!UUID_RE.test(id)) return fail('bad_input')
+  try {
+    const mine = `/messages?id=eq.${id}&sender_uid=eq.${encodeURIComponent(me.uid)}`
+    const m = (await rows(mine + '&select=*&limit=1'))[0]
+    // Аллақачон ўчирилган бўлса ҳам — натижа ўша (қайта уриниш хавфсиз).
+    if (!m) return Response.json({ ok: true })
+    if (m.listing_id === SUPPORT_ID || (m.media_meta?.card && m.media_meta.card.type !== 'location')) return fail('bad_input')
+    const r = await supaFetch(mine, { method: 'DELETE' })
+    if (!r?.ok) return fail('db_error', 502)
+    after(() => dropMessageFiles(m).catch(() => null))
+    return Response.json({ ok: true })
   } catch {
     return fail('db_error', 502)
   }
