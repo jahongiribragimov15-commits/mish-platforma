@@ -10,6 +10,7 @@ import AudioPlayer from './AudioPlayer'
 import VoiceRecorder from './VoiceRecorder'
 import MediaEditor from './MediaEditor'
 import PeerProfile from './PeerProfile'
+import { playSent } from '@/lib/sendSound'
 import { readChat, keepChat, dropChat } from '@/lib/localdb'
 import { useOffline, useOnline } from '@/lib/net'
 import { SafetySheet } from './SafetyActions'
@@ -828,6 +829,7 @@ export default function ChatModal() {
       onSent: isSupport ? (r) => { if (r.ai) askSupportAi() } : undefined,
       ...rest,
     })
+    playSent()
     setReplyTo(null)
     setError('')
     setAttachOpen(false)
@@ -1180,8 +1182,7 @@ export default function ChatModal() {
                   </Link>
                 )}
                 {m.media && <MessageMedia media={m.media} local={local} onOpen={setLightbox} t={t} />}
-                {visual && local?.status === 'sending' && <span className="bubble-load" style={{ '--p': Math.round(local.progress * 100) + '%' }}><b>{local.progress > 0 ? Math.round(local.progress * 100) + '%' : <span className="spin light" />}</b></span>}
-                {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} decode />}
+                                {m.voiceUrl && <AudioPlayer src={m.voiceUrl} seconds={m.voiceSeconds} peaks={m.voicePeaks} mine={m.mine} decode />}
                 {m.card?.type === 'location' && <LocationCard card={m.card} />}
                 {(m.card?.type === 'offer' || m.card?.type === 'offer_ok') && (
                   <OfferCard
@@ -1197,7 +1198,7 @@ export default function ChatModal() {
                 )}
                 {legacy ? <span className="bubble-text legacy"><Icon name="sparkle" size={15} /> {t('stickerLabel')}</span> : !m.card && m.body && <span className="bubble-text">{m.body}</span>}
                 <small className="bubble-meta">{m.edited && <span className="bubble-edited">{t('editedTag')}</span>}{time(m.at)}
-                  {local ? (local.status === 'failed' ? <span className="msg-mark bad" role="img" aria-label={t('msgFailed')}>⚠️</span> : <span className="msg-mark" role="img" aria-label={t('msgSending')}>🕒</span>)
+                  {local?.status === 'failed' ? <span className="msg-mark bad" role="img" aria-label={t('msgFailed')}>⚠️</span>
                     : m.mine && !isSaved && <Icon name={!isGroup && m.read ? 'checks' : 'check'} size={15} className={!isGroup && m.read ? 'read' : ''} />}</small>
               </div>
               {local?.status === 'failed' && (
@@ -1209,7 +1210,7 @@ export default function ChatModal() {
               )}
               {local?.status === 'sending' && !local.posting && active && (
                 <div className="msg-actions">
-                  <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); cancel(m.id) }}><Icon name="close" size={15} /> {t('cancel')}</button>
+                  <button type="button" className="msg-act danger" onClick={() => { setActiveMsg(''); cancel(m.id) }}><Icon name="trash" size={15} /> {t('delete')}</button>
                 </div>
               )}
               {!isSaved && !isGroup && m.reactions?.length > 0 && (
