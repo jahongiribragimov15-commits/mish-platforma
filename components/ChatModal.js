@@ -452,7 +452,7 @@ export default function ChatModal() {
   // Чат очилди — унинг билдиришномаси экрандан олинади.
   useEffect(() => {
     if (!open || !thread) return undefined
-    const clear = () => { if (document.visibilityState === 'visible') clearNotes((tag) => tag === 'chat|' + thread) }
+    const clear = () => { if (document.visibilityState === 'visible') clearNotes((tag) => tag.startsWith('chat|' + thread + '|')) }
     clear()
     document.addEventListener('visibilitychange', clear)
     return () => document.removeEventListener('visibilitychange', clear)

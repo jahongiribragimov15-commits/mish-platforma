@@ -232,7 +232,8 @@ self.addEventListener('push', (event) => {
     if (inApp.length && !IOS) return
     await self.registration.showNotification(d.title || 'MIŞ', {
       body: d.body || '',
-      tag: d.tag || 'mish',
+      // Хабарлар: ҳар бири алоҳида билдиришнома (уникал tag), ўрнини босмайди. Қўнғироқ/жавобсиз — битта tag (ўрнини босади).
+      tag: (d.tag || 'mish') + (d.type === 'call' || d.type === 'missed' ? '' : '|' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
       renotify: true,
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
