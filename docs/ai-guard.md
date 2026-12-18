@@ -26,8 +26,9 @@ Bunday amal haqiqatan kerak bo'lsa, uni foydalanuvchi o'zi bajaradi. Taqiqni vaq
 
 ## 2. Faqat o'qiydigan baza foydalanuvchisi
 
-- Rol: `mish_readonly` (`supabase_v1_8_6.sql`). Hamma jadvalni ko'radi (`pg_read_all_data`, RLS chetlab o'tiladi),
-  yozish, o'zgartirish va o'chirish huquqi yo'q; har tranzaksiya faqat o'qish, so'rov 30 s gacha, 3 ta ulanish.
+- Rol: `mish_readonly` (`supabase_v1_8_6.sql`, `supabase_v1_8_7.sql`). `auth` sxemasidan tashqari hamma jadvalni ko'radi
+  (har sxemaga alohida SELECT, kelajakdagi jadvallar ham; RLS chetlab o'tiladi). `auth` (foydalanuvchilar, parol xeshlari,
+  sessiyalar) yopiq. Hech qayerda yozish, o'zgartirish va o'chirish huquqi yo'q; har tranzaksiya faqat o'qish, so'rov 30 s gacha, 3 ta ulanish.
 - Parol: serverda `/root/mish-readonly.env` (600, root). Yangilash: `mish-ro-setup` (parol ekranga chiqmaydi).
 - Ishlatish (serverda, root): `echo "select count(*) from public.listings" | mish-ro-psql -At`
   (`/usr/local/sbin/mish-ro-psql`, manbasi `scripts/ai-guard/`). AI baza holatini shu yo'l bilan ko'rishi kerak,
