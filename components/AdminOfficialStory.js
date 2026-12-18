@@ -6,7 +6,7 @@ import { uploadFile, UPLOAD_ERRORS } from '@/lib/upload'
 import MediaEditor from './MediaEditor'
 import Icon from './Icon'
 
-const ERRORS = { ...UPLOAD_ERRORS, official_not_ready: 'adminOfficialNotReady', forbidden: 'adminRelogin', bad_input: 'uploadFailed', db_error: 'uploadFailed' }
+const ERRORS = { ...UPLOAD_ERRORS, bad_format: 'storyFileNotAllowed', official_not_ready: 'adminOfficialNotReady', forbidden: 'adminRelogin', bad_input: 'uploadFailed', db_error: 'uploadFailed' }
 
 // Админ: расмий MIŞ историясига расм/видео қўшиш ва ўчириш (муддатсиз).
 export default function AdminOfficialStory() {

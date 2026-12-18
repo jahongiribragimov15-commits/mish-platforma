@@ -10,7 +10,7 @@ const MAX_VIDEO_SECONDS = 30
 const HOURS = [24, 48, 72]
 const HOURS_KEY = 'mish_story_hours'
 
-const STORY_ERRORS = { ...UPLOAD_ERRORS, stories_not_ready: 'storiesNotReady', v16_not_ready: 'v16NotReady', story_limit: 'storyTooMany', profanity: 'errProfanity', bad_input: 'uploadFailed', db_error: 'uploadFailed' }
+const STORY_ERRORS = { ...UPLOAD_ERRORS, bad_format: 'storyFileNotAllowed', stories_not_ready: 'storiesNotReady', v16_not_ready: 'v16NotReady', story_limit: 'storyTooMany', profanity: 'errProfanity', bad_input: 'uploadFailed', db_error: 'uploadFailed' }
 
 // Муддат танлаш: 24 / 48 / 72 соат (муҳаррир пастида).
 function StoryDuration({ value, onChange }) {
