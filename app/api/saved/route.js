@@ -3,6 +3,7 @@ import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/se
 import { rows, readContent, checkMedia, mediaOf, cardOf, senderLabel } from '@/lib/server/chat'
 import { getListingRow, listingSummary } from '@/lib/server/publicSeo'
 import { vaultState } from '@/lib/server/vault'
+import { VAULT, BUCKETS, VAULT_LINK_SECONDS, isVaultRef, signVault, copyToVault, removeFiles } from '@/lib/server/storage'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,14 +16,24 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const notReady = (text) => /PGRST205|PGRST204|42P01|schema cache|does not exist|Could not find/i.test(text || '')
 const enc = encodeURIComponent
 
-const pub = (m) => ({
+// v1.8.5: seyf файллари ёпиқ «vault»да; базада «vault:...» белгиси. Мижозга белги эмас, 15 дақиқалик
+// вақтинчалик ҳавола берилади — фақат эгасига ва seyf очиқ бўлганда (links бўш бўлса — ҳавола йўқ).
+const refsOf = (m) => [m.media_url, m.media_meta?.overlay, m.voice_url].filter(isVaultRef)
+const linkOf = (v, links) => (isVaultRef(v) ? links[v] || '' : v || '')
+function mediaLinked(m, links) {
+  const media = mediaOf(m)
+  if (!media) return null
+  return { ...media, url: linkOf(media.url, links), meta: media.meta?.overlay ? { ...media.meta, overlay: linkOf(media.meta.overlay, links) } : media.meta }
+}
+
+const pub = (m, links = {}) => ({
   id: m.id,
   mine: true,
   body: m.body || '',
-  voiceUrl: m.voice_url || '',
+  voiceUrl: linkOf(m.voice_url, links),
   voiceSeconds: m.voice_seconds || 0,
   voicePeaks: m.voice_peaks || '',
-  media: mediaOf(m),
+  media: mediaLinked(m, links),
   ...(m.media_meta?.card?.type === 'location' ? { card: cardOf(m) } : {}),
   at: m.created_at,
   read: true,
@@ -30,6 +41,36 @@ const pub = (m) => ({
   fwd: m.fwd_name ? { name: m.fwd_name } : null,
   listing: m.fwd_listing_id ? { id: m.fwd_listing_id, title: m.fwd_listing_title || '', image: m.fwd_listing_image || '' } : null,
 })
+
+// Ҳаволалар фақат эгасининг ёзувларига (owner_uid сўровда) ва seyf очиқ бўлганда (open) имзоланади.
+async function present(list, uid, open) {
+  const links = open ? await signVault(list.flatMap(refsOf), uid) : {}
+  return list.map((m) => pub(m, links))
+}
+
+// Файлларни seyf'га кўчириш. keep=false — эски мижоз юклаган ўз файли: нусхадан кейин асли ўчирилади,
+// нусхалаб бўлмаса false (мижоз қайта уринади). keep=true — чатдан узатилган файл: асли чатда қолади,
+// нусхалаб бўлмаса (масалан, эски тур) ўша манзил ёзилади. Қайтаради: янги нусхалар рўйхати ёки null.
+async function intoVault(row, uid, keep) {
+  if (row.media_meta) row.media_meta = { ...row.media_meta }
+  const slots = [[row, 'media_url'], [row.media_meta || {}, 'overlay'], [row, 'voice_url']]
+    .filter(([obj, k]) => obj[k] && !isVaultRef(obj[k]))
+  const copied = []
+  const sources = []
+  for (const [obj, k] of slots) {
+    const ref = await copyToVault(obj[k], uid)
+    if (!ref) {
+      if (keep) continue
+      await removeFiles(VAULT, copied, uid)
+      return null
+    }
+    copied.push(ref)
+    sources.push(obj[k])
+    obj[k] = ref
+  }
+  if (!keep && sources.length) await Promise.all([removeFiles(BUCKETS.chat, sources, uid), removeFiles('voices', sources, uid)])
+  return copied
+}
 
 async function guard(req) {
   if (!secureServer()) return { error: fail('not_configured', 503) }
@@ -56,7 +97,8 @@ export async function GET(req) {
   const res = await supaFetch(`/saved_messages?owner_uid=eq.${enc(me.uid)}&select=*&order=created_at.desc&limit=300`).catch(() => null)
   if (!res?.ok) return dbFail(res)
   const list = await res.json()
-  return Response.json({ ok: true, messages: list.reverse().map(pub) })
+  // Бу ерга фақат seyf очиқ бўлганда етиб келинади (locked() юқорида).
+  return Response.json({ ok: true, messages: await present(list.reverse(), me.uid, true), linkSeconds: VAULT_LINK_SECONDS })
 }
 
 // { body, voiceUrl, media } — ўзи ёзган;  { fromMessage } — чатдаги хабарни узатиш;  { fromListing } — эълонни узатиш.
@@ -68,6 +110,17 @@ export async function POST(req) {
   // v1.6: хабар id'сини қурилма беради — қайта юборилса иккита бўлиб қолмайди.
   const cid = UUID_RE.test(String(b.clientId || '')) ? String(b.clientId).toLowerCase() : ''
   let row
+  let copies = []
+  // Ҳавола фақат seyf очиқ бўлса берилади (ёпиқ seyf'га ҳам қўшиш мумкин, лекин ичини кўриш — йўқ).
+  const answer = async (m) => {
+    const v = await vaultState(req, me.uid).catch(() => ({ open: false }))
+    return Response.json({ ok: true, message: (await present([m], me.uid, !!v.open))[0] })
+  }
+  // Қайта юборилган (аввал ёзилган) хабар — файлларни қайта кўчирмасдан ўшани қайтарамиз.
+  if (cid) {
+    const old = (await rows(`/saved_messages?id=eq.${cid}&owner_uid=eq.${enc(me.uid)}&select=*&limit=1`).catch(() => []))[0]
+    if (old) return answer(old)
+  }
 
   try {
     if (b.fromMessage) {
@@ -88,6 +141,8 @@ export async function POST(req) {
         media_meta: m.media_meta || {},
         fwd_name: clip(await senderLabel(m), 80) || 'MIŞ',
       }
+      // v1.8.5: файл seyf'га нусхаланади — чатдаги хабар ўчирилса ҳам seyf'да қолади.
+      copies = (await intoVault(row, me.uid, true)) || []
     } else if (b.fromListing) {
       const id = String(b.fromListing)
       if (!isId(id)) return fail('bad_input')
@@ -98,11 +153,15 @@ export async function POST(req) {
       const image = (Array.isArray(l.images) ? l.images : []).find((u) => /^https:\/\//.test(String(u || '')) && String(u).length <= 600) || null
       row = { body: clip(b.body, 1500), fwd_listing_id: id, fwd_listing_title: clip(s.headline || s.title, 160), fwd_listing_image: image }
     } else {
-      const content = readContent(b, me.uid)
+      const content = readContent(b, me.uid, 'saved')
       if (content.bad) return fail('bad_input')
       const badFile = await checkMedia(content, me.uid)
       if (badFile) return fail(badFile, badFile === 'bad_format' ? 415 : 502)
       row = content.columns
+      // Эски мижоз файлни очиқ chat-media/voices'га юклаган бўлса — seyf'га кўчирилади.
+      const moved = await intoVault(row, me.uid, false)
+      if (!moved) return fail('upload_failed', 502)
+      copies = moved
     }
   } catch {
     return fail('db_error', 502)
@@ -115,10 +174,15 @@ export async function POST(req) {
   }).catch(() => null)
   if (res?.status === 409 && cid) {
     const old = (await rows(`/saved_messages?id=eq.${cid}&owner_uid=eq.${enc(me.uid)}&select=*&limit=1`).catch(() => []))[0]
-    return old ? Response.json({ ok: true, message: pub(old) }) : fail('bad_input', 409)
+    await removeFiles(VAULT, copies, me.uid)
+    return old ? answer(old) : fail('bad_input', 409)
   }
-  if (!res?.ok) return dbFail(res)
-  return Response.json({ ok: true, message: pub((await res.json())[0]) })
+  if (!res?.ok) {
+    // Ёзиб бўлмади — шу сўровда қилинган нусхалар ўчирилади (мижоз юклаган файл қолади, қайта уринилади).
+    await removeFiles(VAULT, copies, me.uid)
+    return dbFail(res)
+  }
+  return answer((await res.json())[0])
 }
 
 export async function DELETE(req) {
@@ -129,8 +193,11 @@ export async function DELETE(req) {
   if (!UUID_RE.test(id)) return fail('bad_input')
   const closed = await locked(req, me.uid)
   if (closed) return closed
+  const old = (await rows(`/saved_messages?id=eq.${id}&owner_uid=eq.${enc(me.uid)}&select=media_url,media_meta,voice_url&limit=1`).catch(() => []))[0]
   const res = await supaFetch(`/saved_messages?id=eq.${id}&owner_uid=eq.${enc(me.uid)}`, { method: 'DELETE' }).catch(() => null)
   if (!res?.ok) return dbFail(res)
+  // v1.8.5: seyf'даги файллари ҳам ўчирилади (чатдаги асл файлга тегилмайди).
+  if (old) await removeFiles(VAULT, refsOf(old), me.uid)
   return Response.json({ ok: true })
 }
 
@@ -161,5 +228,5 @@ export async function PATCH(req) {
     return /PGRST204|Could not find the|edited_at/i.test(text) ? fail('edit_not_ready', 503) : fail('db_error', 502)
   }
   const row = (await res.json())[0]
-  return row ? Response.json({ ok: true, message: pub(row) }) : fail('not_found', 404)
+  return row ? Response.json({ ok: true, message: (await present([row], me.uid, true))[0] }) : fail('not_found', 404)
 }

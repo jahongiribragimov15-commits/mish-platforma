@@ -20,6 +20,8 @@ export async function POST(req) {
   if (!contentMatches(bytes, type)) return fail('voice_format', 415)
 
   const path = `${identity.uid}/${crypto.randomBytes(16).toString('hex')}.${ext}`
-  const r = await uploadVoiceFile(path, bytes, type, identity.token).catch(() => ({ error: 'voice_failed' }))
+  // v1.8.5: ?to=saved — seyf учун ёпиқ «vault» bucket'га.
+  const bucket = new URL(req.url).searchParams.get('to') === 'saved' ? 'vault' : 'voices'
+  const r = await uploadVoiceFile(path, bytes, type, identity.token, bucket).catch(() => ({ error: 'voice_failed' }))
   return r.error ? fail(r.error, 502) : Response.json({ ok: true, url: r.url })
 }

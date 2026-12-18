@@ -7,14 +7,14 @@ export const dynamic = 'force-dynamic'
 
 const STATUS = { not_configured: 503, too_big: 413, bad_format: 415, media_not_ready: 503, upload_failed: 502, bad_input: 400 }
 
-// Чат файли ёки дўкон историяси учун бир марталик юклаш манзили.
+// Чат файли, seyf файли (v1.8.5, ёпиқ «vault») ёки дўкон историяси учун бир марталик юклаш манзили.
 export async function POST(req) {
   if (!secureServer()) return fail('not_configured', 503)
   const identity = await getIdentity(req)
   if (!identity) return fail('auth', 401)
   if (!(await rateLimit('upload:' + identity.uid, 30, 60000))) return fail('too_many', 429)
   const b = await req.json().catch(() => ({}))
-  const purpose = b.purpose === 'story' || b.purpose === 'official' ? b.purpose : 'chat'
+  const purpose = ['story', 'official', 'saved'].includes(b.purpose) ? b.purpose : 'chat'
 
   // Расмий MIŞ историяси — фақат админ.
   if (purpose === 'official' && !(await verifyAdmin(req, identity))) return fail('forbidden', 403)

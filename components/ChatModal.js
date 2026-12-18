@@ -206,7 +206,7 @@ function MessageMedia({ media, local, onOpen, t }) {
     )
   }
   return (
-    <a className="bubble-file" href={media.url + '?download=' + encodeURIComponent(media.name || 'file')} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+    <a className="bubble-file" href={media.url + (media.url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(media.name || 'file')} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
       <span className="file-ic"><Icon name="file" size={24} /><b>{ext}</b></span>
       <span className="file-text"><strong>{media.name || t('kindFile')}</strong><em>{fileSize(media.size)}</em></span>
       <Icon name="download" size={20} />
@@ -310,6 +310,8 @@ export default function ChatModal() {
   }, [messages, outbox, thread])
   const inThread = !!listingId
   const isSaved = listingId === SAVED_ID
+  const savedAt = useRef(0)
+  const loadRef = useRef(null)
   const isGroup = listingId === GROUP_ID
   const isSupport = listingId === SUPPORT_ID
   // Админ фойдаланувчининг қўллаб-қувватлаш ёзишмасини очган (MIŞ Support номидан жавоб беради).
@@ -347,7 +349,7 @@ export default function ChatModal() {
     if (listingId === SAVED_ID) {
       const r = await api('/api/saved', { account })
       if (away()) return
-      if (r.ok) { show(r.messages); setError('') }
+      if (r.ok) { show(r.messages); setError(''); savedAt.current = Date.now() }
       // v18: PIN қўйилган, seyf ёпиқ — PIN ойнаси.
       else if (r.error === 'vault_locked') { setMessages(null); askPin({ mode: 'unlock', purpose: 'saved', then: 'reload' }) }
       else if (r.error !== 'network') setError(ERRORS[r.error] || 'chatError')
@@ -462,6 +464,17 @@ export default function ChatModal() {
 
   // Интернет қайтди — чат дарҳол янгиланади (суҳбатдош маълумоти билан).
   useOnline(() => { if (open && inThread && peer && !isSaved) load(true) })
+  // v1.8.5: seyf файлларининг вақтинчалик ҳаволалари 15 дақиқада эскиради — seyf очиқ турганда
+  // 12 дақиқада бир (ва илова қайта очилганда) рўйхат янгиланади.
+  loadRef.current = load
+  useEffect(() => {
+    if (!open || !isSaved) return undefined
+    const fresh = () => { if (savedAt.current && Date.now() - savedAt.current > 12 * 60000) loadRef.current?.() }
+    const timer = setInterval(fresh, 60000)
+    const wake = () => { if (document.visibilityState === 'visible') fresh() }
+    document.addEventListener('visibilitychange', wake)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', wake) }
+  }, [open, isSaved])
 
   // v1.6: push келди — очиқ чат 4 сония кутмасдан янгиланади.
   useEffect(() => {
