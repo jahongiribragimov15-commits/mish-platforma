@@ -1,0 +1,13 @@
+[Unit]
+Description=MIŞ тунги захира (pg_dump + storage → Servercore S3 uz-2)
+Wants=network-online.target
+After=network-online.target docker.service
+OnFailure=mish-backup-alert.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mish-backup
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=700M
+TimeoutStartSec=2h

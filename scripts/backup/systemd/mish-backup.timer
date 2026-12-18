@@ -1,0 +1,9 @@
+[Unit]
+Description=MIŞ тунги захира: ҳар кеча 03:00 (Тошкент)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Tashkent
+Persistent=true
+
+[Install]
+WantedBy=timers.target

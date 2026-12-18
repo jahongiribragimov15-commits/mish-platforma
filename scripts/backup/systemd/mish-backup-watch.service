@@ -1,0 +1,6 @@
+[Unit]
+Description=MIŞ захира назорати: охирги муваффақиятли захира 26 соатдан эскими
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mish-backup-alert watch

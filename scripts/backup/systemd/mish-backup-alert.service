@@ -1,0 +1,6 @@
+[Unit]
+Description=MIŞ захира хато хабари
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mish-backup-alert fail "тунги захира хато билан тугади"

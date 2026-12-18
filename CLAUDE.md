@@ -49,6 +49,7 @@ Browser / PWA / TWA (uz.mish.twa)
 - Preview servers are defined in `.claude/launch.json`: `mish-dev` (3124), `mish-prod` (3123, needs a build).
 - `node scripts/dark-css.mjs` regenerates `app/theme-dark.css` from `app/globals.css`.
 - `npm run gen-icons` regenerates app icons.
+- Nightly database + Storage backup (restic → Servercore S3 uz-2, 03:00 Tashkent): `docs/backup.md`, scripts in `scripts/backup/`.
 
 ## Layout
 
