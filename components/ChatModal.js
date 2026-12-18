@@ -1571,7 +1571,7 @@ export default function ChatModal() {
         <div className="lightbox" onClick={() => setLightbox('')} role="dialog" aria-modal="true">
           <img loading="lazy" decoding="async" src={lightbox} alt="" />
           <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
-            <a className="story-icon" href={lightbox.startsWith('blob:') ? lightbox : lightbox + '?download=photo.jpg'} download="photo.jpg" target="_blank" rel="noopener noreferrer" aria-label="download"><Icon name="download" size={21} /></a>
+            <a className="story-icon" href={lightbox.startsWith('blob:') ? lightbox : lightbox + (lightbox.includes('?') ? '&' : '?') + 'download=photo.jpg'} download="photo.jpg" target="_blank" rel="noopener noreferrer" aria-label="download"><Icon name="download" size={21} /></a>
             <button type="button" className="story-icon" onClick={() => setLightbox('')} aria-label={t('close')}><Icon name="close" size={22} /></button>
           </div>
         </div>
