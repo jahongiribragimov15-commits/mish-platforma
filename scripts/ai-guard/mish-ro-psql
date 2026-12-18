@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Faqat o'qiydigan so'rov: SQL stdin'dan, mish_readonly nomidan, parol bilan (scram) ulanadi.
+#   echo "select count(*) from public.listings" | mish-ro-psql -At
+set -euo pipefail
+. /root/mish-readonly.env
+export PGPASSWORD
+IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' supabase-db | awk '{print $1}')
+for a in "$@"; do case "$a" in -A|-t|-At|-tA|-x) ;; *) echo "ruxsat etilmagan parametr: $a" >&2; exit 2 ;; esac; done
+exec docker exec -i -e PGPASSWORD supabase-db psql -h "$IP" -U mish_readonly -d postgres -X -v ON_ERROR_STOP=1 "$@"
