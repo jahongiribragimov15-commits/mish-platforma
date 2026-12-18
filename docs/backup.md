@@ -11,7 +11,7 @@
 - **Сақлаш:** S3'да 7 кунлик + 4 ҳафталик нусха; серверда `/var/backups/mish/daily` да 7 кунлик дамп.
 - **Текширув:** ҳар кеча `restic check`, якшанба куни `restic check --read-data`.
 - **Хабар:** хато бўлса `mish-backup-alert.service` (systemd `OnFailure`); ҳар куни 09:00 `mish-backup-watch.timer`
-  охирги муваффақиятли захира 26 соатдан эски бўлса хабар беради. Telegram учун `/root/mish-backup.env` га
+  охирги муваффақиятли захира 26 соатдан эски бўлса хабар беради. Telegram учун `/root/mish-backup-alert.env` (600) га
   `MISH_ALERT_BOT_TOKEN` ва `MISH_ALERT_CHAT_ID` ёзилади (бўлмаса — фақат journal ва `/var/lib/mish-backup/alerts.log`).
 
 ## Сервердаги файллар
@@ -21,7 +21,8 @@
 | `/usr/local/sbin/mish-backup-alert` | хабарлар: `fail`, `watch`, `test` (`scripts/backup/mish-backup-alert.sh`) |
 | `/usr/local/sbin/mish-restore-test` | тиклаш синови (`scripts/backup/mish-restore-test.sh`) |
 | `/etc/systemd/system/mish-backup*.{service,timer}` | `scripts/backup/systemd/` |
-| `/root/mish-backup.env` (600) | S3 калитлари, `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`, Telegram (ихтиёрий). **Ҳеч қачон чиқарманг.** |
+| `/root/mish-backup.env` (600) | S3 калитлари, `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`. **Ҳеч қачон чиқарманг.** |
+| `/root/mish-backup-alert.env` (600) | Telegram: `MISH_ALERT_BOT_TOKEN`, `MISH_ALERT_CHAT_ID`. **Ҳеч қачон чиқарманг.** |
 | `/root/.mish-restic-pass` (600) | restic пароли |
 | `/var/lib/mish-backup/last_ok` | охирги муваффақиятли захира вақти |
 

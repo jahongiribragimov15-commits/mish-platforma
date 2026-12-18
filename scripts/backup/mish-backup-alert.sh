@@ -3,12 +3,15 @@
 #   mish-backup-alert fail "<матн>"  — mish-backup.service хато билан тугаганда (systemd OnFailure).
 #   mish-backup-alert watch           — ҳар куни 09:00: охирги муваффақиятли захира 26 соатдан эскими?
 #   mish-backup-alert test            — Telegram хабари келишини синаш.
-# Telegram: /root/mish-backup.env да MISH_ALERT_BOT_TOKEN ва MISH_ALERT_CHAT_ID бўлса юборилади.
+# Telegram: /root/mish-backup-alert.env (600) да MISH_ALERT_BOT_TOKEN ва MISH_ALERT_CHAT_ID бўлса юборилади.
 # Улар бўлмаса ҳам хабар journal'га (logger) ва /var/lib/mish-backup/alerts.log га ёзилади.
 set -u
 STATE_DIR=/var/lib/mish-backup
 mkdir -p "$STATE_DIR"
-set -a; . /root/mish-backup.env 2>/dev/null; set +a
+set -a
+. /root/mish-backup.env 2>/dev/null
+. /root/mish-backup-alert.env 2>/dev/null
+set +a
 
 send() {
   local msg="⚠️ MIŞ backup: $1 ($(hostname), $(date '+%F %T'))"
