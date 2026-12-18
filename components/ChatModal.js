@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useStore } from '@/lib/store'
 import { api, VOICE_ERRORS } from '@/lib/api'
 import { UPLOAD_ERRORS, fileSize, limitFor } from '@/lib/upload'
+import { CHAT_TYPES, CHAT_ACCEPT, normalizeType } from '@/lib/fileTypes'
 import { useOutbox, enqueue, retry, cancel, settle, previewOf, threadOf, uuid } from '@/lib/outbox'
 import { compressImage } from '@/lib/image'
 import AudioPlayer from './AudioPlayer'
@@ -890,9 +891,11 @@ export default function ChatModal() {
     )
   }
 
-  // 📎: исталган файл (25 МБ, видео 50 МБ гача) — ҳужжат сифатида, асл ҳолида.
+  // 📎: расм, видео, аудио ёки PDF (25 МБ, видео 50 МБ гача) — ҳужжат сифатида, асл ҳолида.
   const sendFile = (file, kind = 'file') => {
     if (!file) return
+    // v1.8.3: чатда фақат расм, видео, аудио ва PDF.
+    if (!CHAT_TYPES[normalizeType(file.type, file.name)]) { setError('fileNotAllowed'); return }
     if (file.size > limitFor(file.type)) { setError('fileTooBig'); return }
     const preview = kind === 'image' ? URL.createObjectURL(file) : ''
     push(
@@ -1350,7 +1353,7 @@ export default function ChatModal() {
           </form>
           <input ref={cameraRef} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { pickMedia(e.target.files?.[0]); e.target.value = '' }} />
           <input ref={galleryRef} type="file" accept="image/*,video/*" hidden onChange={(e) => { pickMedia(e.target.files?.[0]); e.target.value = '' }} />
-          <input ref={fileRef} type="file" hidden onChange={(e) => { sendFile(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={fileRef} type="file" accept={CHAT_ACCEPT} hidden onChange={(e) => { sendFile(e.target.files?.[0]); e.target.value = '' }} />
         </>
       )}
 

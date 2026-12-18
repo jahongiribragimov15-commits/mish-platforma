@@ -3,7 +3,7 @@ import { supaFetch, supaConfig, siteOrigin } from '@/lib/telegramServer'
 import { notifyFollowers, UUID_RE } from '@/lib/server/follows'
 import { SITE_URL } from '@/lib/siteUrl'
 import { getIdentity, fail, secureServer, rateLimit, clip, isId } from '@/lib/server/session'
-import { BUCKETS, ownFileUrl, removeFiles } from '@/lib/server/storage'
+import { BUCKETS, ownFileUrl, removeFiles, checkStoryFiles } from '@/lib/server/storage'
 import { hasProfanity } from '@/lib/validation'
 import { listOfficial } from '@/lib/server/official'
 
@@ -109,6 +109,9 @@ export async function POST(req) {
     const mediaUrl = ownFileUrl(bucket, b.mediaUrl, identity.uid)
     const overlayUrl = b.overlayUrl ? ownFileUrl(bucket, b.overlayUrl, identity.uid) : ''
     if (!mediaUrl || (b.overlayUrl && !overlayUrl)) return fail('bad_input')
+    // v1.8.3: файл ичи бўйича текширилади.
+    const badFile = await checkStoryFiles('story', mediaUrl, overlayUrl, mediaType, identity.uid)
+    if (badFile) return fail(badFile, badFile === 'bad_format' ? 415 : 502)
     const caption = clip(b.caption, 200)
     const price = clip(b.price, 40)
     if (hasProfanity(caption + ' ' + price)) return fail('profanity')

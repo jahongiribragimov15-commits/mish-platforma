@@ -4,7 +4,7 @@ import { verifiedFlags } from '@/lib/server/socialVerify'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
 import { formatPrice } from '@/lib/format'
-import { rows, readContent, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
+import { rows, readContent, checkMedia, pubMessage, readFlags, threadKey, readReactions, readQuotes, senderLabel, FLAG_TABLES, DIRECT_ID, SAVED_ID } from '@/lib/server/chat'
 import { blockedBy, isBlockedBetween } from '@/lib/server/blocks'
 import { notifyMessage } from '@/lib/server/notify'
 import { dropMessageFiles } from '@/lib/server/messageDelete'
@@ -255,6 +255,9 @@ export async function POST(req) {
     content = { text: '', voice: '', peaks: '', media: null, columns: {} }
   } else content = readContent(b, me.uid)
   if (!isId(listingId) || listingId === SAVED_ID || listingId === GROUP_ID || content.bad) return fail('bad_input')
+  // v1.8.3: файл ичи бўйича текширилади (узатилган хабардаги файл аввал текширилган).
+  const badFile = await checkMedia(content, me.uid)
+  if (badFile) return fail(badFile, badFile === 'bad_format' ? 415 : 502)
   if (listingId === SUPPORT_ID) {
     if (b.forward || b.location) return fail('bad_input')
     return supportPost(req, me, b, content)

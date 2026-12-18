@@ -1,6 +1,6 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, isId, clip } from '@/lib/server/session'
-import { rows, readContent, mediaOf, cardOf, senderLabel } from '@/lib/server/chat'
+import { rows, readContent, checkMedia, mediaOf, cardOf, senderLabel } from '@/lib/server/chat'
 import { getListingRow, listingSummary } from '@/lib/server/publicSeo'
 import { vaultState } from '@/lib/server/vault'
 
@@ -100,6 +100,8 @@ export async function POST(req) {
     } else {
       const content = readContent(b, me.uid)
       if (content.bad) return fail('bad_input')
+      const badFile = await checkMedia(content, me.uid)
+      if (badFile) return fail(badFile, badFile === 'bad_format' ? 415 : 502)
       row = content.columns
     }
   } catch {

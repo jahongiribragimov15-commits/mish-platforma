@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { getIdentity, rateLimit, fail, secureServer } from '@/lib/server/session'
 import { VOICE_EXT, MAX_VOICE_BYTES, uploadVoiceFile } from '@/lib/server/voice'
+import { contentMatches } from '@/lib/server/fileType'
 
 // Овозли ёзувни қабул қилиб, «voices» bucket'га юклайди.
 export async function POST(req) {
@@ -15,6 +16,8 @@ export async function POST(req) {
   const bytes = Buffer.from(await req.arrayBuffer())
   if (!bytes.length) return fail('bad_input')
   if (bytes.length > MAX_VOICE_BYTES) return fail('voice_too_big', 413)
+  // v1.8.3: ичи ҳам айтилган аудио турига мос бўлиши керак.
+  if (!contentMatches(bytes, type)) return fail('voice_format', 415)
 
   const path = `${identity.uid}/${crypto.randomBytes(16).toString('hex')}.${ext}`
   const r = await uploadVoiceFile(path, bytes, type, identity.token).catch(() => ({ error: 'voice_failed' }))

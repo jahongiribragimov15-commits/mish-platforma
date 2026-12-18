@@ -1,7 +1,7 @@
 import { supaFetch } from '@/lib/telegramServer'
 import { verifyAdmin } from '@/lib/ownerServer'
 import { getIdentity, fail, secureServer, clip } from '@/lib/server/session'
-import { BUCKETS, ownFileUrl, removeFiles } from '@/lib/server/storage'
+import { BUCKETS, ownFileUrl, removeFiles, checkStoryFiles } from '@/lib/server/storage'
 import { listOfficial, pubOfficial } from '@/lib/server/official'
 import { UUID_RE } from '@/lib/server/follows'
 
@@ -30,6 +30,9 @@ export async function POST(req) {
   const overlayUrl = b.overlayUrl ? ownFileUrl(BUCKETS.official, b.overlayUrl, 'official') : ''
   if (!mediaUrl || (b.overlayUrl && !overlayUrl)) return fail('bad_input')
   const mediaType = b.mediaType === 'video' ? 'video' : 'image'
+  // v1.8.3: файл ичи бўйича текширилади.
+  const badFile = await checkStoryFiles('official', mediaUrl, overlayUrl, mediaType, 'official')
+  if (badFile) return fail(badFile, badFile === 'bad_format' ? 415 : 502)
   const trim = Array.isArray(b.trim) && b.trim.length === 2 ? b.trim.map(Number) : null
   const okTrim = trim && trim.every((n) => Number.isFinite(n) && n >= 0) && trim[1] > trim[0] && trim[1] - trim[0] <= 60.5
   const res = await supaFetch('/official_stories', {

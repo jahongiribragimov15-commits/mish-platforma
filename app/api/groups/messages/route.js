@@ -2,7 +2,7 @@ import { after } from 'next/server'
 import { supaFetch } from '@/lib/telegramServer'
 import { getIdentity, fail, secureServer, rateLimit, clip } from '@/lib/server/session'
 import { getProfile } from '@/lib/server/profiles'
-import { readContent } from '@/lib/server/chat'
+import { readContent, checkMedia } from '@/lib/server/chat'
 import { q, failWith, membership, groupRow, membersInfo, pubGroupMessage, groupQuotes, fullName, UUID_RE } from '@/lib/server/groups'
 import { activeGroupCall } from '@/lib/server/calls'
 import { dropMessageFiles } from '@/lib/server/messageDelete'
@@ -57,6 +57,8 @@ export async function POST(req) {
   if (!UUID_RE.test(id)) return fail('bad_input')
   const content = readContent(b, me.uid)
   if (content.bad) return fail('bad_input')
+  const badFile = await checkMedia(content, me.uid)
+  if (badFile) return fail(badFile, badFile === 'bad_format' ? 415 : 502)
   try {
     const [mine, profile] = await Promise.all([membership(id, me.uid), getProfile(me.uid)])
     if (!mine) return fail('not_found', 404)
