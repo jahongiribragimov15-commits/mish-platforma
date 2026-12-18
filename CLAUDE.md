@@ -32,12 +32,14 @@ Browser / PWA / TWA (uz.mish.twa)
 - Short and clear: plain words, short sentences, the answer first. Explain a technical term in a
   few words the first time it appears. No long preambles or repeated summaries.
 - Code comments are written in Uzbek Cyrillic. Keep that style.
+- Reports are short, in three parts: what was done, the test result, what is left.
 
 ## Working rules
 
-- Before changing anything, give a short plan (3–5 lines): what changes, which files, the effect on
-  the database and UI, the risk. For risky changes (DB schema, auth, deleting data, server, payments,
-  anything touching production) wait for the user's OK; for small ones, state the plan and proceed.
+- Database or server change (SQL, Storage bucket settings, Docker, Caddy, systemd, anything on
+  api.mish.uz): show the plan first and do not start without the user's explicit OK.
+- Code change: give a short plan (3–5 lines: what changes, which files, effect on DB and UI, risk) and
+  proceed. Other risky changes (auth, deleting data, payments) also wait for the user's OK.
 - After every code change run `npm run build` and report the result. Do not call work done while
   the build fails.
 - New idea or feature from the user → consult the `advisor` agent first (2 options, DB impact, UI).
@@ -107,11 +109,14 @@ Follow `app/api/likes/route.js`.
 - No hardcoded password or key fallbacks in code.
 - Do not trust the client (localStorage, uid or owner flags in the request body).
 - Do not run security scans against the live site or Supabase project without the user's explicit request.
+- Never write secrets (keys, passwords, tokens) in chat, even one the user pasted; name the variable instead.
 
 ## Releases and git
 
-- A release is `vN`: branch `vN-short-name`, commit `vN: summary`, PR to `main`.
-- Commit or push only when asked.
+- A release is `vN`: branch `vN-short-name`, commit `vN: summary`, merged into `main`.
+- When a code change passes its checks (`npm run build`, and `release-qa` GO for a release), commit it and
+  merge it into `main` yourself, without asking. Pushing `main` deploys mish.uz. Commit only the files of
+  that change, never `.env*` or key files. DB and server changes still need the OK above.
 
 ## Project agents (`.claude/agents/`)
 
